@@ -31,6 +31,9 @@ class PatientInformation extends Model
         'contact_number',
         'sms_consent',
         'emergency_contact',
+        'emergency_contact_first_name',
+        'emergency_contact_last_name',
+        'emergency_contact_middle_initial',
         'registration_date',
         'status',
         'household_id',
@@ -38,6 +41,15 @@ class PatientInformation extends Model
         'patient_category',
         'category_override_reason',
     ];
+
+    public function emergencyContactName(): string
+    {
+        return trim(implode(' ', array_filter([
+            $this->emergency_contact_first_name,
+            $this->emergency_contact_middle_initial ? mb_strtoupper($this->emergency_contact_middle_initial).'.' : null,
+            $this->emergency_contact_last_name,
+        ])));
+    }
 
     protected function casts(): array
     {

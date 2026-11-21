@@ -20,7 +20,9 @@ use Livewire\Livewire;
 function newRegistrationForProfile(?User $user = null): Testable
 {
     return Livewire::actingAs($user ?? User::factory()->create())->test(PatientInformationForm::class)
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
+        ->set('emergency_contact_middle_initial', 'r')
         ->set('first_name', 'Maria')->set('last_name', 'Lopez')->set('birthdate', '1995-02-14')->set('address', 'Alabang, Muntinlupa City');
 }
 
@@ -28,6 +30,26 @@ function documentedDose(array $overrides = []): array
 {
     return [...['vaccine_name' => 'IPV', 'schedule' => 'Other', 'other_schedule' => 'Documented schedule', 'dose' => 'Dose 1', 'status' => 'Completed', 'administered_at' => now('Asia/Manila')->toDateString(), 'administered_by' => 'Documented vaccinator', 'remarks' => 'From patient vaccination card'], ...$overrides];
 }
+
+it('creates and edits structured emergency contact details', function () {
+    $staff = User::factory()->create();
+    $form = newRegistrationForProfile($staff);
+
+    $form->call('savePatient')->assertHasNoErrors();
+    $patient = PatientInformation::sole();
+    expect($patient->emergency_contact_first_name)->toBe('Jose')
+        ->and($patient->emergency_contact_last_name)->toBe('Santos')
+        ->and($patient->emergency_contact_middle_initial)->toBe('R');
+
+    Livewire::actingAs($staff)->test(EditPatient::class, ['patient' => $patient])
+        ->set('emergency_contact_first_name', 'Juana')
+        ->set('emergency_contact_middle_initial', 'm')
+        ->call('saveChanges')->assertHasNoErrors();
+
+    expect($patient->fresh()->emergency_contact_first_name)->toBe('Juana')
+        ->and($patient->fresh()->emergency_contact_middle_initial)->toBe('M')
+        ->and($patient->fresh()->emergencyContactName())->toBe('Juana M. Santos');
+});
 
 it('registers an individual with optional information and a generated family number', function () {
     $staff = User::factory()->create();

@@ -6,6 +6,7 @@ use App\Http\Controllers\ProfileController;
 use App\Livewire\AuditLogs;
 use App\Livewire\DetectionSettings;
 use App\Livewire\DiagnosisManagement;
+use App\Livewire\DoctorSchedule;
 use App\Livewire\EditPatient;
 use App\Livewire\FamilyRecord;
 use App\Livewire\FamilyTable;
@@ -35,6 +36,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/syndromic-surveillance/definitions', SyndromeManagement::class)->middleware('can:surveillance-approve')->name('surveillance.definitions');
     Route::get('/diagnoses', DiagnosisManagement::class)->middleware('can:diagnoses-manage')->name('diagnoses.index');
     Route::get('/follow-ups', FollowUps::class)->middleware('can:follow-ups-manage')->name('follow-ups.index');
+    Route::get('/doctor-schedule', DoctorSchedule::class)->middleware('can:doctor-schedule-view')->name('doctor-schedule.index');
     Route::get('/users-roles', UsersRoles::class)->middleware('can:manage-accounts')->name('users-roles.index');
     Route::get('/audit-logs', AuditLogs::class)->middleware('can:audit-log-view')->name('audit-logs.index');
     Route::get('/queues', QueueManagement::class)->middleware('can:queue-view')->name('queues.index');

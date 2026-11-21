@@ -15,7 +15,9 @@ it('links each patient to their own prefilled edit page', function () {
     $staff = User::factory()->create();
     $patients = PatientInformation::factory()->count(2)->create([
         'middle_name' => 'Elena',
-        'emergency_contact' => 'Jose Santos',
+        'emergency_contact_first_name' => 'Jose',
+        'emergency_contact_last_name' => 'Santos',
+        'emergency_contact_middle_initial' => null,
         'status' => 'Follow-up',
     ]);
 
@@ -59,7 +61,8 @@ it('updates only the selected patient and displays the saved details in the pati
         'first_name' => 'Updated Maria', 'middle_name' => 'Reyes', 'last_name' => 'Santos',
         'birthdate' => '1998-05-10', 'sex' => 'Female',
         'address' => 'Updated Alabang Address', 'contact_number' => '09170001111',
-        'emergency_contact' => 'Jose Santos', 'registration_date' => '2026-09-23', 'status' => $status,
+        'emergency_contact_first_name' => 'Jose', 'emergency_contact_last_name' => 'Santos',
+        'registration_date' => '2026-09-23', 'status' => $status,
     ];
 
     $edit = Livewire::actingAs($staff)->test(EditPatient::class, ['patient' => $patient]);
@@ -117,10 +120,11 @@ it('requires contact details on legacy records while allowing the middle name to
         ->test(EditPatient::class, ['patient' => $patient])
         ->assertSet('middle_name', null)
         ->assertSet('contact_number', null)
-        ->assertSet('emergency_contact', null)
-        ->call('saveChanges')->assertHasErrors(['contact_number' => 'required', 'emergency_contact' => 'required'])
+        ->assertSet('emergency_contact_first_name', '')
+        ->call('saveChanges')->assertHasErrors(['contact_number' => 'required', 'emergency_contact_first_name' => 'required', 'emergency_contact_last_name' => 'required'])
         ->assertNotDispatched('patient-updated')
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->call('saveChanges')->assertHasNoErrors()->assertDispatched('patient-updated');
     expect($patient->fresh()->middle_name)->toBeNull();
 });

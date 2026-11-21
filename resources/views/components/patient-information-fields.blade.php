@@ -8,7 +8,10 @@
             @foreach ([
                 'first_name' => 'First name', 'middle_name' => 'Middle name', 'last_name' => 'Last name',
                 'birthdate' => 'Birthdate', 'age' => 'Age', 'sex' => 'Sex', 'address' => 'Full address',
-                'contact_number' => 'Mobile number', 'emergency_contact' => 'Emergency contact',
+                'contact_number' => 'Mobile number',
+                'emergency_contact_first_name' => 'In case of emergency — first name',
+                'emergency_contact_middle_initial' => 'In case of emergency — middle initial',
+                'emergency_contact_last_name' => 'In case of emergency — last name',
                 'registration_date' => 'Registration date', 'surveillance_residence' => 'Verified surveillance residence',
             ] as $field => $label)
                 <div @class(['min-w-0', 'sm:col-span-3' => $field === 'address'])><dt class="text-xs text-muted">{{ $label }}</dt><dd class="mt-1 whitespace-pre-line break-words text-sm font-medium">{{ filled($details[$field] ?? null) ? $details[$field] : 'Not provided.' }}</dd></div>
@@ -74,21 +77,24 @@
     </section>
 
     <section class="patient-card relative" aria-labelledby="patient-contact-title">
-        <h2 id="patient-contact-title" class="text-base font-semibold">Contact details</h2>
-        <p class="mt-1 text-xs text-muted">Mobile number and emergency contact are required. Confirm these details with the patient.</p>
-        <div class="mt-5 grid gap-4 sm:grid-cols-3">
-            <div>
+        <h2 id="patient-contact-title" class="text-base font-semibold">In Case of Emergency</h2>
+        <p class="mt-1 text-xs text-muted">Provide the mobile number and in-case-of-emergency contact details. Confirm these details with the patient.</p>
+        <div class="mt-5 grid items-start gap-4 sm:grid-cols-2">
+            <div class="min-w-0">
                 <label for="patient-contact_number" class="patient-label">Mobile number <span aria-hidden="true">*</span></label>
                 <input id="patient-contact_number" type="tel" maxlength="20" required wire:model="contact_number" aria-describedby="patient-contact-help patient-contact_number-error" aria-invalid="{{ $errors->has('contact_number') ? 'true' : 'false' }}" class="patient-input w-full">
                 <p id="patient-contact-help" class="mt-1 text-[11px] text-muted">Enter a number the patient can be reached on.</p>
                 <x-input-error id="patient-contact_number-error" :messages="$errors->get('contact_number')" class="mt-1" />
+
             </div>
-            <div class="sm:col-span-2">
-                <label for="patient-emergency_contact" class="patient-label">Emergency contact <span aria-hidden="true">*</span></label>
-                <input id="patient-emergency_contact" type="text" maxlength="255" required wire:model="emergency_contact" placeholder="Name, relationship, and mobile number" aria-describedby="patient-emergency-help patient-emergency_contact-error" aria-invalid="{{ $errors->has('emergency_contact') ? 'true' : 'false' }}" class="patient-input w-full">
-                <p id="patient-emergency-help" class="mt-1 text-[11px] text-muted">Keep the name, relationship, and emergency number together.</p>
-                <x-input-error id="patient-emergency_contact-error" :messages="$errors->get('emergency_contact')" class="mt-1" />
+            <div class="min-w-0"><label for="patient-emergency_contact_first_name" class="patient-label">First name <span aria-hidden="true">*</span></label><input id="patient-emergency_contact_first_name" type="text" maxlength="255" required wire:model="emergency_contact_first_name" class="patient-input w-full"><x-input-error :messages="$errors->get('emergency_contact_first_name')" class="mt-1" /></div>
+            <div class="min-w-0">
+                    <label for="patient-emergency_contact_last_name" class="patient-label">Last name <span aria-hidden="true">*</span></label>
+                    <input id="patient-emergency_contact_last_name" type="text" maxlength="255" required wire:model="emergency_contact_last_name" class="patient-input w-full">
+                    <x-input-error :messages="$errors->get('emergency_contact_last_name')" class="mt-1" />
             </div>
+            <div class="min-w-0"><label for="patient-emergency_contact_middle_initial" class="patient-label">Middle initial</label><input id="patient-emergency_contact_middle_initial" type="text" maxlength="1" wire:model.live.debounce.100ms="emergency_contact_middle_initial" pattern="[A-Za-z]" placeholder="A" class="patient-input w-full" aria-invalid="{{ $errors->has('emergency_contact_middle_initial') ? 'true' : 'false' }}"><x-input-error :messages="$errors->get('emergency_contact_middle_initial')" class="mt-1" /></div>
+
         </div>
     </section>
 @endif

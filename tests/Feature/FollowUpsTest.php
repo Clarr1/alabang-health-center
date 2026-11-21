@@ -2,6 +2,7 @@
 
 use App\Jobs\RefreshFollowUpDelivery;
 use App\Jobs\SendFollowUpSms;
+use App\Livewire\DoctorSchedule;
 use App\Livewire\FollowUps;
 use App\Models\FollowUp;
 use App\Models\FollowUpMessage;
@@ -355,6 +356,58 @@ it('never marks mismatched or missing carrier reports as delivered', function ()
     Http::fake(['*/sms-batch/*' => Http::response(['data' => ['messages' => [['recipient' => '+639181234567', 'status' => 'delivered']]]])]);
     (new RefreshFollowUpDelivery($message->id))->handle(app(TextBee::class));
     expect($message->fresh()->status)->toBe('Submitted');
+});
+
+it('assigns doctor follow-ups and prevents doctors from viewing another schedule', function () {
+    $otherDoctor = User::factory()->create(['role' => 'Doctor']);
+    $ownAppointment = app(FollowUpWorkflow::class)->save($this->data);
+    $otherAppointment = FollowUp::create([
+        'patient_id' => $this->patient->patient_id,
+        'scheduled_at' => now('UTC')->addDays(3),
+        'purpose' => 'Other doctor visit',
+        'mobile' => '+639171234567',
+        'status' => 'Scheduled',
+        'responsible_doctor_id' => $otherDoctor->user_id,
+        'created_by' => $otherDoctor->user_id,
+        'version' => 1,
+        'notification_version' => 1,
+    ]);
+
+    expect($ownAppointment->responsible_doctor_id)->toBe(auth()->id());
+    Livewire::test(DoctorSchedule::class)
+        ->assertSee('Routine checkup')
+        ->assertDontSee('Other doctor visit')
+        ->call('selectAppointment', $otherAppointment->id)
+        ->assertForbidden();
+});
+
+it('navigates schedule periods for month week and day views', function () {
+    Livewire::test(DoctorSchedule::class)
+        ->set('date', '2026-11-21')
+        ->set('view', 'month')
+        ->call('navigate', 'next')->assertSet('date', '2026-12-21')
+        ->call('navigate', 'previous')->assertSet('date', '2026-11-21')
+        ->call('setView', 'week')
+        ->call('navigate', 'next')->assertSet('date', '2026-11-28')
+        ->call('setView', 'day')
+        ->call('navigate', 'next')->assertSet('date', '2026-11-29');
+});
+
+it('lets admins filter the consolidated doctor schedule', function () {
+    $firstDoctor = User::factory()->create(['role' => 'Doctor']);
+    $secondDoctor = User::factory()->create(['role' => 'Doctor']);
+    $this->actingAs(User::factory()->create(['role' => 'Admin']));
+    $first = app(FollowUpWorkflow::class)->save([...$this->data, 'responsible_doctor_id' => $firstDoctor->user_id]);
+    $second = app(FollowUpWorkflow::class)->save([...$this->data, 'date' => '2026-11-06', 'purpose' => 'Second doctor visit', 'responsible_doctor_id' => $secondDoctor->user_id]);
+
+    $this->actingAs(User::factory()->create(['role' => 'Admin']));
+    Livewire::test(DoctorSchedule::class)
+        ->set('doctorId', (string) $firstDoctor->user_id)
+        ->assertSee('Routine checkup')
+        ->assertDontSee('Second doctor visit')
+        ->set('doctorId', (string) $secondDoctor->user_id)
+        ->assertSee('Second doctor visit')
+        ->assertDontSee('Routine checkup');
 });
 
 it('keeps notifications pending with clear feedback until configuration is complete', function () {

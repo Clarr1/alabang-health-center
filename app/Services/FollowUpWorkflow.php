@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\FollowUp;
 use App\Models\FollowUpMessage;
 use App\Models\PatientInformation;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +23,7 @@ class FollowUpWorkflow
         throw ValidationException::withMessages(['mobile' => 'Enter a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).']);
     }
 
-    /** @param array{patient_id: mixed, medical_record_id: mixed, date: string, time: string, purpose: string, internal_notes: ?string, mobile: string, sms_consent: bool} $data */
+    /** @param array{patient_id: mixed, medical_record_id: mixed, date: string, time: string, purpose: string, internal_notes: ?string, mobile: string, sms_consent: bool, responsible_doctor_id?: mixed} $data */
     public function save(array $data, ?int $id = null, ?int $version = null): FollowUp
     {
         Gate::authorize('follow-ups-manage');
@@ -45,6 +46,19 @@ class FollowUpWorkflow
         return DB::transaction(function () use ($data, $id, $version, $scheduledAt, $mobile): FollowUp {
             $patient = PatientInformation::whereKey($data['patient_id'])->lockForUpdate()->firstOrFail();
             $appointment = $id ? FollowUp::whereKey($id)->lockForUpdate()->firstOrFail() : new FollowUp;
+            if (! $id) {
+                $responsibleDoctorId = auth()->user()->role === 'Admin'
+                    ? (int) ($data['responsible_doctor_id'] ?? 0)
+                    : (int) auth()->id();
+                if (! User::whereKey($responsibleDoctorId)->where('role', 'Doctor')->where('is_active', true)->exists()) {
+                    throw ValidationException::withMessages(['responsible_doctor_id' => 'Select a valid active doctor.']);
+                }
+            } else {
+                $responsibleDoctorId = $appointment->responsible_doctor_id;
+                if (auth()->user()->role === 'Doctor' && $responsibleDoctorId !== (int) auth()->id()) {
+                    abort(403);
+                }
+            }
             if ($id && ($appointment->patient_id !== $patient->patient_id || $appointment->version !== $version || $appointment->status !== 'Scheduled')) {
                 throw ValidationException::withMessages(['appointment' => 'This appointment changed. Reload it before editing.']);
             }
@@ -75,6 +89,7 @@ class FollowUpWorkflow
             $patient->forceFill(['sms_consent' => $data['sms_consent'], 'contact_number' => $mobile])->save();
             $appointment->fill([
                 'patient_id' => $patient->patient_id, 'medical_record_id' => $consultationId,
+                'responsible_doctor_id' => $responsibleDoctorId,
                 'scheduled_at' => $scheduledAt, 'purpose' => $data['purpose'], 'internal_notes' => $data['internal_notes'] ?: null,
                 'mobile' => $mobile, 'version' => $id ? $appointment->version + 1 : 1,
                 'notification_version' => $id ? $appointment->notification_version + (int) $notificationChanged : 1,
@@ -102,6 +117,7 @@ class FollowUpWorkflow
         Gate::authorize('follow-ups-manage');
         abort_unless(in_array($status, ['Cancelled', 'Completed', 'No Show'], true), 422);
         DB::transaction(function () use ($id, $version, $status): void {
+            $this->authorizeResponsibleDoctor(FollowUp::findOrFail($id));
             $patientId = FollowUp::findOrFail($id)->patient_id;
             $patient = PatientInformation::whereKey($patientId)->lockForUpdate()->firstOrFail();
             $appointment = FollowUp::whereKey($id)->lockForUpdate()->firstOrFail();
@@ -121,6 +137,7 @@ class FollowUpWorkflow
     {
         Gate::authorize('follow-ups-manage');
         DB::transaction(function () use ($id, $version): void {
+            $this->authorizeResponsibleDoctor(FollowUp::findOrFail($id));
             $patientId = FollowUp::findOrFail($id)->patient_id;
             $patient = PatientInformation::whereKey($patientId)->lockForUpdate()->firstOrFail();
             $appointment = FollowUp::whereKey($id)->lockForUpdate()->firstOrFail();
@@ -145,6 +162,7 @@ class FollowUpWorkflow
         Gate::authorize('follow-ups-manage');
         DB::transaction(function () use ($messageId): void {
             $original = FollowUpMessage::findOrFail($messageId);
+            $this->authorizeResponsibleDoctor(FollowUp::findOrFail($original->follow_up_id));
             PatientInformation::whereKey($original->followUp->patient_id)->lockForUpdate()->firstOrFail();
             $appointment = FollowUp::whereKey($original->follow_up_id)->lockForUpdate()->firstOrFail();
             $message = FollowUpMessage::whereKey($messageId)->lockForUpdate()->firstOrFail();
@@ -154,6 +172,13 @@ class FollowUpWorkflow
             $message->update(['status' => 'Pending', 'due_at' => now('UTC'), 'outcome' => 'Retry requested after verification.']);
             $this->event($appointment, 'SMS retry requested', (bool) $appointment->patient->sms_consent);
         });
+    }
+
+    private function authorizeResponsibleDoctor(FollowUp $appointment): void
+    {
+        if (auth()->user()->role === 'Doctor' && $appointment->responsible_doctor_id !== (int) auth()->id()) {
+            abort(403);
+        }
     }
 
     private function cancelPending(FollowUp $appointment): void

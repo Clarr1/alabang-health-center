@@ -19,7 +19,8 @@ it('stores patient information and vital signs from the livewire form', function
         ->set('sex', 'Female')
         ->set('address', 'Sample Address 123')
         ->set('contact_number', '09171234567')
-        ->set('emergency_contact', 'Juan Santos')
+        ->set('emergency_contact_first_name', 'Juan')->set('emergency_contact_last_name', 'Santos')
+        ->set('emergency_contact_middle_initial', 'r')
         ->set('registration_date', '2026-09-23')
         ->set('status', 'Active')
         ->set('blood_pressure', '120/80')
@@ -44,7 +45,8 @@ it('stores patient information and vital signs from the livewire form', function
 
 it('retains legacy form inputs and creates neither record on invalid vitals', function () {
     Livewire::actingAs(User::factory()->create())->test(PatientVitalSignForm::class)
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Synthetic')->set('last_name', 'Patient')->set('birthdate', '2000-01-01')
         ->set('address', 'Synthetic address')->set('blood_pressure', '120/')
         ->call('save')->assertHasErrors('blood_pressure')->assertSet('first_name', 'Synthetic');
@@ -53,7 +55,8 @@ it('retains legacy form inputs and creates neither record on invalid vitals', fu
 
 it('rolls back the legacy patient registration if the vital sign insert fails', function () {
     $form = Livewire::actingAs(User::factory()->create())->test(PatientVitalSignForm::class)
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Synthetic')->set('last_name', 'Patient')->set('birthdate', '2000-01-01')
         ->set('address', 'Synthetic address')->set('blood_pressure', '120/80');
     VitalSign::creating(function (): void {

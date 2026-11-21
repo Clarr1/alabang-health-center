@@ -72,6 +72,9 @@
                     <x-sidebar-link :href="route('follow-ups.index')" :active="request()->routeIs('follow-ups.*')" label="Follow-ups" :nested="true">
                         <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18M8 15h3M8 18h5" />
                     </x-sidebar-link>
+                    <x-sidebar-link :href="route('doctor-schedule.index')" :active="request()->routeIs('doctor-schedule.*')" label="Doctor's Schedule" :nested="true">
+                        <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18M12 14v5m-2.5-2.5h5" />
+                    </x-sidebar-link>
                 @endcan
                 @can('diagnoses-manage')
                     <x-sidebar-link :href="route('diagnoses.index')" :active="request()->routeIs('diagnoses.*')" label="Diagnosis Management" :nested="true">

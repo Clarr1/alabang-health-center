@@ -132,7 +132,10 @@ class PatientInformationForm extends Component
                     'address' => $this->address,
                     'surveillance_residence' => $this->surveillance_residence,
                     'contact_number' => $this->contact_number,
-                    'emergency_contact' => $this->emergency_contact,
+                    'emergency_contact' => $this->emergencyContactDisplayValue(),
+                    'emergency_contact_first_name' => $this->emergency_contact_first_name,
+                    'emergency_contact_last_name' => $this->emergency_contact_last_name,
+                    'emergency_contact_middle_initial' => $this->emergency_contact_middle_initial ?: null,
                     'registration_date' => $this->registration_date,
                     'status' => 'Active',
                 ]);
@@ -173,7 +176,9 @@ class PatientInformationForm extends Component
             'address',
             'surveillance_residence',
             'contact_number',
-            'emergency_contact',
+            'emergency_contact_first_name',
+            'emergency_contact_last_name',
+            'emergency_contact_middle_initial',
         ]);
 
         $this->sex = 'Male';

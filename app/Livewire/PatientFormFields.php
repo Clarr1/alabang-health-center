@@ -18,6 +18,40 @@ trait PatientFormFields
         profileSections as protected registrationProfileSections;
     }
 
+    public function initializeEmergencyContact(PatientInformation $patient): void
+    {
+        $this->emergency_contact_first_name = (string) ($patient->emergency_contact_first_name ?? '');
+        $this->emergency_contact_last_name = (string) ($patient->emergency_contact_last_name ?? '');
+        $this->emergency_contact_middle_initial = (string) ($patient->emergency_contact_middle_initial ?? '');
+        if ($this->emergency_contact_first_name === '' && $this->emergency_contact_last_name === '' && filled($patient->emergency_contact)) {
+            $this->emergency_contact = (string) $patient->emergency_contact;
+            $parts = array_map('trim', explode(',', (string) $patient->emergency_contact));
+            $nameParts = preg_split('/\s+/', trim((string) ($parts[0] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            if (count($nameParts) >= 2) {
+                $this->emergency_contact_first_name = array_shift($nameParts);
+                $this->emergency_contact_last_name = array_pop($nameParts);
+                if ($nameParts !== []) {
+                    $initial = mb_substr(array_shift($nameParts), 0, 1);
+                    $this->emergency_contact_middle_initial = mb_strtoupper($initial);
+                }
+            } elseif (count($nameParts) === 1) {
+                $this->emergency_contact_first_name = $nameParts[0];
+                $this->emergency_contact_last_name = $nameParts[0];
+            }
+        }
+    }
+
+    public function emergencyContactDisplayValue(): string
+    {
+        $name = trim(implode(' ', array_filter([
+            $this->emergency_contact_first_name,
+            $this->emergency_contact_middle_initial === '' ? '' : mb_strtoupper($this->emergency_contact_middle_initial).'.',
+            $this->emergency_contact_last_name,
+        ])));
+
+        return $name;
+    }
+
     public function hydrate(): void
     {
         Gate::authorize('patient-profile-manage');
@@ -76,12 +110,21 @@ trait PatientFormFields
 
     public $emergency_contact = '';
 
+    public $emergency_contact_first_name = '';
+
+    public $emergency_contact_last_name = '';
+
+    public $emergency_contact_middle_initial = '';
+
     public $registration_date = '';
 
     public bool $showReview = false;
 
     public function updated(string $property): void
     {
+        if ($property === 'emergency_contact_middle_initial') {
+            $this->emergency_contact_middle_initial = mb_strtoupper(mb_substr(trim((string) $this->emergency_contact_middle_initial), 0, 1));
+        }
         if ($property === 'birthdate') {
             $this->synchronizePatientCategory();
             $this->resetValidation(['birthdate', 'age', 'patientCategory', 'categoryOverrideReason']);
@@ -172,7 +215,9 @@ trait PatientFormFields
             'address' => ['required', 'string'],
             'surveillance_residence' => ['required', 'in:Unverified,Alabang,Outside Scope'],
             'contact_number' => ['required', 'string', 'max:20', 'regex:/^[0-9+() .-]+$/'],
-            'emergency_contact' => ['required', 'string', 'max:255'],
+            'emergency_contact_first_name' => ['required', 'string', 'max:255'],
+            'emergency_contact_last_name' => ['required', 'string', 'max:255'],
+            'emergency_contact_middle_initial' => ['nullable', 'string', 'size:1', 'regex:/^[A-Za-z]$/'],
             'registration_date' => ['bail', 'required', 'date_format:Y-m-d', ...($this->parsedPatientBirthdate() !== null ? ['after_or_equal:birthdate'] : []), 'before_or_equal:'.now('Asia/Manila')->toDateString()],
         ];
     }

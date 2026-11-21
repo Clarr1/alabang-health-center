@@ -34,4 +34,9 @@ class FollowUp extends Model
     {
         return $this->hasMany(FollowUpEvent::class);
     }
+
+    public function responsibleDoctor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsible_doctor_id', 'user_id');
+    }
 }

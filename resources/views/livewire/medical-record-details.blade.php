@@ -9,7 +9,7 @@
         'Sex' => $patient->sex,
         'Address' => $patient->address,
         'Contact number' => $patient->contact_number,
-        'Emergency contact' => $patient->emergency_contact,
+        'Emergency contact' => $patient->emergencyContactName() ?: $patient->emergency_contact,
         'Registration date' => $patient->registration_date,
         'Status' => $patient->status,
         'Created' => $patient->created_at?->timezone('Asia/Manila')->format('M j, Y g:i A'),
@@ -61,7 +61,7 @@
                 <p class="mt-4 whitespace-pre-line break-words text-xs leading-relaxed">{{ filled($patient->address) ? $patient->address : 'Not provided.' }}</p>
                 <dl class="mt-4 space-y-4 text-xs">
                     <div><dt class="text-[11px] text-muted">Mobile</dt><dd class="mt-1 break-words">{{ filled($patient->contact_number) ? $patient->contact_number : 'Not provided.' }}</dd></div>
-                    <div><dt class="text-[11px] text-muted">Emergency contact</dt><dd class="mt-1 whitespace-pre-line break-words">{{ filled($patient->emergency_contact) ? $patient->emergency_contact : 'Not provided.' }}</dd></div>
+                    <div><dt class="text-[11px] text-muted">Emergency contact</dt><dd class="mt-1 whitespace-pre-line break-words">{{ filled($patient->emergencyContactName()) ? $patient->emergencyContactName() : (filled($patient->emergency_contact) ? $patient->emergency_contact : 'Not provided.') }}</dd></div>
                     <div><dt class="text-[11px] text-muted">Registered</dt><dd class="mt-1"><time datetime="{{ $patient->registration_date }}">{{ $patient->registration_date ? \Illuminate\Support\Carbon::parse($patient->registration_date)->format('d M Y') : 'Not provided.' }}</time></dd></div>
                     <div><dt class="sr-only">Status</dt><dd><span class="rounded bg-[#e9ebf0] px-2 py-1 text-[11px]">{{ filled($patient->status) ? $patient->status : 'Not provided.' }}</span></dd></div>
                 </dl>

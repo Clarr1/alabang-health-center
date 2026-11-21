@@ -43,7 +43,10 @@ class PatientVitalSignForm extends PatientInformationForm
 
         try {
             $patient = DB::transaction(function () use ($validated): PatientInformation {
-                $patient = PatientInformation::create(array_intersect_key($validated, parent::rules()) + ['status' => $this->status]);
+                $patient = PatientInformation::create(array_intersect_key($validated, parent::rules()) + [
+                    'emergency_contact' => $this->emergencyContactDisplayValue(),
+                    'status' => $this->status,
+                ]);
                 $vital = VitalSign::create([
                     ...$this->vitalSignValues(),
                     'patient_id' => $patient->patient_id,

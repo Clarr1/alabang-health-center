@@ -30,6 +30,7 @@ class EditPatient extends Component
 
         $this->patientId = $patient->patient_id;
         $this->fill($patient->only(array_keys($this->rules())));
+        $this->initializeEmergencyContact($patient);
         $this->calculatePatientAge();
         $this->initializeRegistrationProfile($patient);
         $this->synchronizePatientCategory();
@@ -56,6 +57,9 @@ class EditPatient extends Component
             DB::transaction(function () use ($patient, $validated): void {
                 $before = $patient->getAttributes();
                 $patient->update($validated);
+                $patient->update([
+                    'emergency_contact' => $this->emergencyContactDisplayValue(),
+                ]);
                 $this->saveRegistrationProfile($patient);
                 app(PatientRegistration::class)->audit($patient, 'personal-information-updated', ['before' => $before, 'after' => $patient->getAttributes()]);
             }, 5);

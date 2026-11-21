@@ -162,7 +162,7 @@
                                 <div><dt class="inline font-medium">Age:</dt> <dd class="inline">{{ $this->selectedPatient->age ?? 'Not available' }}</dd></div>
                                 <div><dt class="inline font-medium">Sex:</dt> <dd class="inline">{{ $this->selectedPatient->sex ?: 'Not available' }}</dd></div>
                                 <div><dt class="inline font-medium">Contact number:</dt> <dd class="inline">{{ $this->selectedPatient->contact_number ?: 'Not available' }}</dd></div>
-                                <div><dt class="inline font-medium">Emergency contact:</dt> <dd class="inline">{{ $this->selectedPatient->emergency_contact ?: 'Not available' }}</dd></div>
+                                <div><dt class="inline font-medium">Emergency contact:</dt> <dd class="inline">{{ $this->selectedPatient->emergencyContactName() ?: ($this->selectedPatient->emergency_contact ?: 'Not available') }}</dd></div>
                             </dl>
                         </div>
                         <div>

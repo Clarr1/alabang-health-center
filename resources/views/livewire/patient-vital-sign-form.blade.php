@@ -80,8 +80,19 @@
                 </div>
 
                 <div>
-                    <label for="emergency_contact" class="mb-1 block text-sm font-medium text-gray-700">Emergency Contact <span aria-hidden="true">*</span></label>
-                    <input id="emergency_contact" type="text" maxlength="255" required wire:model.defer="emergency_contact" class="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                    <label for="emergency_contact_first_name" class="mb-1 block text-sm font-medium text-gray-700">Emergency Contact First Name <span aria-hidden="true">*</span></label>
+                    <input id="emergency_contact_first_name" type="text" maxlength="255" required wire:model="emergency_contact_first_name" class="w-full rounded-md border border-gray-300 px-3 py-2">
+                    <x-input-error :messages="$errors->get('emergency_contact_first_name')" />
+                </div>
+                <div>
+                    <label for="emergency_contact_last_name" class="mb-1 block text-sm font-medium text-gray-700">Emergency Contact Last Name <span aria-hidden="true">*</span></label>
+                    <input id="emergency_contact_last_name" type="text" maxlength="255" required wire:model="emergency_contact_last_name" class="w-full rounded-md border border-gray-300 px-3 py-2">
+                    <x-input-error :messages="$errors->get('emergency_contact_last_name')" />
+                </div>
+                <div>
+                    <label for="emergency_contact_middle_initial" class="mb-1 block text-sm font-medium text-gray-700">Middle Initial</label>
+                    <input id="emergency_contact_middle_initial" type="text" maxlength="1" wire:model.live="emergency_contact_middle_initial" pattern="[A-Za-z]" class="w-full rounded-md border border-gray-300 px-3 py-2">
+                    <x-input-error :messages="$errors->get('emergency_contact_middle_initial')" />
                 </div>
 
                 <div>

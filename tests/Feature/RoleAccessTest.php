@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\DoctorSchedule;
 use App\Livewire\FollowUps;
 use App\Livewire\MedicalRecordsForm;
 use App\Livewire\MedicalRecordsTable;
@@ -21,6 +22,7 @@ it('enforces the module matrix on URLs and independent Livewire mounts', functio
         ['medical-records.index', MedicalRecordsTable::class, $medical],
         ['doctors-consultation.index', MedicalRecordsForm::class, $medical],
         ['follow-ups.index', FollowUps::class, $medical],
+        ['doctor-schedule.index', DoctorSchedule::class, $medical],
         ['surveillance.index', SyndromicSurveillance::class, $medical],
         ['users-roles.index', UsersRoles::class, $admin],
     ] as [$route, $component, $allowed]) {

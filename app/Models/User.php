@@ -65,4 +65,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(VitalSign::class, 'recorded_by', 'user_id');
     }
+
+    public function responsibleFollowUps(): HasMany
+    {
+        return $this->hasMany(FollowUp::class, 'responsible_doctor_id', 'user_id');
+    }
 }
