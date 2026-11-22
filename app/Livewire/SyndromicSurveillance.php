@@ -64,6 +64,9 @@ class SyndromicSurveillance extends Component
             'surveillance.history' => 'history',
             default => 'overview',
         };
+        if ($this->section === 'alerts' && request()->integer('alert') > 0) {
+            $this->openAlert(request()->integer('alert'));
+        }
     }
 
     /** @return array<string, array<int, mixed>> */

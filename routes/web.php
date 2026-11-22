@@ -3,6 +3,7 @@
 use App\Http\Controllers\PatientCardController;
 use App\Http\Controllers\PatientMedicalRecordPdfController;
 use App\Http\Controllers\ProfileController;
+use App\Livewire\AdminDashboard;
 use App\Livewire\AuditLogs;
 use App\Livewire\DetectionSettings;
 use App\Livewire\DiagnosisManagement;
@@ -60,6 +61,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/doctors-consultation', MedicalRecordsForm::class)->middleware('can:queue-consult')->name('doctors-consultation.index');
     Route::redirect('/medical-form/{patient_id?}', '/doctors-consultation')->middleware('can:queue-consult')->name('medical-form.index');
 });
+
+Route::get('/admin/dashboard', AdminDashboard::class)->middleware(['auth', 'verified', 'can:manage-accounts'])->name('admin.dashboard');
 
 Route::get('/dashboard', function () {
     return view('dashboard');

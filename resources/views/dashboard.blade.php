@@ -1,4 +1,7 @@
 <x-app-layout>
+    @if (auth()->user()->role === 'Admin')
+        <livewire:admin-dashboard />
+    @else
     @php
         $todayStart = \Carbon\CarbonImmutable::now('Asia/Manila')->startOfDay()->utc();
         $todayEnd = \Carbon\CarbonImmutable::now('Asia/Manila')->endOfDay()->utc();
@@ -307,5 +310,6 @@
             <livewire:queue-dashboard />
         @endcan
     </div>
+    @endif
     @endif
 </x-app-layout>
