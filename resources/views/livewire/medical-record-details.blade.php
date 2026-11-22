@@ -1,14 +1,14 @@
 @php
     $patientFields = [
         'Patient ID' => $patient->patient_id,
-        'First name' => $patient->first_name,
-        'Middle name' => $patient->middle_name,
-        'Last name' => $patient->last_name,
-        'Birthdate' => $patient->birthdate,
+        'First name' => $patient->effectiveValue('first_name'),
+        'Middle name' => $patient->effectiveValue('middle_name'),
+        'Last name' => $patient->effectiveValue('last_name'),
+        'Birthdate' => $patient->effectiveValue('birthdate'),
         'Age' => $patient->age,
-        'Sex' => $patient->sex,
-        'Address' => $patient->address,
-        'Contact number' => $patient->contact_number,
+        'Sex' => $patient->effectiveValue('sex'),
+        'Address' => $patient->effectiveValue('address'),
+        'Contact number' => $patient->effectiveValue('contact_number'),
         'Emergency contact' => $patient->emergencyContactName() ?: $patient->emergency_contact,
         'Registration date' => $patient->registration_date,
         'Status' => $patient->status,
@@ -46,8 +46,8 @@
 
     <section class="patient-card relative mb-5 flex flex-wrap items-center justify-between gap-4 !py-4" aria-label="Patient summary">
         <div class="flex min-w-0 items-center gap-3">
-            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-blue text-sm font-semibold" aria-hidden="true">{{ mb_strtoupper(mb_substr($patient->first_name, 0, 1).mb_substr($patient->last_name, 0, 1)) }}</span>
-            <div class="min-w-0"><h2 class="text-sm font-semibold">{{ trim(implode(' ', array_filter([$patient->first_name, $patient->middle_name, $patient->last_name]))) }}</h2><p class="mt-1 text-xs leading-relaxed text-muted">Patient #{{ $patient->patient_id }} &middot; {{ $patient->sex }} &middot; {{ $patient->age }} years &middot; <time datetime="{{ $patient->birthdate }}">{{ \Illuminate\Support\Carbon::parse($patient->birthdate)->format('d M Y') }}</time></p></div>
+            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-blue text-sm font-semibold" aria-hidden="true">{{ mb_strtoupper(mb_substr((string) $patient->effectiveValue('first_name'), 0, 1).mb_substr((string) $patient->effectiveValue('last_name'), 0, 1)) }}</span>
+            <div class="min-w-0"><h2 class="text-sm font-semibold">{{ trim(implode(' ', array_filter([$patient->effectiveValue('first_name'), $patient->effectiveValue('middle_name'), $patient->effectiveValue('last_name')]))) }}</h2><p class="mt-1 text-xs leading-relaxed text-muted">Patient #{{ $patient->patient_id }} &middot; {{ $patient->effectiveValue('sex') }} &middot; {{ $patient->age }} years &middot; <time datetime="{{ $patient->effectiveValue('birthdate') }}">{{ \Illuminate\Support\Carbon::parse($patient->effectiveValue('birthdate'))->format('d M Y') }}</time></p></div>
         </div>
         @if ($latestQueue)
             <div class="text-xs sm:text-right"><p class="font-semibold">Latest queue {{ $latestQueue->formattedQueueNumber() }}</p><p class="mt-1 text-muted">{{ $latestQueue->queue_date->format('d M Y') }} &middot; {{ $latestQueue->created_at->timezone('Asia/Manila')->format('h:i A') }}</p></div>
@@ -58,9 +58,9 @@
         <aside class="min-w-0 space-y-5" aria-label="Patient demographics and relevant history">
             <section class="patient-card" aria-labelledby="demographic-overview-title">
                 <h2 id="demographic-overview-title" class="text-sm font-semibold">Demographic overview</h2>
-                <p class="mt-4 whitespace-pre-line break-words text-xs leading-relaxed">{{ filled($patient->address) ? $patient->address : 'Not provided.' }}</p>
+                <p class="mt-4 whitespace-pre-line break-words text-xs leading-relaxed">{{ filled($patient->effectiveValue('address')) ? $patient->effectiveValue('address') : 'Not provided.' }}</p>
                 <dl class="mt-4 space-y-4 text-xs">
-                    <div><dt class="text-[11px] text-muted">Mobile</dt><dd class="mt-1 break-words">{{ filled($patient->contact_number) ? $patient->contact_number : 'Not provided.' }}</dd></div>
+                    <div><dt class="text-[11px] text-muted">Mobile</dt><dd class="mt-1 break-words">{{ filled($patient->effectiveValue('contact_number')) ? $patient->effectiveValue('contact_number') : 'Not provided.' }}</dd></div>
                     <div><dt class="text-[11px] text-muted">Emergency contact</dt><dd class="mt-1 whitespace-pre-line break-words">{{ filled($patient->emergencyContactName()) ? $patient->emergencyContactName() : (filled($patient->emergency_contact) ? $patient->emergency_contact : 'Not provided.') }}</dd></div>
                     <div><dt class="text-[11px] text-muted">Registered</dt><dd class="mt-1"><time datetime="{{ $patient->registration_date }}">{{ $patient->registration_date ? \Illuminate\Support\Carbon::parse($patient->registration_date)->format('d M Y') : 'Not provided.' }}</time></dd></div>
                     <div><dt class="sr-only">Status</dt><dd><span class="rounded bg-[#e9ebf0] px-2 py-1 text-[11px]">{{ filled($patient->status) ? $patient->status : 'Not provided.' }}</span></dd></div>
@@ -117,25 +117,76 @@
 
             <section x-show="activeTab === 'visits'" id="record-visits-panel" role="tabpanel" aria-labelledby="record-visits-tab" class="patient-card mt-5">
                 <h2 class="text-base font-semibold">Medical history</h2>
-                <p class="mt-1 text-[11px] leading-relaxed text-muted">Saved entries are read-only here. Addendum and correction workflows are not available yet.</p>
+                @if ($addendumSuccessMessage)
+                    <div class="mt-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-xs text-green-800" role="status">{{ $addendumSuccessMessage }}</div>
+                @endif
+                <p class="mt-1 text-[11px] leading-relaxed text-muted">Original consultations are immutable. Supplementary addendums are shown separately.</p>
                 <p class="mt-2 text-[11px] text-muted">{{ $patient->medicalRecords->count() }} {{ $patient->medicalRecords->count() === 1 ? 'consultation' : 'consultations' }}, newest first</p>
                 <div class="mt-4 divide-y divide-line">
                     @forelse ($patient->medicalRecords as $record)
                         <article wire:key="consultation-row-{{ $record->medical_record_id }}" class="py-5 first:pt-0 last:pb-0">
-                            <div class="flex flex-wrap items-start justify-between gap-3"><h3 class="min-w-0 break-words text-sm font-semibold">{{ $record->consultation_date?->format('d M Y') ?: 'Not provided.' }} &middot; {{ filled($record->diagnosis) ? $record->diagnosis : 'Not provided.' }}</h3><span class="rounded bg-[#e9ebf0] px-2 py-1 text-[10px] font-medium">{{ $record->queue?->status === 'Completed' ? 'Finalized' : 'Saved' }}</span></div>
+                            <div class="flex flex-wrap items-start justify-between gap-3"><h3 class="min-w-0 break-words text-sm font-semibold">{{ $record->consultation_date?->format('d M Y') ?: 'Not provided.' }} &middot; {{ filled($record->effectiveValue('diagnosis')) ? $record->effectiveValue('diagnosis') : 'Not provided.' }}</h3><span class="rounded bg-[#e9ebf0] px-2 py-1 text-[10px] font-medium">{{ $record->queue?->status === 'Completed' ? 'Finalized' : 'Saved' }}</span></div>
                             <p class="mt-2 text-[11px] text-muted">{{ $record->handledBy?->name ?: 'Not provided.' }} &middot; Saved {{ $record->created_at?->timezone('Asia/Manila')->format('d M Y') ?: 'Not provided.' }}</p>
-                            <p class="mt-3 whitespace-pre-line break-words text-xs leading-relaxed"><span class="font-medium">Prescription:</span> {{ filled($record->prescription) ? $record->prescription : 'Not provided.' }}</p>
-                            <p class="mt-2 whitespace-pre-line break-words text-xs leading-relaxed"><span class="font-medium">Chief complaint:</span> {{ $record->chief_complaint ?? $record->consultation_notes ?: 'Not provided.' }}</p>
-                            <p class="mt-2 break-words text-xs leading-relaxed"><span class="font-medium">Symptoms:</span> {{ implode(', ', $record->symptomNames()) ?: 'Not recorded' }}</p>
+                            <p class="mt-3 whitespace-pre-line break-words text-xs leading-relaxed"><span class="font-medium">Prescription:</span> {{ filled($record->effectiveValue('prescription')) ? $record->effectiveValue('prescription') : 'Not provided.' }}</p>
+                            <p class="mt-2 whitespace-pre-line break-words text-xs leading-relaxed"><span class="font-medium">Chief complaint:</span> {{ filled($record->effectiveValue('chief_complaint')) ? $record->effectiveValue('chief_complaint') : ($record->effectiveValue('consultation_notes') ?: 'Not provided.') }}</p>
+                            <p class="mt-2 break-words text-xs leading-relaxed"><span class="font-medium">Symptoms:</span> {{ $record->effectiveValue('symptoms', implode(', ', $record->symptomNames()) ?: 'Not recorded') }}</p>
                             <p class="mt-2 whitespace-pre-line break-words text-xs leading-relaxed"><span class="font-medium">Laboratory requests:</span> {{ $record->laboratory_requests ?: 'Not recorded' }}</p>
-                            <p class="mt-2 whitespace-pre-line break-words text-xs leading-relaxed"><span class="font-medium">Treatment / notes:</span> {{ filled($record->treatment) ? $record->treatment : 'Not provided.' }}</p>
-                            <p class="mt-2 whitespace-pre-line break-words text-xs leading-relaxed text-muted">{{ filled($record->consultation_notes) ? $record->consultation_notes : 'Not provided.' }}</p>
+                            <p class="mt-2 whitespace-pre-line break-words text-xs leading-relaxed"><span class="font-medium">Treatment / notes:</span> {{ filled($record->effectiveValue('treatment')) ? $record->effectiveValue('treatment') : 'Not provided.' }}</p>
+                            <p class="mt-2 whitespace-pre-line break-words text-xs leading-relaxed text-muted">{{ filled($record->effectiveValue('consultation_notes')) ? $record->effectiveValue('consultation_notes') : 'Not provided.' }}</p>
                             <div class="mt-3 flex flex-wrap gap-2">
                                 @can('medical-records-view')
                                     <a href="{{ route('medical-records.print', ['patient' => $patient, 'record' => $record, ...($familyHouseholdId !== null ? ['familyHouseholdId' => $familyHouseholdId] : [])]) }}" target="_blank" rel="noopener noreferrer" class="patient-button px-3 py-2 text-xs">Print Medical Record</a>
                                 @endcan
                                 <button type="button" aria-label="View All Details" x-on:click="$el.focus(); $dispatch('open-consultation-modal', { id: {{ $record->medical_record_id }} })" class="patient-button px-3 py-2 text-xs">View original entry</button>
-                                <button type="button" disabled class="patient-button cursor-not-allowed px-3 py-2 text-xs" title="Addenda and corrections are not available yet.">Addendum / correction</button>
+                                @can('medical-record-addendum-create')
+                                    @if ($record->queue?->status === 'Completed')
+                                        <button type="button" wire:click="openAddendum({{ $record->medical_record_id }})" wire:loading.attr="disabled" class="patient-button px-3 py-2 text-xs">Add Addendum</button>
+                                    @endif
+                                @endcan
+                            </div>
+                            <div class="mt-4 rounded-lg border border-line bg-white px-4 py-3">
+                                @if ($record->addendums->isEmpty())
+                                    <p class="text-xs text-muted">No addendums.</p>
+                                @else
+                                    <details class="text-xs">
+                                        @php $correctionCount = $record->addendums->where('addendum_type', 'correction')->count(); @endphp
+                                        <summary class="cursor-pointer font-semibold focus-visible:outline-pink-400">
+                                            @if ($correctionCount > 0)
+                                                View Correction History ({{ $correctionCount }})
+                                            @else
+                                                View {{ $record->addendums->count() }} {{ $record->addendums->count() === 1 ? 'Addendum' : 'Addendums' }}
+                                            @endif
+                                        </summary>
+                                        <div class="mt-3 space-y-3">
+                                            @foreach ($record->addendums as $index => $addendum)
+                                                <article wire:key="addendum-{{ $addendum->id }}" class="rounded-lg border border-[#dfe4ec] bg-[#fafbfc] px-4 py-3">
+                                                    <h4 class="text-xs font-semibold text-ink">{{ $addendum->addendum_type === 'correction' ? 'CORRECTION ADDENDUM' : 'SUPPLEMENTARY ADDENDUM' }} #{{ $index + 1 }}</h4>
+                                                    <dl class="mt-2 grid gap-2 text-xs sm:grid-cols-2">
+                                                        <div><dt class="text-muted">Reason</dt><dd class="mt-1 font-medium">{{ $addendum->reason === 'Other' ? ($addendum->other_reason ?: 'Other') : $addendum->reason }}</dd></div>
+                                                        <div><dt class="text-muted">Created</dt><dd class="mt-1">{{ $addendum->created_at->timezone('Asia/Manila')->format('F j, Y, g:i A') }}</dd></div>
+                                                        <div class="sm:col-span-2"><dt class="text-muted">Added By</dt><dd class="mt-1">{{ $addendum->author?->name ?: 'Not provided.' }}</dd></div>
+                                                        @if ($addendum->addendum_type === 'correction')
+                                                            <div><dt class="text-muted">Affected Field</dt><dd class="mt-1 font-medium">{{ $addendum->corrected_field_label ?: $addendum->corrected_field }}</dd></div>
+                                                            <div><dt class="text-muted">Status</dt><dd class="mt-1 font-medium">{{ ucfirst($addendum->status) }}</dd></div>
+                                                            <div><dt class="text-muted">Original Value</dt><dd class="mt-1 whitespace-pre-line break-words">{{ filled($addendum->original_value) ? $addendum->original_value : 'Not provided.' }}</dd></div>
+                                                            <div><dt class="text-muted">Corrected Value</dt><dd class="mt-1 whitespace-pre-line break-words">{{ $addendum->corrected_value }}</dd></div>
+                                                            <div class="sm:col-span-2"><dt class="text-muted">Correction Reason</dt><dd class="mt-1 whitespace-pre-line break-words">{{ $addendum->content }}</dd></div>
+                                                            <div><dt class="text-muted">Approved By</dt><dd class="mt-1">{{ $addendum->approvedBy?->name ?: ($addendum->supervisingPhysician?->name ?: 'Not required') }}</dd></div>
+                                                            <div><dt class="text-muted">Approval Date</dt><dd class="mt-1">{{ $addendum->approved_at?->timezone('Asia/Manila')->format('F j, Y, g:i A') ?: 'Pending approval' }}</dd></div>
+                                                            @can('medical-record-addendum-approve')
+                                                                @if ($addendum->status === 'pending')
+                                                                    <div class="sm:col-span-2"><button type="button" wire:click="approveCorrection({{ $addendum->id }})" wire:loading.attr="disabled" class="patient-button bg-brand-pink px-3 py-2 text-xs">Approve Correction</button></div>
+                                                                @endif
+                                                            @endcan
+                                                        @else
+                                                            <div class="sm:col-span-2"><dt class="text-muted">Additional Clinical Information</dt><dd class="mt-1 whitespace-pre-line break-words">{{ $addendum->content }}</dd></div>
+                                                        @endif
+                                                    </dl>
+                                                </article>
+                                            @endforeach
+                                        </div>
+                                    </details>
+                                @endif
                             </div>
                         </article>
                     @empty
@@ -195,6 +246,128 @@
 
             <livewire:patient-profile-form :patient-id="$patient->patient_id" :family-household-id="$familyHouseholdId" :key="'registration-profile-'.($familyHouseholdId ?? 'individual').'-'.$patient->patient_id" />
 
+            @if ($addendumMedicalRecordId !== null)
+                @php
+                    $selectedAddendumRecord = $patient->medicalRecords->firstWhere('medical_record_id', $addendumMedicalRecordId);
+                @endphp
+                @if ($selectedAddendumRecord)
+                    <div x-data x-init="$nextTick(() => $refs.addendumReason.focus())" x-on:keydown.escape.window="$wire.closeAddendum()" x-trap.inert.noscroll="true" class="fixed inset-0 z-[60] overflow-y-auto bg-gray-900/50 px-4 py-8" role="dialog" aria-modal="true" aria-labelledby="addendum-form-title">
+                        <div class="flex min-h-full items-center justify-center">
+                            <form wire:submit="saveAddendum" class="w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl sm:p-6">
+                                <div class="flex items-start justify-between gap-4 border-b border-line pb-4">
+                                    <div>
+                                        <h3 id="addendum-form-title" class="text-lg font-semibold text-ink">Add Addendum</h3>
+                                        <p class="mt-1 text-xs text-muted">Supplementary information for the completed consultation.</p>
+                                    </div>
+                                    <button type="button" wire:click="closeAddendum" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-ink hover:bg-blush">Close</button>
+                                </div>
+
+                                <dl class="mt-5 grid gap-4 text-xs sm:grid-cols-2">
+                                    <div><dt class="text-muted">Patient Name</dt><dd class="mt-1 font-medium">{{ trim(implode(' ', array_filter([$patient->effectiveValue('first_name'), $patient->effectiveValue('middle_name'), $patient->effectiveValue('last_name')]))) }}</dd></div>
+                                    <div><dt class="text-muted">Patient ID</dt><dd class="mt-1 font-medium">{{ $patient->patient_id }}</dd></div>
+                                    <div><dt class="text-muted">Original Consultation</dt><dd class="mt-1 font-medium">Record #{{ $selectedAddendumRecord->medical_record_id }}</dd></div>
+                                    <div><dt class="text-muted">Original Consultation Date</dt><dd class="mt-1 font-medium">{{ $selectedAddendumRecord->consultation_date?->format('F j, Y') ?: 'Not provided.' }}</dd></div>
+                                    <div><dt class="text-muted">Addendum Date and Time</dt><dd class="mt-1 font-medium">Server-generated when saved</dd></div>
+                                    <div><dt class="text-muted">Added By</dt><dd class="mt-1 font-medium">{{ auth()->user()->name }}</dd></div>
+                                </dl>
+
+                                <div class="mt-5 space-y-4">
+                                    <div>
+                                        <span class="patient-label">Addendum Type</span>
+                                        <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-3 text-xs"><input type="radio" wire:model.live="addendumType" value="supplementary" class="text-brand-pink"><span><strong>Supplementary</strong><span class="block mt-1 text-muted">Add missing or additional information</span></span></label>
+                                            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-3 text-xs"><input type="radio" wire:model.live="addendumType" value="correction" class="text-brand-pink"><span><strong>Correction</strong><span class="block mt-1 text-muted">Correct previously saved information</span></span></label>
+                                        </div>
+                                        @error('addendumType')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                    </div>
+                                    @if ($addendumType === 'supplementary')
+                                        <div>
+                                            <label for="addendum-reason" class="patient-label">Reason for Addendum</label>
+                                            <select id="addendum-reason" x-ref="addendumReason" wire:model.live="addendumReason" class="patient-input w-full">
+                                                <option value="">Select a reason</option>
+                                                <option value="Missing Information">Missing Information</option>
+                                                <option value="Additional Examination Findings">Additional Examination Findings</option>
+                                                <option value="Additional Clinical Notes">Additional Clinical Notes</option>
+                                                <option value="Clarification of Previous Documentation">Clarification of Previous Documentation</option>
+                                                <option value="Other">Other</option>
+                                            </select>
+                                            @error('addendumReason')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                        </div>
+                                        @if ($addendumReason === 'Other')
+                                            <div>
+                                                <label for="other-addendum-reason" class="patient-label">Specify Other Reason</label>
+                                                <input id="other-addendum-reason" type="text" wire:model="otherAddendumReason" class="patient-input w-full" maxlength="255">
+                                                @error('otherAddendumReason')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                            </div>
+                                        @endif
+                                        <div>
+                                            <label for="addendum-content" class="patient-label">Additional Clinical Information</label>
+                                            <textarea id="addendum-content" wire:model="addendumContent" rows="6" maxlength="10000" class="patient-input w-full" placeholder="Enter supplementary clinical information"></textarea>
+                                            @error('addendumContent')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                        </div>
+                                    @else
+                                        @php
+                                            $correctionFieldOptions = $this->correctionFieldOptions();
+                                            $correctionOriginalValue = $correctedField !== '' ? $this->correctionFieldValue($selectedAddendumRecord, $correctedField)[1] : null;
+                                        @endphp
+                                        <div>
+                                            <label for="corrected-field" class="patient-label">Field to Correct</label>
+                                            <select id="corrected-field" wire:model.live="correctedField" class="patient-input w-full">
+                                                <option value="">Select a field</option>
+                                                @foreach ($correctionFieldOptions as $fieldKey => $fieldLabel)
+                                                    <option value="{{ $fieldKey }}">{{ $fieldLabel }}</option>
+                                                @endforeach
+                                            </select>
+                                            @error('correctedField')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                        </div>
+                                        @if ($correctedField !== '')
+                                            <div class="rounded-lg bg-blush px-4 py-3 text-xs">
+                                                <span class="font-medium text-muted">Original Value</span>
+                                                <p class="mt-1 whitespace-pre-line break-words">{{ filled($correctionOriginalValue) ? (is_array($correctionOriginalValue) ? json_encode($correctionOriginalValue) : $correctionOriginalValue) : 'Not provided.' }}</p>
+                                            </div>
+                                        @endif
+                                        <div>
+                                            <label for="corrected-value" class="patient-label">Corrected Value</label>
+                                            <textarea id="corrected-value" wire:model="correctedValue" rows="4" maxlength="10000" class="patient-input w-full" placeholder="Enter the corrected information"></textarea>
+                                            @error('correctedValue')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                        </div>
+                                        <div>
+                                            <label for="correction-reason" class="patient-label">Reason for Correction</label>
+                                            <textarea id="correction-reason" wire:model="correctionReason" rows="3" maxlength="1000" class="patient-input w-full" placeholder="Explain why this correction is necessary"></textarea>
+                                            @error('correctionReason')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                        </div>
+                                        <label class="flex items-start gap-2 text-xs">
+                                            <input type="checkbox" wire:model.live="approvalRequired" class="mt-0.5">
+                                            <span><strong>Require supervising physician approval</strong><span class="block mt-1 text-muted">A pending correction will not affect the current record until approved.</span></span>
+                                        </label>
+                                        @if ($approvalRequired)
+                                            <div>
+                                                <label for="supervising-physician" class="patient-label">Supervising Physician</label>
+                                                <select id="supervising-physician" wire:model="supervisingPhysicianId" class="patient-input w-full">
+                                                    <option value="">Select supervising physician</option>
+                                                    @foreach ($supervisingPhysicians as $physician)
+                                                        <option value="{{ $physician->user_id }}">{{ $physician->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                                @error('supervisingPhysicianId')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                            </div>
+                                        @endif
+                                    @endif
+                                </div>
+
+                                <div class="mt-6 flex flex-wrap justify-end gap-2">
+                                    <button type="button" wire:click="closeAddendum" class="patient-button bg-white text-xs">Cancel</button>
+                                    <button type="submit" wire:loading.attr="disabled" wire:target="saveAddendum" class="patient-button border-transparent bg-brand-pink text-xs disabled:cursor-not-allowed">
+                                        <span wire:loading.remove wire:target="saveAddendum">Save Addendum</span>
+                                        <span wire:loading wire:target="saveAddendum">Saving...</span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                @endif
+            @endif
+
             @foreach ($patient->medicalRecords as $record)
                 @php $vitalSign = $record->vitalSign; @endphp
                 <div x-data="{ open: false }"
@@ -217,13 +390,13 @@
                                         @foreach ([
                                             'Consultation date' => $record->consultation_date?->format('M j, Y'),
                                             'Attending doctor' => $record->handledBy?->name,
-                                            'Chief complaint' => $record->chief_complaint ?? $record->consultation_notes,
-                                            'Symptoms' => implode(', ', $record->symptomNames()),
-                                            'Diagnosis' => $record->diagnosis,
-                                            'Treatment plan' => $record->treatment,
-                                            'Prescription' => $record->prescription,
+                                            'Chief complaint' => $record->effectiveValue('chief_complaint', $record->chief_complaint ?? $record->consultation_notes),
+                                            'Symptoms' => $record->effectiveValue('symptoms', implode(', ', $record->symptomNames())),
+                                            'Diagnosis' => $record->effectiveValue('diagnosis'),
+                                            'Treatment plan' => $record->effectiveValue('treatment'),
+                                            'Prescription' => $record->effectiveValue('prescription'),
                                             'Laboratory requests' => $record->laboratory_requests,
-                                            'Consultation notes' => $record->consultation_notes,
+                                            'Consultation notes' => $record->effectiveValue('consultation_notes'),
                                             'Follow-up date' => $record->follow_up_date?->format('M j, Y'),
                                         ] as $label => $value)
                                             <div @class(['min-w-0', 'sm:col-span-2 lg:col-span-3' => in_array($label, ['Chief complaint', 'Symptoms', 'Diagnosis', 'Treatment plan', 'Prescription', 'Laboratory requests', 'Consultation notes'], true)])>

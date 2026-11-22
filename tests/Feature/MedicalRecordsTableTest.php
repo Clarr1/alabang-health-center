@@ -249,7 +249,7 @@ it('includes standalone measurements in latest vitals and exposes recorded follo
         ->assertSee('Recorded follow-ups')->assertSee('21 Oct 2026')
         ->assertSee('id="record-visits-tab"', false)->assertSee('id="record-vitals-tab"', false)
         ->assertSee('id="record-followups-tab"', false)->assertSee('View original entry')
-        ->assertSee('Addendum and correction workflows are not available yet.')
+        ->assertSee('Original consultations are immutable.')
         ->assertDontSee('wire:model', false)->assertDontSee('wire:submit', false);
 
     expect(MedicalRecord::count())->toBe(1)

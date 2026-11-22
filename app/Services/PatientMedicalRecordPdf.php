@@ -45,7 +45,10 @@ class PatientMedicalRecordPdf
     /** @return array<string, string> */
     public function consultationFields(MedicalRecord $record): array
     {
-        $fields = ['Chief complaint' => $record->chief_complaint, 'Symptoms' => implode(', ', $record->symptomNames())];
+        $fields = [
+            'Chief complaint' => $record->effectiveValue('chief_complaint', $record->chief_complaint),
+            'Symptoms' => $record->effectiveValue('symptoms', implode(', ', $record->symptomNames())),
+        ];
         foreach (IndividualTreatmentRecord::EXAMINATIONS as $group => $options) {
             $examination = $record->physical_examination[$group] ?? [];
             $findings = array_filter([...($examination['findings'] ?? []), $examination['other'] ?? null], fn (mixed $value): bool => filled($value));
@@ -58,9 +61,9 @@ class PatientMedicalRecordPdf
             $fields[$label] = $record->{$key};
         }
         $fields += [
-            'Diagnosis' => $record->diagnosis, 'Laboratory requests' => $record->laboratory_requests,
-            'Prescription' => $record->prescription, 'Treatment' => $record->treatment,
-            'Consultation notes' => $record->consultation_notes,
+            'Diagnosis' => $record->effectiveValue('diagnosis'), 'Laboratory requests' => $record->laboratory_requests,
+            'Prescription' => $record->effectiveValue('prescription'), 'Treatment' => $record->effectiveValue('treatment'),
+            'Consultation notes' => $record->effectiveValue('consultation_notes'),
             'Recorded follow-up date' => $record->follow_up_date?->format('d M Y'), "Doctor's name" => $record->handledBy?->name,
         ];
 

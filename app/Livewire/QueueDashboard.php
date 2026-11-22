@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Models\FollowUp;
 use App\Models\Queue;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -30,7 +31,33 @@ class QueueDashboard extends Component
             ->orderBy('queue_number')->get();
         $assessmentQueues = $servingQueues->whereIn('status', ['Called', 'Vital Signs'])->values();
         $consultationQueues = $servingQueues->where('status', 'In Consultation')->values();
+        $currentQueues = Queue::query()->with('patient')
+            ->whereDate('queue_date', now('Asia/Manila')->toDateString())
+            ->whereIn('status', ['Waiting', 'Called', 'Vital Signs', 'Ready for Consultation'])
+            ->orderBy('queue_number')
+            ->limit(4)
+            ->get();
 
-        return view('livewire.queue-dashboard', compact('statistics', 'assessmentQueues', 'consultationQueues'));
+        $todayStart = now('Asia/Manila')->startOfDay()->utc();
+        $todayEnd = now('Asia/Manila')->endOfDay()->utc();
+        $followUpsTodayQuery = FollowUp::with(['patient', 'messages'])
+            ->where('status', 'Scheduled')
+            ->whereBetween('scheduled_at', [$todayStart, $todayEnd])
+            ->orderBy('scheduled_at');
+        $followUpsTodayCount = (clone $followUpsTodayQuery)->count();
+        $followUpsToday = (clone $followUpsTodayQuery)->limit(4)->get();
+        $deliveredSmsCount = $followUpsTodayQuery->get()->sum(
+            fn (FollowUp $followUp): int => $followUp->messages->where('status', 'Delivered')->count()
+        );
+
+        return view('livewire.queue-dashboard', compact(
+            'statistics',
+            'assessmentQueues',
+            'consultationQueues',
+            'currentQueues',
+            'followUpsToday',
+            'followUpsTodayCount',
+            'deliveredSmsCount',
+        ));
     }
 }

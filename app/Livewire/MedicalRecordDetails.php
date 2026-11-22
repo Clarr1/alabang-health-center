@@ -2,11 +2,16 @@
 
 namespace App\Livewire;
 
+use App\Models\MedicalRecord;
+use App\Models\MedicalRecordAddendum;
 use App\Models\PatientInformation;
+use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\PatientRegistration;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -28,6 +33,31 @@ class MedicalRecordDetails extends Component
     #[Locked]
     public string $backUrl;
 
+    #[Locked]
+    public ?int $addendumMedicalRecordId = null;
+
+    public string $addendumReason = '';
+
+    public string $otherAddendumReason = '';
+
+    public string $addendumContent = '';
+
+    public bool $savingAddendum = false;
+
+    public string $addendumSuccessMessage = '';
+
+    public string $addendumType = 'supplementary';
+
+    public string $correctedField = '';
+
+    public string $correctedValue = '';
+
+    public string $correctionReason = '';
+
+    public bool $approvalRequired = false;
+
+    public ?int $supervisingPhysicianId = null;
+
     public function mount(PatientInformation $record, ?int $familyHouseholdId = null, bool $embedded = false): void
     {
         Gate::authorize('medical-records-view');
@@ -42,6 +72,229 @@ class MedicalRecordDetails extends Component
         }
     }
 
+    public function openAddendum(int $medicalRecordId): void
+    {
+        Gate::authorize('medical-record-addendum-create');
+
+        $record = MedicalRecord::query()
+            ->with('queue')
+            ->whereKey($medicalRecordId)
+            ->where('patient_id', $this->patientId)
+            ->firstOrFail();
+
+        if ($record->queue?->status !== 'Completed') {
+            abort(422, 'Only completed consultations can receive addendums.');
+        }
+
+        $this->resetValidation();
+        $this->reset('addendumReason', 'otherAddendumReason', 'addendumContent', 'addendumSuccessMessage', 'addendumType', 'correctedField', 'correctedValue', 'correctionReason', 'approvalRequired', 'supervisingPhysicianId');
+        $this->addendumType = 'supplementary';
+        $this->addendumMedicalRecordId = $record->medical_record_id;
+    }
+
+    public function closeAddendum(): void
+    {
+        Gate::authorize('medical-record-addendum-create');
+        $this->resetValidation();
+        $this->addendumMedicalRecordId = null;
+        $this->reset('addendumReason', 'otherAddendumReason', 'addendumContent', 'savingAddendum', 'addendumType', 'correctedField', 'correctedValue', 'correctionReason', 'approvalRequired', 'supervisingPhysicianId');
+    }
+
+    public function saveAddendum(): void
+    {
+        Gate::authorize('medical-record-addendum-create');
+
+        if ($this->savingAddendum) {
+            return;
+        }
+
+        if (! in_array($this->addendumType, ['supplementary', 'correction'], true)) {
+            $this->addError('addendumType', 'Select a valid addendum type.');
+
+            return;
+        }
+
+        if ($this->addendumType === 'supplementary') {
+            $this->validate([
+                'addendumReason' => ['required', 'in:Missing Information,Additional Examination Findings,Additional Clinical Notes,Clarification of Previous Documentation,Other'],
+                'otherAddendumReason' => ['required_if:addendumReason,Other', 'nullable', 'string', 'max:255'],
+                'addendumContent' => ['required', 'string', 'max:10000'],
+            ]);
+        } else {
+            $this->validate([
+                'correctedField' => ['required', 'string', 'max:100'],
+                'correctedValue' => ['required', 'string', 'max:10000'],
+                'correctionReason' => ['required', 'string', 'min:3', 'max:1000'],
+                'supervisingPhysicianId' => ['nullable', 'integer', 'exists:users,user_id'],
+            ]);
+
+            if ($this->approvalRequired && $this->supervisingPhysicianId === null) {
+                $this->addError('supervisingPhysicianId', 'Select a supervising physician for approval.');
+
+                return;
+            }
+        }
+
+        if ($this->addendumMedicalRecordId === null) {
+            $this->addendumContent = trim($this->addendumContent);
+            $this->addError('addendumContent', 'Select a consultation before saving an addendum.');
+
+            return;
+        }
+
+        $this->savingAddendum = true;
+
+        try {
+            DB::transaction(function (): void {
+                $record = MedicalRecord::query()
+                    ->with('queue')
+                    ->whereKey($this->addendumMedicalRecordId)
+                    ->where('patient_id', $this->patientId)
+                    ->firstOrFail();
+
+                if ($record->queue?->status !== 'Completed') {
+                    abort(422, 'Only completed consultations can receive addendums.');
+                }
+
+                $originalValue = null;
+                $fieldLabel = null;
+                $status = 'approved';
+
+                if ($this->addendumType === 'correction') {
+                    [$fieldLabel, $originalValue] = $this->correctionFieldValue($record, $this->correctedField);
+                    if ($fieldLabel === null) {
+                        abort(422, 'The selected field cannot be corrected.');
+                    }
+                    $status = $this->approvalRequired ? 'pending' : 'approved';
+                }
+
+                $addendum = MedicalRecordAddendum::create([
+                    'medical_record_id' => $record->medical_record_id,
+                    'patient_id' => $record->patient_id,
+                    'user_id' => auth()->id(),
+                    'addendum_type' => $this->addendumType,
+                    'reason' => $this->addendumType === 'supplementary'
+                        ? ($this->addendumReason === 'Other' ? 'Other' : $this->addendumReason)
+                        : 'Correction',
+                    'other_reason' => $this->addendumType === 'supplementary' && $this->addendumReason === 'Other'
+                        ? trim($this->otherAddendumReason)
+                        : null,
+                    'content' => $this->addendumType === 'supplementary'
+                        ? trim($this->addendumContent)
+                        : trim($this->correctionReason),
+                    'corrected_field' => $this->addendumType === 'correction' ? $this->correctedField : null,
+                    'corrected_field_label' => $fieldLabel,
+                    'original_value' => $this->addendumType === 'correction' ? $this->serializedCorrectionValue($originalValue) : null,
+                    'corrected_value' => $this->addendumType === 'correction' ? trim($this->correctedValue) : null,
+                    'status' => $status,
+                    'supervising_physician_id' => $this->approvalRequired ? $this->supervisingPhysicianId : null,
+                    'approved_by' => $status === 'approved' ? auth()->id() : null,
+                    'approved_at' => $status === 'approved' ? now() : null,
+                    'created_at' => now(),
+                ]);
+
+                app(AuditLogger::class)->recordCreate($addendum);
+            });
+
+            $this->addendumSuccessMessage = 'Addendum saved successfully.';
+            $this->addendumMedicalRecordId = null;
+            $this->reset('addendumReason', 'otherAddendumReason', 'addendumContent', 'addendumType', 'correctedField', 'correctedValue', 'correctionReason', 'approvalRequired', 'supervisingPhysicianId');
+            $this->addendumType = 'supplementary';
+        } finally {
+            $this->savingAddendum = false;
+        }
+    }
+
+    /** @return array<string, string> */
+    public function correctionFieldOptions(): array
+    {
+        return [
+            'first_name' => 'Patient: First Name',
+            'middle_name' => 'Patient: Middle Name',
+            'last_name' => 'Patient: Last Name',
+            'birthdate' => 'Patient: Birthdate',
+            'sex' => 'Patient: Sex',
+            'address' => 'Patient: Address',
+            'contact_number' => 'Patient: Contact Number',
+            'diagnosis' => 'Assessment / Diagnosis',
+            'chief_complaint' => 'Chief Complaint',
+            'symptoms' => 'Symptoms',
+            'consultation_notes' => 'Consultation Notes',
+            'assessment_notes' => 'Assessment Notes',
+            'treatment' => 'Treatment Plan',
+            'prescription' => 'Prescription',
+            'physical_examination' => 'Physical Examination',
+        ];
+    }
+
+    /** @return array{0: ?string, 1: mixed} */
+    public function correctionFieldValue(MedicalRecord $record, string $field): array
+    {
+        $options = $this->correctionFieldOptions();
+        if (! isset($options[$field])) {
+            return [null, null];
+        }
+
+        if (str_starts_with($options[$field], 'Patient: ')) {
+            $patient = $record->patient()->firstOrFail();
+
+            return [$options[$field], $patient->getAttribute($field)];
+        }
+
+        $medicalFields = ['diagnosis', 'chief_complaint', 'consultation_notes', 'assessment_notes', 'treatment', 'prescription', 'physical_examination'];
+        if (in_array($field, $medicalFields, true)) {
+            $value = $record->getAttribute($field);
+
+            return [$options[$field], is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : $value];
+        }
+
+        if ($field === 'symptoms') {
+            $record->loadMissing('symptoms');
+
+            return [$options[$field], implode(', ', $record->symptomNames())];
+        }
+
+        return [null, null];
+    }
+
+    private function serializedCorrectionValue(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_UNICODE);
+    }
+
+    public function approveCorrection(int $addendumId): void
+    {
+        Gate::authorize('medical-record-addendum-approve');
+
+        DB::transaction(function () use ($addendumId): void {
+            $addendum = MedicalRecordAddendum::query()
+                ->whereKey($addendumId)
+                ->where('patient_id', $this->patientId)
+                ->where('addendum_type', 'correction')
+                ->where('status', 'pending')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($addendum->supervising_physician_id !== null
+                && (int) $addendum->supervising_physician_id !== (int) auth()->id()) {
+                abort(403, 'Only the designated supervising physician may approve this correction.');
+            }
+
+            $addendum->approved_by = auth()->id();
+            $addendum->approved_at = now();
+            $addendum->status = 'approved';
+            $addendum->saveQuietly();
+
+            app(AuditLogger::class)->recordApproval($addendum);
+        });
+
+        $this->addendumSuccessMessage = 'Correction approved successfully.';
+    }
+
     public function render(): View
     {
         Gate::authorize('medical-records-view');
@@ -54,7 +307,7 @@ class MedicalRecordDetails extends Component
                         $measurements->where('patient_id', $this->patientId);
                     }
                     $measurements->with('recordedBy');
-                }, 'queue', 'symptoms'])
+                }, 'queue', 'symptoms', 'addendums.author', 'addendums.approvedBy', 'addendums.supervisingPhysician'])
                     ->orderByDesc('consultation_date')->orderByRaw('COALESCE(encounter_at, created_at) DESC')->orderByDesc('medical_record_id');
             },
             'vitalSigns' => function (HasMany $measurements): void {
@@ -70,6 +323,7 @@ class MedicalRecordDetails extends Component
         return view('livewire.medical-record-details', [
             'patient' => $patient,
             'latestQueue' => $patient->queues()->orderByDesc('queue_date')->orderByDesc('queue_id')->first(),
+            'supervisingPhysicians' => User::query()->where('role', 'Doctor')->where('is_active', true)->orderBy('name')->get(),
         ]);
     }
 }

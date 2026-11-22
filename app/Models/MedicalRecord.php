@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class MedicalRecord extends Model
@@ -98,5 +99,25 @@ class MedicalRecord extends Model
     public function handledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'handled_by', 'user_id');
+    }
+
+    public function addendums(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAddendum::class, 'medical_record_id', 'medical_record_id')
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+
+    public function effectiveValue(string $field, mixed $original = null): mixed
+    {
+        $addendum = $this->addendums()
+            ->where('addendum_type', 'correction')
+            ->where('corrected_field', $field)
+            ->where('status', 'approved')
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
+
+        return $addendum?->corrected_value ?? ($original ?? $this->getAttribute($field));
     }
 }

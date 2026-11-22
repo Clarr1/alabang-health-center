@@ -32,6 +32,12 @@ it('enforces the module matrix on URLs and independent Livewire mounts', functio
     $this->get(route('patient.information-form'))->assertStatus($staff ? 200 : 403);
     $this->get(route('surveillance.settings'))->assertStatus($admin ? 200 : 403);
     $dashboard = $this->get(route('dashboard'))->assertOk();
+    if ($role === 'Local Health Unit Staff') {
+        $dashboard->assertSee('Good morning')->assertSee('Check in a returning patient')->assertSee('Current queue');
+    }
+    if ($role === 'Doctor') {
+        $dashboard->assertSee('Clinical dashboard')->assertSee('Next patient')->assertSee('Patient-history retrieval');
+    }
     foreach (['Patient Record' => $staff, 'Queue Management' => $staff, 'Medical Records' => $medical, 'Follow-ups' => $medical, 'Syndromic Surveillance' => $medical, 'Users &amp; Roles' => $admin] as $label => $allowed) {
         if ($allowed) {
             $dashboard->assertSee('aria-label="'.$label.'"', false);

@@ -8,6 +8,7 @@ use App\Models\FollowUp;
 use App\Models\Household;
 use App\Models\ImmunizationDose;
 use App\Models\MedicalRecord;
+use App\Models\MedicalRecordAddendum;
 use App\Models\PatientCondition;
 use App\Models\PatientInformation;
 use App\Models\PatientProfile;
@@ -46,6 +47,7 @@ class AuditLogger
         Queue::class => 'Queue Management',
         VitalSign::class => 'Medical',
         MedicalRecord::class => 'Medical',
+        MedicalRecordAddendum::class => 'Medical Records',
         FollowUp::class => 'Follow-ups',
         Diagnosis::class => 'Diagnosis Management',
         SyndromeCategory::class => 'Syndromic Surveillance',
@@ -71,6 +73,41 @@ class AuditLogger
     {
         $values = $this->filterChanges($model->getAttributes());
         $this->write($model, 'DELETE', $values, [], array_keys($values));
+    }
+
+    public function recordCreate(Model $model): void
+    {
+        $values = $this->filterChanges($model->getAttributes());
+        $this->write($model, 'CREATE', [], $values, array_keys($values));
+    }
+
+    public function recordApproval(MedicalRecordAddendum $addendum): void
+    {
+        $actor = auth()->user();
+        if ($actor === null) {
+            return;
+        }
+
+        AuditLog::forceCreate([
+            'user_id' => $actor->getKey(),
+            'user_name' => $actor->name,
+            'action' => 'APPROVE',
+            'module' => 'Medical Records',
+            'record_type' => 'MedicalRecordAddendum',
+            'record_id' => (string) $addendum->getKey(),
+            'record_description' => 'Approved medical record correction addendum #'.$addendum->getKey().' for Consultation #'.$addendum->medical_record_id.' and Patient #'.$addendum->patient_id,
+            'changed_fields' => ['status', 'approved_by', 'approved_at'],
+            'previous_values' => ['status' => 'pending'],
+            'new_values' => [
+                'status' => 'approved',
+                'approved_by' => $addendum->approved_by,
+                'approved_at' => $addendum->approved_at?->format(DATE_ATOM),
+                'original_value' => $addendum->original_value,
+                'corrected_value' => $addendum->corrected_value,
+                'reason' => $addendum->content,
+            ],
+            'created_at' => now(),
+        ]);
     }
 
     /** @param array<string, mixed> $previous @param array<string, mixed> $new @param array<int, string> $fields */
@@ -132,6 +169,7 @@ class AuditLogger
             Queue::class => 'Queue #'.$id.' for Patient #'.$model->patient_id,
             VitalSign::class => 'Vital signs #'.$id.' for Patient #'.$model->patient_id,
             MedicalRecord::class => 'Medical record #'.$id.' for Patient #'.$model->patient_id,
+            MedicalRecordAddendum::class => 'Medical record addendum #'.$id.' for Consultation #'.$model->medical_record_id.' and Patient #'.$model->patient_id,
             FollowUp::class => 'Follow-up #'.$id.' for Patient #'.$model->patient_id,
             PatientProfile::class => 'Registration profile for Patient #'.$model->patient_id,
             Diagnosis::class => 'Diagnosis #'.$id.($name !== '' ? ': '.$name : ''),

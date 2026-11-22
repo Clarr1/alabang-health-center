@@ -129,4 +129,22 @@ class PatientInformation extends Model
     {
         return $this->hasMany(MedicalRecord::class, 'patient_id', 'patient_id');
     }
+
+    public function addendums(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAddendum::class, 'patient_id', 'patient_id');
+    }
+
+    public function effectiveValue(string $field, mixed $original = null): mixed
+    {
+        $addendum = $this->addendums()
+            ->where('addendum_type', 'correction')
+            ->where('corrected_field', $field)
+            ->where('status', 'approved')
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
+
+        return $addendum?->corrected_value ?? ($original ?? $this->getAttribute($field));
+    }
 }

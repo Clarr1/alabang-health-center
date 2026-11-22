@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MedicalRecord;
 use App\Models\SurveillanceClassification;
+use App\Models\Symptom;
 use App\Models\SyndromeCategory;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -22,7 +23,7 @@ class SyndromeClassifier
 
     public function isValid(MedicalRecord $record): bool
     {
-        return filled($record->diagnosis) && $this->encounterTime($record) !== null
+        return filled($record->effectiveValue('diagnosis')) && $this->encounterTime($record) !== null
             && $record->vitalSign !== null && (int) $record->vitalSign->patient_id === (int) $record->patient_id
             && ($record->queue_id === null || ($record->queue !== null && $record->queue->status === 'Completed'
                 && (int) $record->queue->patient_id === (int) $record->patient_id && (int) $record->vitalSign->queue_id === (int) $record->queue_id));
@@ -42,7 +43,12 @@ class SyndromeClassifier
         $classifications = collect();
         foreach (SyndromeCategory::where('is_active', true)->get() as $category) {
             $existing = SurveillanceClassification::where('medical_record_id', $record->getKey())->where('syndrome_category_id', $category->id)->first();
-            if ($existing) {
+            $hasApprovedCorrection = $record->addendums()
+                ->where('addendum_type', 'correction')
+                ->where('status', 'approved')
+                ->whereIn('corrected_field', ['diagnosis', 'chief_complaint', 'assessment_notes', 'symptoms'])
+                ->exists();
+            if ($existing && ! $hasApprovedCorrection) {
                 $classifications->push($existing);
 
                 continue;
@@ -53,27 +59,42 @@ class SyndromeClassifier
                 continue;
             }
             $matched = $record->symptoms->modelKeys();
+            $correctedSymptoms = $record->effectiveValue('symptoms');
+            if (filled($correctedSymptoms) && is_string($correctedSymptoms)) {
+                $names = array_filter(array_map('trim', preg_split('/[,;\n]+/', $correctedSymptoms)));
+                $correctedIds = $names === [] ? [] : Symptom::whereIn('name', $names)->pluck('id')->all();
+                $matched = array_values(array_unique(array_merge($matched, $correctedIds)));
+            }
             $required = $rule->symptoms->modelKeys();
             $intersection = array_values(array_intersect($matched, $required));
-            $classifications->push(SurveillanceClassification::firstOrCreate([
+            $evidence = [
+                'syndrome_name' => $category->name, 'rule_version' => $rule->version,
+                'chief_complaint' => $record->effectiveValue('chief_complaint', $record->chief_complaint),
+                'assessment_notes' => $record->effectiveValue('assessment_notes', $record->assessment_notes),
+                'diagnosis' => $record->effectiveValue('diagnosis'),
+                'diagnosis_id' => $record->diagnosis_id,
+                'classification_basis' => 'Approved structured-symptom mapping; approved correction addendums applied for reclassification',
+                'minimum_matches' => $rule->minimum_matches, 'mapped_symptom_ids' => $required,
+                'matched_symptom_ids' => $intersection,
+                'structured_symptoms' => $record->symptoms->mapWithKeys(fn ($symptom): array => [$symptom->id => $symptom->pivot->symptom_name])->all(),
+                'approved_by' => $rule->approved_by, 'approved_at' => $rule->approved_at->toIso8601String(),
+                'residence_at_classification' => $record->patient?->surveillance_residence,
+            ];
+            $classification = $existing ?: SurveillanceClassification::firstOrCreate([
                 'medical_record_id' => $record->getKey(), 'syndrome_category_id' => $category->id,
             ], [
                 'syndrome_rule_version_id' => $rule->id, 'occurred_at' => $occurredAt,
                 'matches' => count($intersection) >= $rule->minimum_matches,
-                'evidence' => [
-                    'syndrome_name' => $category->name, 'rule_version' => $rule->version,
-                    'chief_complaint' => $record->chief_complaint,
-                    'assessment_notes' => $record->assessment_notes,
-                    'diagnosis' => $record->diagnosis,
-                    'diagnosis_id' => $record->diagnosis_id,
-                    'classification_basis' => 'Approved structured-symptom mapping; clinical text retained for review only',
-                    'minimum_matches' => $rule->minimum_matches, 'mapped_symptom_ids' => $required,
-                    'matched_symptom_ids' => $intersection,
-                    'structured_symptoms' => $record->symptoms->mapWithKeys(fn ($symptom): array => [$symptom->id => $symptom->pivot->symptom_name])->all(),
-                    'approved_by' => $rule->approved_by, 'approved_at' => $rule->approved_at->toIso8601String(),
-                    'residence_at_classification' => $record->patient?->surveillance_residence,
-                ],
-            ]));
+                'evidence' => $evidence,
+            ]);
+            if ($existing) {
+                $existing->update([
+                    'syndrome_rule_version_id' => $rule->id,
+                    'matches' => count($intersection) >= $rule->minimum_matches,
+                    'evidence' => $evidence,
+                ]);
+            }
+            $classifications->push($classification->refresh());
         }
 
         return $classifications;

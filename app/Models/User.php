@@ -70,4 +70,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(FollowUp::class, 'responsible_doctor_id', 'user_id');
     }
+
+    public function medicalRecordAddendums(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAddendum::class, 'user_id', 'user_id');
+    }
 }
