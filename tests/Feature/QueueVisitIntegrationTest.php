@@ -12,6 +12,7 @@ use App\Models\VitalSign;
 use App\Services\QueueWorkflow;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 it('runs registration through vital signs consultation and completed medical record', function () {
@@ -88,9 +89,10 @@ it('rejects a mismatched patient and stale cancelled visit', function () {
     $component = Livewire::actingAs(User::factory()->create())->test(VitalSignsForm::class, [
         'patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id,
     ]);
-    $component->set('patient_id', $otherPatient->patient_id)->call('saveVitalSigns')->assertHasErrors('patient_id');
+    expect(fn () => $component->set('patient_id', $otherPatient->patient_id))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
     $queue->update(['status' => 'Cancelled']);
-    $component->set('patient_id', $queue->patient_id)->call('saveVitalSigns')->assertHasErrors('queue');
+    $component->call('saveVitalSigns')->assertHasErrors('queue');
     expect(VitalSign::count())->toBe(0);
 });
 

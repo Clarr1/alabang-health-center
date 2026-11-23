@@ -8,6 +8,7 @@ use App\Models\VitalSign;
 use App\Services\IndividualTreatmentRecord;
 use App\Services\QueueWorkflow;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -28,6 +29,7 @@ class VitalSignsForm extends Component
 
     public $patient;
 
+    #[Locked]
     public $patient_id;
 
     public $patientSearch = '';
@@ -66,7 +68,7 @@ class VitalSignsForm extends Component
             abort_unless((int) $queue->patient_id === $patientId, 403);
         }
 
-        $this->patient = PatientInformation::findOrFail($patientId);
+        $this->patient = PatientInformation::with('household')->findOrFail($patientId);
         $this->patient_id = $this->patient->patient_id;
         $this->patientSearch = '';
     }
@@ -112,20 +114,45 @@ class VitalSignsForm extends Component
         $this->dispatch('vital-signs-patient-selected');
     }
 
-    public function getPatientResultsProperty()
+    public function selectSearchPatient(int $patientId): void
     {
+        Gate::authorize('queue-register');
+        $queue = Queue::where('patient_id', $patientId)
+            ->whereDate('queue_date', now('Asia/Manila')->toDateString())
+            ->whereNotIn('status', Queue::TERMINAL_STATUSES)->first();
+
+        if ($queue !== null) {
+            $this->selectQueue($queue->queue_id, $queue->status);
+
+            return;
+        }
+
+        $this->selectPatient($patientId);
+    }
+
+    public function getPatientResultsProperty(): Collection
+    {
+        Gate::authorize('queue-register');
         $search = trim($this->patientSearch);
 
-        if (mb_strlen($search) < 2) {
+        if ($search === '' || (mb_strlen($search) < 2 && ! ctype_digit($search))) {
             return collect();
         }
 
         return PatientInformation::query()
-            ->where(function ($query) use ($search) {
-                $query->where('first_name', 'like', "%{$search}%")
-                    ->orWhere('middle_name', 'like', "%{$search}%")
-                    ->orWhere('last_name', 'like', "%{$search}%")
-                    ->orWhere('patient_id', 'like', "%{$search}%");
+            ->with('household')
+            ->where(function (Builder $query) use ($search): void {
+                $query->where('patient_id', 'like', "%{$search}%")
+                    ->orWhereHas('household', fn (Builder $household): Builder => $household->where('family_number', 'like', "%{$search}%"))
+                    ->orWhere(function (Builder $query) use ($search): void {
+                        foreach (preg_split('/[\s,]+/u', $search, -1, PREG_SPLIT_NO_EMPTY) as $namePart) {
+                            $query->where(function (Builder $query) use ($namePart): void {
+                                $query->where('first_name', 'like', "%{$namePart}%")
+                                    ->orWhere('middle_name', 'like', "%{$namePart}%")
+                                    ->orWhere('last_name', 'like', "%{$namePart}%");
+                            });
+                        }
+                    });
             })
             ->orderBy('last_name')
             ->orderBy('first_name')

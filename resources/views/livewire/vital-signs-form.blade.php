@@ -1,7 +1,4 @@
-<div x-data="{ queueOpen: @js(! $patient) }"
-     x-on:vital-signs-patient-selected.window="queueOpen = false; $nextTick(() => $refs.vitalSignsForm.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }))"
-     x-on:vital-signs-saved.window="queueOpen = true"
-     class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
+<div class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
     @php($currentQueue = $this->currentQueue)
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -11,7 +8,9 @@
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
-            <button type="button" x-on:click="queueOpen = !queueOpen" x-bind:aria-expanded="queueOpen" aria-controls="vital-patient-selection" class="patient-button bg-white text-xs">Choose patient</button>
+            @if ($patient)
+                <button type="button" wire:click="resetForm" wire:confirm="Return to search? Any unsaved measurements will be discarded." wire:loading.attr="disabled" class="patient-button bg-white text-xs">Change Patient</button>
+            @endif
         </div>
     </div>
 
@@ -24,7 +23,31 @@
         </div>
     @endif
 
-    <section x-cloak x-show="queueOpen" id="vital-patient-selection" class="patient-card relative mb-5" aria-labelledby="vital-queue-title">
+    @if (! $patient)
+    <section id="vital-patient-selection" class="patient-card relative mb-5 flex flex-col" aria-labelledby="vital-queue-title">
+        @if (! $queueId)
+            <div class="order-first mb-6">
+                <label for="patient-search" class="patient-label">Search Patient</label>
+                <input id="patient-search" type="search" wire:model.live.debounce.300ms="patientSearch" placeholder="Search by patient ID, full name or family number" class="patient-input w-full">
+                <p class="mt-2 text-xs text-muted">Select a patient to enter measurements. Up to eight matches are shown; refine your search if needed.</p>
+                <p wire:loading wire:target="patientSearch" role="status" class="mt-2 text-xs text-muted">Searching patients...</p>
+                @if ($patientSearch && $this->patientResults->isNotEmpty())
+                    <div class="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line">
+                        @foreach ($this->patientResults as $result)
+                            <button type="button" wire:key="vital-patient-{{ $result->patient_id }}" wire:click="selectSearchPatient({{ $result->patient_id }})" wire:loading.attr="disabled" wire:target="selectSearchPatient,selectQueue" class="block w-full px-3 py-3 text-left hover:bg-blush focus-visible:outline-pink-400">
+                                <span class="block text-sm font-semibold">{{ $result->last_name }}, {{ $result->first_name }} {{ $result->middle_name }}</span>
+                                <span class="mt-1 block text-xs text-muted">Patient #{{ $result->patient_id }} &middot; {{ $result->age }} years &middot; {{ $result->sex }} &middot; Family Number {{ $result->household?->family_number ?: 'Not recorded' }}</span>
+                                <span class="mt-2 block text-xs font-semibold">Select Patient</span>
+                            </button>
+                        @endforeach
+                    </div>
+                @elseif (trim($patientSearch) !== '')
+                    <p class="mt-3 text-xs text-muted">{{ mb_strlen(trim($patientSearch)) < 2 && ! ctype_digit(trim($patientSearch)) ? 'Enter at least two characters to search.' : 'No matching patients found.' }}</p>
+                @else
+                    <p class="mt-3 text-xs text-muted">Enter a patient ID, full name or family number to begin.</p>
+                @endif
+            </div>
+        @endif
         <div wire:poll.5s>
             <h2 id="vital-queue-title" class="text-base font-semibold">Today's Vital Signs Queue</h2>
             <p class="mt-1 text-xs text-muted">Select a patient to call them and start recording vital signs.</p>
@@ -35,34 +58,16 @@
                             <p class="font-semibold">#{{ $entry->formattedQueueNumber() }} &middot; {{ $entry->patient->first_name }} {{ $entry->patient->middle_name }} {{ $entry->patient->last_name }}</p>
                             <span class="mt-1 inline-block rounded bg-brand-blue px-2 py-1 text-[11px]">{{ $entry->status }}</span>
                         </div>
-                        <button type="button" wire:click="selectQueue({{ $entry->queue_id }}, '{{ $entry->status }}')" wire:loading.attr="disabled" wire:target="selectQueue,saveVitalSigns" class="patient-button bg-brand-blue text-xs">Record Vital Signs</button>
+                        <button type="button" wire:click="selectQueue({{ $entry->queue_id }}, '{{ $entry->status }}')" wire:loading.attr="disabled" wire:target="selectQueue,selectSearchPatient,saveVitalSigns" class="patient-button bg-brand-blue text-xs">Record Vital Signs</button>
                     </div>
                 @empty
                     <p class="rounded-lg bg-blush px-4 py-5 text-xs text-muted">No patients waiting for vital signs today.</p>
                 @endforelse
             </div>
         </div>
-        @if (! $queueId)
-            <div class="mt-5 border-t border-line pt-4">
-                <label for="patient-search" class="patient-label">Search Patient</label>
-                <input id="patient-search" type="search" wire:model.live.debounce.300ms="patientSearch" placeholder="Search by name or patient ID" class="patient-input w-full">
-                <p class="mt-2 text-xs text-muted">For a queue visit, use the queue above. You can also record a patient's measurements without a queue visit.</p>
-                @if ($patientSearch && $this->patientResults->isNotEmpty())
-                    <div class="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line">
-                        @foreach ($this->patientResults as $result)
-                            <button type="button" wire:key="vital-patient-{{ $result->patient_id }}" wire:click="selectPatient({{ $result->patient_id }})" x-on:click="queueOpen = false" class="block w-full px-3 py-3 text-left hover:bg-blush focus-visible:outline-pink-400">
-                                <span class="block text-sm font-semibold">{{ $result->last_name }}, {{ $result->first_name }} {{ $result->middle_name }}</span>
-                                <span class="mt-1 block text-xs text-muted">Patient #{{ $result->patient_id }}</span>
-                            </button>
-                        @endforeach
-                    </div>
-                @elseif (trim($patientSearch) !== '')
-                    <p class="mt-3 text-xs text-muted">{{ mb_strlen(trim($patientSearch)) < 2 ? 'Enter at least two characters to search.' : 'No matching patients found.' }}</p>
-                @endif
-            </div>
-        @endif
     </section>
 
+    @else
     <section class="patient-card relative mb-5 flex flex-wrap items-center justify-between gap-4 !py-4" aria-label="Selected patient">
         @if ($patient)
             <div class="flex min-w-0 items-center gap-3">
@@ -193,6 +198,7 @@
             </div>
         </footer>
     </form>
+    @endif
 </div>
 
 @if (session('patient_information_saved'))
