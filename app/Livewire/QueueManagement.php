@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -67,6 +68,14 @@ class QueueManagement extends Component
         unset($this->selectedPatient, $this->patientResults);
     }
 
+    public function clearPatient(): void
+    {
+        Gate::authorize('queue-register');
+        $this->reset('selectedPatientId', 'patientSearch');
+        $this->resetErrorBag();
+        unset($this->selectedPatient, $this->patientResults);
+    }
+
     public function addPatient(): void
     {
         Gate::authorize('queue-register');
@@ -90,7 +99,7 @@ class QueueManagement extends Component
         $this->queueDate = $queue->queue_date->toDateString();
         $this->reset('selectedPatientId', 'patientSearch', 'search', 'status');
         $this->resetPage();
-        unset($this->queues, $this->patientResults, $this->selectedPatient, $this->assignedNumbers);
+        unset($this->queues, $this->patientResults, $this->selectedPatient, $this->assignedNumbers, $this->nextQueueNumber);
         session()->flash('success', "Patient added successfully. Assigned queue number: {$queue->formattedQueueNumber()}.");
     }
 
@@ -98,6 +107,15 @@ class QueueManagement extends Component
     public function selectedPatient(): ?PatientInformation
     {
         return $this->selectedPatientId === null ? null : PatientInformation::find($this->selectedPatientId);
+    }
+
+    #[Computed]
+    public function nextQueueNumber(): string
+    {
+        Gate::authorize('queue-view');
+        $lastNumber = DB::table('queue_days')->where('queue_date', now('Asia/Manila')->toDateString())->value('last_number');
+
+        return str_pad((string) (max((int) $lastNumber, (int) $this->assignedNumbers->max('queue_number')) + 1), 3, '0', STR_PAD_LEFT);
     }
 
     #[Computed]

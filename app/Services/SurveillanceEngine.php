@@ -44,40 +44,43 @@ class SurveillanceEngine
                 return $run;
             }
             DB::transaction(function () use ($run, $settings, $start, $end): void {
-                $categories = SyndromeCategory::where('is_active', true)->with(['rules' => fn ($query) => $query->whereNotNull('approved_at')->where('approved_at', '<=', now())->where('applies_from', '<=', $end)->latest('version')])->get();
+                $categories = SyndromeCategory::where('is_active', true)->with(['rules' => fn ($query) => $query->whereNotNull('approved_at')->where('approved_at', '<=', now())->where('applies_from', '<=', $end)->latest('version')->with('symptoms')])->get();
                 $earliestRule = $categories->flatMap->rules->min('applies_from') ?? $start->subWeeks((int) $settings['baseline_weeks']);
                 if ($earliestRule > $start) {
                     $earliestRule = $start;
                 }
                 $records = collect();
+                $encounterTimes = [];
                 if ($earliestRule !== null) {
-                    MedicalRecord::with('symptoms', 'queue', 'patient', 'vitalSign')
+                    MedicalRecord::with('symptoms', 'queue', 'patient', 'vitalSign', 'classifications', 'addendums')
                         ->when(Schema::hasTable('surveillance_intakes'), fn ($query) => $query->whereNotExists(fn ($intake) => $intake->selectRaw('1')->from('surveillance_intakes')->whereColumn('surveillance_intakes.queue_id', 'medical_records.queue_id')->where('is_synthetic', true)))
                         ->whereDate('consultation_date', '>=', CarbonImmutable::parse($earliestRule)->setTimezone('Asia/Manila')->toDateString())
                         ->whereDate('consultation_date', '<=', $end->setTimezone('Asia/Manila')->toDateString())
-                        ->orderBy('medical_record_id')->chunkById(500, function ($batch) use ($end, &$records): void {
+                        ->orderBy('medical_record_id')->chunkById(500, function ($batch) use ($end, $categories, &$records, &$encounterTimes): void {
                             foreach ($batch as $record) {
                                 $time = $this->classifier->encounterTime($record);
                                 if ($time === null || $time >= $end || ! $this->classifier->isValid($record)) {
                                     continue;
                                 }
-                                $this->classifier->classify($record);
+                                $this->classifier->classify($record, $categories);
                                 if ($record->patient?->surveillance_residence === 'Alabang' && $record->patient->residence_verified_at !== null) {
                                     $records->put($record->getKey(), $record);
+                                    $encounterTimes[$record->getKey()] = $time;
                                 }
                             }
                         }, 'medical_record_id');
                 }
-                $currentAttendance = $this->inWindow($records, $start, $end)->count();
-                $run->update(['eligible_cases' => $this->inWindow($records, $start, $end)->unique('patient_id')->count()]);
+                $currentAttendance = $this->inWindow($records, $encounterTimes, $start, $end)->count();
+                $run->update(['eligible_cases' => $this->inWindow($records, $encounterTimes, $start, $end)->unique('patient_id')->count()]);
                 $familySize = max(1, $categories->filter(fn ($category): bool => $category->rules->isNotEmpty())->count());
                 foreach ($categories as $category) {
                     $minimumCases = SurveillanceSetting::minimumCases($category->id, $settings);
                     $rule = $category->rules->first();
                     $snapshots = $rule ? SurveillanceClassification::where('syndrome_category_id', $category->id)->where('syndrome_rule_version_id', $rule->id)
                         ->whereIn('medical_record_id', $records->keys())->orderBy('occurred_at')->orderBy('medical_record_id')->get() : collect();
+                    $caseTimes = $snapshots->mapWithKeys(fn (SurveillanceClassification $case): array => [$case->id => $case->occurred_at]);
                     $episodes = $this->episodes($snapshots->where('matches', true), $records, (int) $settings['episode_gap_hours']);
-                    $currentCases = $episodes->filter(fn ($case): bool => $case->occurred_at >= $start && $case->occurred_at < $end);
+                    $currentCases = $episodes->filter(fn ($case): bool => $caseTimes[$case->id] >= $start && $caseTimes[$case->id] < $end);
                     $periods = [];
                     $rejected = 0;
                     for ($week = 1; $week <= (int) $settings['baseline_weeks']; $week++) {
@@ -91,8 +94,8 @@ class SurveillanceEngine
                         if ((int) $settings['baseline_weeks'] >= 60 && $this->seasonalDistance($end, $periodEnd) > 45) {
                             continue;
                         }
-                        $attendance = $this->inWindow($records, $periodStart, $periodEnd)->count();
-                        $covered = $snapshots->filter(fn ($case): bool => $case->occurred_at >= $periodStart && $case->occurred_at < $periodEnd)->count();
+                        $attendance = $this->inWindow($records, $encounterTimes, $periodStart, $periodEnd)->count();
+                        $covered = $snapshots->filter(fn ($case): bool => $caseTimes[$case->id] >= $periodStart && $caseTimes[$case->id] < $periodEnd)->count();
                         if ($attendance < $settings['minimum_attendance'] || $covered / max(1, $attendance) < $settings['minimum_coverage']) {
                             $rejected++;
 
@@ -100,17 +103,17 @@ class SurveillanceEngine
                         }
                         $periods[] = [
                             'start' => $periodStart->toIso8601String(), 'end' => $periodEnd->toIso8601String(),
-                            'count' => $episodes->filter(fn ($case): bool => $case->occurred_at >= $periodStart && $case->occurred_at < $periodEnd)->count(),
+                            'count' => $episodes->filter(fn ($case): bool => $caseTimes[$case->id] >= $periodStart && $caseTimes[$case->id] < $periodEnd)->count(),
                             'attendance' => $attendance, 'coverage' => $covered / $attendance,
-                            'attendance_record_ids' => $this->inWindow($records, $periodStart, $periodEnd)->keys()->all(),
-                            'episode_classification_ids' => $episodes->filter(fn ($case): bool => $case->occurred_at >= $periodStart && $case->occurred_at < $periodEnd)->pluck('id')->all(),
+                            'attendance_record_ids' => $this->inWindow($records, $encounterTimes, $periodStart, $periodEnd)->keys()->all(),
+                            'episode_classification_ids' => $episodes->filter(fn ($case): bool => $caseTimes[$case->id] >= $periodStart && $caseTimes[$case->id] < $periodEnd)->pluck('id')->all(),
                         ];
                     }
-                    $currentCoverage = $snapshots->filter(fn ($case): bool => $case->occurred_at >= $start && $case->occurred_at < $end)->count() / max(1, $currentAttendance);
+                    $currentCoverage = $snapshots->filter(fn ($case): bool => $caseTimes[$case->id] >= $start && $caseTimes[$case->id] < $end)->count() / max(1, $currentAttendance);
                     $calculation = [
                         'baseline_periods' => $periods, 'rejected_periods' => $rejected,
                         'current_attendance' => $currentAttendance, 'current_coverage' => $currentCoverage,
-                        'current_attendance_record_ids' => $this->inWindow($records, $start, $end)->keys()->all(),
+                        'current_attendance_record_ids' => $this->inWindow($records, $encounterTimes, $start, $end)->keys()->all(),
                         'scope_verification' => $records->map(fn ($record): array => ['patient_id' => $record->patient_id, 'residence' => $record->patient->surveillance_residence, 'verified_at' => $record->patient->residence_verified_at?->toIso8601String(), 'verified_by' => $record->patient->residence_verified_by])->all(),
                         'family_size' => $familySize, 'multiplicity' => 'Bonferroni per detection run',
                         'seasonality' => $settings['baseline_weeks'] >= 60 ? 'Matching weekdays within 45 calendar days of the current season' : 'Recent matching weekdays; annual seasonality not estimable',
@@ -169,12 +172,13 @@ class SurveillanceEngine
     }
 
     /** @param Collection<int, MedicalRecord> $records
+     * @param  array<int, CarbonImmutable>  $encounterTimes
      * @return Collection<int, MedicalRecord>
      */
-    private function inWindow(Collection $records, CarbonImmutable $start, CarbonImmutable $end): Collection
+    private function inWindow(Collection $records, array $encounterTimes, CarbonImmutable $start, CarbonImmutable $end): Collection
     {
-        return $records->filter(function (MedicalRecord $record) use ($start, $end): bool {
-            $time = $this->classifier->encounterTime($record);
+        return $records->filter(function (MedicalRecord $record) use ($encounterTimes, $start, $end): bool {
+            $time = $encounterTimes[$record->getKey()];
 
             return $time >= $start && $time < $end;
         });

@@ -8,7 +8,55 @@ use App\Models\Queue;
 use App\Models\User;
 use App\Models\VitalSign;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Vite;
 use Livewire\Livewire;
+
+it('previews the next daily queue number without reserving it and advances after check-in', function () {
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        Vite::useHotFile(storage_path('framework/form-fixtures.hot'));
+    }
+    $staff = User::factory()->create();
+    $patient = PatientInformation::factory()->create(['first_name' => 'Clarence', 'last_name' => 'Cena', 'sex' => 'Male']);
+    DB::table('queue_days')->insert(['queue_date' => now('Asia/Manila')->subDay()->toDateString(), 'last_number' => 99]);
+    $component = Livewire::actingAs($staff)->test(QueueManagement::class)
+        ->call('selectPatient', $patient->patient_id)->assertSet('nextQueueNumber', '001')
+        ->assertSee('Queue assignment')->assertSee('Clarence Cena selected');
+    expect(DB::table('queue_days')->where('queue_date', now('Asia/Manila')->toDateString())->exists())->toBeFalse();
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        File::put(storage_path('app/private/form-interaction-queue-check-in.json'), json_encode([
+            'html' => $this->get(route('queues.index', ['patient' => $patient->patient_id]))->assertOk()->getContent(),
+            'responses' => [],
+        ], JSON_THROW_ON_ERROR));
+    }
+    Queue::factory()->create(['queue_number' => 7, 'status' => 'Completed']);
+    $component->call('$refresh')->assertSet('nextQueueNumber', '008');
+    DB::table('queue_days')->where('queue_date', now('Asia/Manila')->toDateString())->update(['last_number' => 10]);
+    $component->call('$refresh')->assertSet('nextQueueNumber', '011')
+        ->call('addPatient')->assertHasNoErrors()->assertSet('nextQueueNumber', '012')
+        ->assertSee('Assigned queue number: 011');
+    expect(Queue::where('patient_id', $patient->patient_id)->sole()->queue_number)->toBe(11);
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        File::put(storage_path('app/private/form-interaction-queue-dashboard.json'), json_encode([
+            'html' => $this->get(route('queues.index'))->assertOk()->getContent(),
+            'responses' => [],
+        ], JSON_THROW_ON_ERROR));
+    }
+});
+
+it('clears a selected patient without adding or removing a queue visit', function () {
+    $patient = PatientInformation::factory()->create();
+    $component = Livewire::actingAs(User::factory()->create())->test(QueueManagement::class)
+        ->call('selectPatient', $patient->patient_id)
+        ->assertSee('Remove selected patient')
+        ->call('clearPatient')->assertSet('selectedPatientId', null)->assertSet('patientSearch', '')
+        ->assertDontSee('Remove selected patient')->assertSee('No patient selected')
+        ->call('addPatient')->assertHasErrors('selectedPatientId');
+    expect(Queue::count())->toBe(0);
+    $component->call('selectPatient', $patient->patient_id)->assertHasNoErrors()->assertSet('selectedPatientId', $patient->patient_id);
+    Livewire::actingAs(User::factory()->create(['role' => 'Doctor']));
+    $component->call('clearPatient')->assertForbidden();
+});
 
 it('searches existing patients by name and ID and prevents duplicate adds', function () {
     $staff = User::factory()->create();

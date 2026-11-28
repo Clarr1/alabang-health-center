@@ -1,6 +1,8 @@
 <x-guest-layout>
     <form method="POST" action="{{ route('password.store') }}">
+        <x-form-progress title="New password" />
         @csrf
+<x-disclosure name="auth-reset-password" :open="true" class="patient-card"><summary class="text-sm font-semibold">New password</summary><div class="mt-4 space-y-4">
 
         <!-- Password Reset Token -->
         <input type="hidden" name="token" value="{{ $request->route('token') }}">
@@ -35,5 +37,5 @@
                 {{ __('Reset Password') }}
             </x-primary-button>
         </div>
-    </form>
+    </div></x-disclosure></form>
 </x-guest-layout>

@@ -4,10 +4,7 @@
         <div><h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">Edit Patient</h1><p class="mt-2 text-sm text-muted">Update information for patient #{{ $patientId }}. Fields marked * are required.</p></div>
         <a href="{{ route('patients.index') }}" wire:navigate class="patient-button bg-white text-xs"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg>Back to Patient Record</a>
     </div>
-    <ol class="relative mb-6 grid gap-3 text-xs text-muted sm:grid-cols-2" aria-label="Patient update progress">
-        <li x-bind:class="! $wire.showReview ? 'font-semibold text-ink' : ''" x-bind:aria-current="! $wire.showReview ? 'step' : null">1 &nbsp; Patient information</li>
-        <li x-bind:class="$wire.showReview ? 'font-semibold text-ink' : ''" x-bind:aria-current="$wire.showReview ? 'step' : null">2 &nbsp; Review changes</li>
-    </ol>
+    <x-form-progress :steps="[1 => 'Patient information', 2 => 'Review changes']" :current="$showReview ? 2 : 1" label="Patient update progress" />
     @if ($errors->any())
         <div role="alert" class="relative mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><ul class="list-disc space-y-1 pl-5">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
     @endif

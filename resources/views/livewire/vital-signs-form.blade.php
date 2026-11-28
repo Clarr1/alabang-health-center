@@ -91,10 +91,11 @@
     </section>
 
     <form wire:submit.prevent="saveVitalSigns" x-ref="vitalSignsForm" wire:confirm="{{ $queueId ? 'Save these vital signs and send this queue visit to consultation?' : 'Save these vital signs?' }}" class="relative scroll-mt-5">
+        <x-form-progress title="Vital signs" />
         <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_260px]">
             <div class="min-w-0 space-y-5">
-                <section class="patient-card" aria-labelledby="measured-vitals-title">
-                    <h2 id="measured-vitals-title" class="text-sm font-semibold">Measured vital signs</h2>
+                <x-disclosure name="vital-measurements" :open="true" class="patient-card" aria-labelledby="measured-vitals-title">
+                    <summary id="measured-vitals-title" class="text-sm font-semibold">Measured vital signs</summary>
                     <p id="vital-measurement-help" class="mt-1 text-xs text-muted">Use the displayed units. Measurements are optional; enter only values you have measured.</p>
                     <div class="mt-5 grid gap-4 sm:grid-cols-6" aria-describedby="vital-measurement-help">
                         <div x-data="bloodPressureMeasurement($wire.entangle('blood_pressure'))" class="grid gap-4 sm:col-span-4 sm:grid-cols-2">
@@ -125,10 +126,10 @@
                             <x-input-error :messages="$errors->get('respiratory_rate')" class="mt-2" />
                         </div>
                     </div>
-                </section>
+                </x-disclosure>
 
-                <section class="patient-card" aria-labelledby="anthropometric-title">
-                    <h2 id="anthropometric-title" class="text-sm font-semibold">Anthropometric measurements</h2>
+                <x-disclosure name="vital-anthropometric" :open="true" class="patient-card" aria-labelledby="anthropometric-title">
+                    <summary id="anthropometric-title" class="text-sm font-semibold">Anthropometric measurements</summary>
                     <div class="mt-5 grid gap-4 sm:grid-cols-3">
                         <div>
                             <label for="vital-height" class="patient-label">Height (cm)</label>
@@ -149,19 +150,19 @@
                     <x-additional-vital-fields />
                     <p class="mt-3 text-xs text-muted">BMI interpretation: {{ $this->bmiCategory }}</p>
                     <p id="bmi-help" class="mt-4 text-[11px] leading-relaxed text-muted">BMI = weight (kg) &divide; height (m)&sup2;. Clinical interpretation remains with the care team.</p>
-                </section>
+                </x-disclosure>
 
-                <section class="patient-card" aria-labelledby="assessment-notes-title">
-                    <h2 id="assessment-notes-title" class="text-sm font-semibold">Assessment notes</h2>
+                <x-disclosure name="vital-assessment" :open="true" class="patient-card" aria-labelledby="assessment-notes-title">
+                    <summary id="assessment-notes-title" class="text-sm font-semibold">Assessment notes</summary>
                     <label for="vital-observations" class="patient-label mt-4">Observations</label>
                     <textarea id="vital-observations" rows="3" disabled aria-describedby="vital-notes-help" placeholder="Assessment notes are not available for vital signs yet." class="patient-input w-full cursor-not-allowed bg-gray-50 disabled:text-muted"></textarea>
                     <p id="vital-notes-help" class="mt-2 text-[11px] text-muted">This form currently saves measured values only.</p>
-                </section>
+                </x-disclosure>
             </div>
 
             <aside class="min-w-0 space-y-5" aria-label="Assessment guidance and visit status">
-                <section class="patient-card" aria-labelledby="vital-visit-title">
-                    <h2 id="vital-visit-title" class="text-sm font-semibold">Visit status</h2>
+                <x-disclosure name="vital-visit" :open="true" class="patient-card" aria-labelledby="vital-visit-title">
+                    <summary id="vital-visit-title" class="text-sm font-semibold">Visit status</summary>
                     <span class="mt-4 inline-block rounded bg-brand-blue px-2 py-1 text-[11px] font-medium">{{ $currentQueue?->status ?: ($patient ? 'Standalone measurement' : 'Select a patient') }}</span>
                     @if ($currentQueue)
                         <p class="mt-4 text-xs">Queue {{ $currentQueue->formattedQueueNumber() }}</p>
@@ -175,7 +176,7 @@
                     <label for="vital-recorded-date" class="patient-label mt-5">Recorded date</label>
                     <input id="vital-recorded-date" type="date" value="{{ $recorded_at }}" readonly class="patient-input w-full bg-gray-50 text-xs">
                     <p class="mt-2 text-[11px] text-muted">Asia/Manila</p>
-                </section>
+                </x-disclosure>
                 <section class="flex gap-3 rounded-lg border border-line bg-blush/80 px-4 py-4 text-xs">
                     <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>
                     <div><h3 class="font-semibold">Measurement validation</h3><p class="mt-2 text-[11px] leading-relaxed text-muted">Values are checked against the supported input ranges when saved. Review unexpected readings; clinical interpretation remains with the care team.</p></div>

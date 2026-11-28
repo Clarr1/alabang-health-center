@@ -222,9 +222,10 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
                     $consultation->call('selectDiagnosis', (string) $catalogDiagnosis->id);
                 }
                 if ($index === 0 && $round === 1) {
-                    $consultation->set('treatment', '')->call('saveMedicalRecord')->assertHasErrors('treatment')
-                        ->assertSee('The treatment field is required.')->assertSet('chief_complaint', $complaint)
-                        ->set('treatment', 'SYNTHETIC care plan; testing only.');
+                    $diagnosis = $consultation->get('diagnosis');
+                    $consultation->set('diagnosis', '')->call('saveMedicalRecord')->assertHasErrors('diagnosis')
+                        ->assertSee('The diagnosis field is required.')->assertSet('chief_complaint', $complaint)
+                        ->set('diagnosis', $diagnosis);
                     expect($visit->fresh()->status)->toBe('In Consultation');
                     $this->assertDatabaseCount('medical_records', 0);
                 }

@@ -4,7 +4,9 @@
     </div>
 
     <form method="POST" action="{{ route('password.confirm') }}">
+        <x-form-progress title="Confirm password" />
         @csrf
+<x-disclosure name="auth-confirm-password" :open="true" class="patient-card"><summary class="text-sm font-semibold">Confirm your password</summary><div class="mt-4 space-y-4">
 
         <!-- Password -->
         <div>
@@ -23,5 +25,5 @@
                 {{ __('Confirm') }}
             </x-primary-button>
         </div>
-    </form>
+    </div></x-disclosure></form>
 </x-guest-layout>

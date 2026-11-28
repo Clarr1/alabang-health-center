@@ -1,19 +1,20 @@
-<section>
-    <header>
+<x-disclosure name="update-profile-information-form" :open="true" class="patient-card">
+    <summary>
         <h2 class="text-lg font-medium text-gray-900">
             {{ __('Profile Information') }}
         </h2>
+    </summary>
 
-        <p class="mt-1 text-sm text-gray-600">
-            {{ __("Update your account's profile information and email address.") }}
-        </p>
-    </header>
+    <p class="mt-1 text-sm text-muted">
+        {{ __("Update your account's profile information and email address.") }}
+    </p>
 
     <form id="send-verification" method="post" action="{{ route('verification.send') }}">
         @csrf
     </form>
 
     <form method="post" action="{{ route('profile.update') }}" class="mt-6 space-y-6">
+        <x-form-progress title="Profile information" />
         @csrf
         @method('patch')
 
@@ -61,4 +62,4 @@
             @endif
         </div>
     </form>
-</section>
+</x-disclosure>

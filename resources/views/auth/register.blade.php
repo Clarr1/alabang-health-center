@@ -2,7 +2,9 @@
     <h1 class="mb-4 text-lg font-semibold">Create staff account</h1>
     <x-auth-session-status class="mb-4" :status="session('status')" />
     <form method="POST" action="{{ route('register') }}">
+        <x-form-progress title="Account details" />
         @csrf
+<x-disclosure name="auth-register" :open="true" class="patient-card"><summary class="text-sm font-semibold">Account information</summary><div class="mt-4 space-y-4">
 
         <div class="mb-4">
             <x-input-label for="account_type" value="Account type" />
@@ -63,5 +65,5 @@
                 {{ __('Create account') }}
             </x-primary-button>
         </div>
-    </form>
+    </div></x-disclosure></form>
 </x-guest-layout>

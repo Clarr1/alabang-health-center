@@ -2,8 +2,8 @@
     $schema = \App\Services\PatientRegistrationSchema::class;
     $householdFields = $schema::householdFields();
 @endphp
-<section @if (isset($registrationStep)) x-cloak x-show="$wire.registrationStep === 2 || $wire.showReview" @endif class="patient-card relative">
-    <h2 class="text-base font-semibold">Household Information and Living Conditions</h2>
+<x-disclosure name="household-information" :open="true" x-cloak x-show="{{ isset($registrationStep) ? '$wire.registrationStep === 2 || $wire.showReview' : 'true' }}" class="patient-card relative">
+    <summary class="text-base font-semibold">Household Information and Living Conditions</summary>
     <p class="mt-1 text-xs text-muted">One Family Number connects individual patients. Shared changes apply to all household members.</p>
     @if (! $reviewing && Gate::allows('queue-register') && ($registrationHouseholdId ?? null) === null)
         <label for="household-mode" class="patient-label mt-4">Household membership</label>
@@ -18,7 +18,10 @@
             </ul>
             @if ($householdId)
                 <p class="mt-3 text-xs font-semibold">Selected Family Number: {{ \App\Models\Household::find($householdId)?->family_number }}</p>
-                <label class="patient-label mt-3"><input type="checkbox" wire:model.live="updateHousehold" class="mr-2 rounded">Update this household's shared information</label>
+                <label for="update-household" class="mt-3 flex cursor-pointer items-start gap-2 text-xs leading-5 text-muted">
+                    <input id="update-household" type="checkbox" wire:model.live="updateHousehold" class="mt-0.5 shrink-0 rounded border-line text-ink focus:ring-brand-blue">
+                    <span>Update this household's shared information</span>
+                </label>
             @endif
         @endif
         <x-input-error :messages="$errors->get('householdId')" class="mt-2" />
@@ -43,7 +46,7 @@
         <label for="transfer-reason" class="patient-label mt-4">Reason for household transfer / removal *</label><textarea id="transfer-reason" wire:model.blur="transferReason" class="patient-input w-full" maxlength="1000"></textarea><x-input-error :messages="$errors->get('transferReason')" />
     @endif
     @if ($reviewing && filled($transferReason))<p class="mt-4 text-sm">Transfer reason: {{ $transferReason }}</p>@endif
-</section>
+</x-disclosure>
 @foreach ($this->profileSections as $section => $fields)
     @php
         $sectionStep = match ($section) {

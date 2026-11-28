@@ -6,6 +6,7 @@
     </header>
     <x-patient-record-nav active="family" />
     <section class="patient-card mb-5" aria-label="Family search and filters">
+        <x-form-progress :steps="[1 => 'Find a household']" label="Family search" />
         <form wire:submit="$refresh" class="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_220px_auto]">
             <div><label for="family-search" class="patient-label">Family Number, family name, or household address</label><input id="family-search" type="search" wire:model.live.debounce.300ms="search" class="patient-input w-full" placeholder="Search households…"></div>
             <div><label for="family-members-filter" class="patient-label">Household membership</label><select id="family-members-filter" wire:model.live="memberFilter" class="patient-input w-full"><option value="">All households</option><option value="with-members">With registered members</option><option value="without-members">Without registered members</option></select></div>

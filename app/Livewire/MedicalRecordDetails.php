@@ -28,6 +28,9 @@ class MedicalRecordDetails extends Component
     public bool $embedded = false;
 
     #[Locked]
+    public bool $fullHistory = false;
+
+    #[Locked]
     public int $patientId;
 
     #[Locked]
@@ -65,8 +68,12 @@ class MedicalRecordDetails extends Component
         $this->patientId = $record->patient_id;
         $this->familyHouseholdId = $familyHouseholdId;
         $this->embedded = $embedded;
+        $this->fullHistory = request()->routeIs('medical-records.history');
         $patient = $this->contextPatient();
         $this->backUrl = $familyHouseholdId === null || Gate::denies('queue-view') ? route('medical-records.index', request()->only(['search', 'fromDate', 'toDate', 'page'])) : route('families.show', $familyHouseholdId);
+        if ($this->fullHistory) {
+            $this->backUrl = route('medical-records.show', $record);
+        }
         if ($familyHouseholdId !== null) {
             app(PatientRegistration::class)->audit($patient, 'family-member-record-accessed', ['household_id' => $familyHouseholdId], $familyHouseholdId);
         }
@@ -324,6 +331,6 @@ class MedicalRecordDetails extends Component
             'patient' => $patient,
             'latestQueue' => $patient->queues()->orderByDesc('queue_date')->orderByDesc('queue_id')->first(),
             'supervisingPhysicians' => User::query()->where('role', 'Doctor')->where('is_active', true)->orderBy('name')->get(),
-        ]);
+        ])->title($this->fullHistory ? 'Full medical history' : 'Medical Record Details');
     }
 }

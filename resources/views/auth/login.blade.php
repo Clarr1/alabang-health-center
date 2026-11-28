@@ -48,6 +48,7 @@
                     <div id="login-errors" role="alert" class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"><ul class="space-y-1">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
                 @endif
                 <form method="POST" action="{{ route('login') }}" class="mt-4 space-y-3" x-data="{ submitting: false, showPassword: false }" x-on:submit="if (submitting) { $event.preventDefault(); } else { submitting = true; }" x-on:pageshow.window="submitting = false" x-bind:aria-busy="submitting">
+                    <x-form-progress title="Sign-in details" />
                     @csrf
                     <div>
                         <label for="account_type" class="patient-label mb-1.5">Account type <span aria-hidden="true">*</span></label>

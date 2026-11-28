@@ -75,6 +75,7 @@
         </section>
 
         <form aria-label="Doctor&#039;s Consultation Form" wire:submit="saveMedicalRecord" wire:confirm="Save this medical record and complete the consultation?" class="relative">
+            <x-form-progress title="Consultation details" />
             <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
                 <div class="min-w-0 space-y-5">
                     <section class="patient-card" aria-labelledby="consultation-vitals-title">
@@ -220,17 +221,8 @@
 </div>
                     </x-disclosure>
 
-                    <x-disclosure name="consultation-plan-{{ $queueId }}" :reveal="$errors->hasAny(['treatment', 'prescription', 'consultation_notes', 'clinicalNotes.referrals', 'clinicalNotes.follow_up_instructions', 'consultation_date'])" class="patient-card">
-                        <summary class="cursor-pointer text-sm font-semibold">Plan and Follow-up (P)</summary>
-                        <div class="mt-4"><label for="treatment" class="patient-label">Treatment Plan / Care plan *</label><textarea id="treatment" wire:model="treatment" rows="3" maxlength="10000" class="patient-input w-full"></textarea><x-input-error :messages="$errors->get('treatment')" class="mt-2" /></div>
-                        <div class="mt-4"><label for="prescription" class="patient-label">Prescription</label><textarea id="prescription" wire:model="prescription" rows="3" maxlength="10000" class="patient-input w-full"></textarea><x-input-error :messages="$errors->get('prescription')" class="mt-2" /></div>
-                        <x-clinical-note-fields :fields="['referrals', 'follow_up_instructions']" />
-                        <div class="mt-4"><label for="consultation_notes" class="patient-label">Additional Consultation Notes</label><textarea id="consultation_notes" wire:model="consultation_notes" rows="3" maxlength="10000" class="patient-input w-full"></textarea><x-input-error :messages="$errors->get('consultation_notes')" class="mt-2" /></div>
-                        <div class="mt-4"><label for="consultation_date" class="patient-label">Consultation Date</label><input id="consultation_date" type="date" value="{{ $consultation_date }}" readonly class="patient-input bg-gray-50"><x-input-error :messages="$errors->get('consultation_date')" class="mt-2" /></div>
-                    </x-disclosure>
-
-                    <section class="patient-card" aria-labelledby="additional-care-title">
-                        <h2 id="additional-care-title" class="text-sm font-semibold">Additional care documentation</h2>
+                    <x-disclosure name="consultation-additional-care" :open="true" class="patient-card" aria-labelledby="additional-care-title">
+                        <summary id="additional-care-title" class="text-sm font-semibold">Additional care documentation</summary>
                         <p id="additional-care-help" class="mt-1 text-xs leading-relaxed text-muted">Record laboratory requests above. Vaccination notes are not available in this form yet.</p>
                         <div class="mt-4 grid gap-4 sm:grid-cols-2">
                             <div><label for="consultation-vaccination" class="patient-label">Vaccination notes</label><input id="consultation-vaccination" type="text" disabled placeholder="Not available" aria-describedby="additional-care-help" class="patient-input w-full cursor-not-allowed bg-gray-50"></div>
@@ -249,7 +241,7 @@
                             </div>
                             <x-input-error :messages="$errors->get('follow_up_date')" class="mt-2" />
                         </div>
-                    </section>
+                    </x-disclosure>
 
 
                 </div>

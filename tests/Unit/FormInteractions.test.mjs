@@ -10,8 +10,13 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const browser = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 const enabled = process.env.AHC_FORM_BROWSER_FIXTURE === '1' && !!browser;
 
-async function withBrowser(name, callback) {
+async function withBrowser(name, callback, { polling = false } = {}) {
     const fixture = JSON.parse(readFileSync(join(root, 'storage/app/private/form-interaction-' + name + '.json'), 'utf8'));
+    if (polling) {
+        for (const response of Object.values(fixture.responses)) {
+            if (response.effects?.html) response.effects.html = response.effects.html.replace(/wire:poll\.[0-9]+(?:ms|s)/g, 'wire:poll.1000ms');
+        }
+    }
     const directory = mkdtempSync(join(tmpdir(), 'ahc-form-browser-'));
     let child;
     let socket;
@@ -20,7 +25,7 @@ async function withBrowser(name, callback) {
     try {
         const html = fixture.html.replace(/<link[^>]*https:\/\/fonts\.bunny\.net[^>]*>/g, '')
             .replace(/https?:\/\/[^/]+\/(build|images)\//g, (_, path) => pathToFileURL(join(root, 'public', path)).href + '/')
-            .replace(/wire:poll[^\s=>]*(?:="[^"]*")?/g, '');
+            .replace(/wire:poll[^\s=>]*(?:="[^"]*")?/g, polling ? 'wire:poll.1000ms' : '');
         const page = join(directory, 'fixture.html');
         writeFileSync(page, html);
         child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
@@ -45,8 +50,10 @@ async function withBrowser(name, callback) {
         await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
         const pending = new Map();
         let sequence = 0;
+        let navigations = 0;
         socket.onmessage = event => {
             const message = JSON.parse(event.data);
+            if (message.method === 'Page.frameNavigated' && !message.params.frame.parentId) navigations++;
             pending.get(message.id)?.(message);
         };
         command = (method, params = {}) => new Promise((resolve, reject) => {
@@ -76,10 +83,13 @@ async function withBrowser(name, callback) {
             window.confirm = () => true;
             window.alert = () => {};
             window.fetch = async (url, options) => {
-                const name = window.__nextReply;
+                const payload = JSON.parse(options.body);
+                const polling = ${JSON.stringify(polling)};
+                const name = window.__nextReply || (polling ? (payload.components.some(component => 'search' in component.updates) ? 'search' : 'idle') : null);
                 if (!name || !__responses[name]) throw new Error('Unexpected browser request: ' + url);
                 window.__nextReply = null;
-                __requests.push(JSON.parse(options.body));
+                __requests.push(payload);
+                if (polling) await new Promise(resolve => setTimeout(resolve, 800));
                 return new Response(JSON.stringify({ components: [__responses[name]], assets: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
             };
         ` });
@@ -106,8 +116,23 @@ async function withBrowser(name, callback) {
             await wait('window.__done > ' + completed, 'Livewire response did not complete: ' + name);
             await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         };
-        await callback({ evaluate, check, reply, wait });
+        const viewport = async (width, height = 1000) => {
+            await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 640 });
+            await evaluate('new Promise(resolve => setTimeout(resolve, 200))');
+        };
+        const screenshot = async label => {
+            const result = await command('Page.captureScreenshot', { format: 'png' });
+            writeFileSync(join(root, 'storage/app/private/form-preview-' + label + '.png'), Buffer.from(result.data, 'base64'));
+        };
+        const media = features => command('Emulation.setEmulatedMedia', { features });
+        const click = async selector => {
+            const point = await evaluate('(() => { const rect = document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; })()');
+            await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+            await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+        };
+        await callback({ evaluate, check, reply, wait, viewport, screenshot, media, click });
         assert.deepEqual(await evaluate('window.__errors'), [], 'Browser console must contain no runtime errors');
+        assert.equal(navigations, 1, 'Normal form interactions and polling must not navigate or reload the document');
         await command('Browser.close');
         closed = true;
     } finally {
@@ -128,7 +153,12 @@ async function withBrowser(name, callback) {
 }
 
 test('consultation checkboxes, searchable multi-selects, validation and drafts survive actual Livewire morphs', { skip: !enabled }, async () => {
-    await withBrowser('consultation', async ({ evaluate, check, reply }) => {
+    await withBrowser('consultation', async ({ evaluate, check, reply, viewport, screenshot }) => {
+        await screenshot('consultation-desktop');
+        await viewport(390);
+        await screenshot('consultation-mobile');
+        await check('document.documentElement.scrollWidth <= 390', 'Consultation must fit the mobile viewport: ' + await evaluate("JSON.stringify([...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > 391 && el.getBoundingClientRect().width).map(el => [el.tagName, el.className, Math.round(el.getBoundingClientRect().right)]).slice(0,15))"));
+        await viewport(1440);
         await evaluate(`D('Physical Examination').querySelector('summary').click();
             D('Chief Complaint and Medical History').querySelector('summary').click();
             C('skin', 'Pallor').click();`);
@@ -161,7 +191,7 @@ test('consultation checkboxes, searchable multi-selects, validation and drafts s
         await check(`D('Assessment and Diagnosis (A)').open && document.querySelector('#diagnosis-search').getAttribute('aria-expanded') === 'false'`, 'A single diagnosis selection must close only its picker');
         await evaluate(`D('Assessment and Diagnosis (A)').querySelector('summary').click()`);
         await reply('invalid', `document.querySelector('form[aria-label] button[type=submit]').click()`);
-        await check(`D('Assessment and Diagnosis (A)').open && D('Plan and Follow-up (P)').open && D('Physical Examination').open && document.getElementById('clinical-subjective_notes').value === 'Retained narrative' && C('skin','Rashes').checked`, 'Validation must reveal affected panels and retain input');
+        await check(`D('Assessment and Diagnosis (A)').open && !D('Plan and Follow-up (P)') && D('Physical Examination').open && document.getElementById('clinical-subjective_notes').value === 'Retained narrative' && C('skin','Rashes').checked`, 'Validation must reveal affected panels and retain input');
         await reply('draft', `[...document.querySelectorAll('button')].find(el=>el.textContent.trim()==='Save Draft').click()`);
         await check(`document.body.textContent.includes('Draft saved.') && D('Physical Examination').open && document.querySelectorAll('input[type=checkbox]:checked').length === 6`, 'Draft saving must retain all selections and open panels');
     });
@@ -204,10 +234,10 @@ test('syndrome checkbox arrays select and deselect independently', { skip: !enab
     });
 });
 
-test('sensitivity radios remain exclusive and the review checkbox is independent', { skip: !enabled }, async () => {
+test('monitoring checkbox remains independent from the numeric threshold', { skip: !enabled }, async () => {
     await withBrowser('settings', async ({ evaluate, check }) => {
-        await evaluate(`document.querySelector('input[type=radio][value=high]').click(); document.querySelector('input[type=checkbox]').click()`);
-        await check(`document.querySelectorAll('input[type=radio]:checked').length === 1 && document.querySelector('input[value=high]').checked && document.querySelector('input[type=checkbox]').checked`, 'Radio choices must be exclusive');
+        await evaluate(`window.__minimum = document.getElementById('minimum-cases').value; window.__monitoring = document.querySelector('input[type=checkbox]').checked; document.querySelector('input[type=checkbox]').click()`);
+        await check(`document.getElementById('minimum-cases').value === __minimum && document.querySelector('input[type=checkbox]').checked !== __monitoring`, 'Monitoring changes must preserve the numeric threshold');
     });
 });
 
@@ -221,5 +251,106 @@ test('dropdowns inside modals retain search and multiple choices and close throu
         await check(`!Alpine.$data(document.getElementById('multi-trigger')).open && Alpine.$data(document.getElementById('modal-first')).show`, 'Outside clicks within the modal must close only the dropdown');
         await evaluate(`document.getElementById('modal-outside').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
         await check(`!Alpine.$data(document.getElementById('modal-first')).show && __requests.length === 0`, 'Escape outside the dropdown must close the modal without submitting');
+    });
+});
+
+
+test('shared form sections reveal nested errors, retain values and fit mobile screens', { skip: !enabled }, async () => {
+    await withBrowser('sections', async ({ evaluate, check, wait, viewport, screenshot }) => {
+        await wait(`document.querySelectorAll('#section-form .form-progress-step').length === 2`, 'Progress should list major sections without duplicating nested groups');
+        await evaluate(`document.querySelectorAll('#section-form .form-progress-step')[1].click()`);
+        await check(`D('Visit notes').open && document.querySelectorAll('#section-form .form-progress-step')[1].getAttribute('aria-current') === 'step'`, 'Numbered steps must open and activate their own sections');
+        await evaluate(`input('section-notes', 'Retained visit notes'); document.querySelectorAll('#section-form .form-progress-step')[0].click()`);
+        await check(`document.getElementById('section-notes').value === 'Retained visit notes' && document.querySelectorAll('#section-form .form-progress-step')[0].getAttribute('aria-current') === 'step'`, 'Section navigation must preserve values and update the active step');
+        await evaluate(`input('section-name', 'Retained patient'); input('section-phone', '09171234567');
+            D('Contact details').open = false; D('Patient details').open = false;
+            document.getElementById('section-phone').dispatchEvent(new Event('invalid', {cancelable:true}));`);
+        await check(`D('Patient details').open && D('Contact details').open && document.getElementById('section-phone').value === '09171234567'`, 'Native validation must reveal all ancestors without resetting fields');
+        await evaluate(`D('Patient details').open = false; D('Contact details').open = false;
+            const error = document.createElement('p'); error.dataset.formError = ''; error.textContent = 'Check phone'; document.getElementById('section-contact-field').append(error);`);
+        await wait(`D('Patient details').open && D('Contact details').open`, 'Server errors must reveal nested sections');
+        await check(`document.getElementById('section-name').value === 'Retained patient'`, 'Collapsing must preserve entered values');
+        await check(`(() => { const event = new Event('beforeunload', {cancelable:true}); window.dispatchEvent(event); return event.defaultPrevented; })()`, 'Unsaved data must trigger the unload guard');
+        await evaluate(`D('Contact details').querySelector('summary').focus();`);
+        await check(`document.activeElement === D('Contact details').querySelector('summary')`, 'Headers must support keyboard focus');
+        for (const width of [390, 768, 1440]) {
+            await viewport(width);
+            await check('document.documentElement.scrollWidth <= ' + width, 'Forms must fit the viewport at ' + width);
+        }
+        await screenshot('sections-desktop');
+        await evaluate(`window.confirm = () => false; const navigation = new Event('livewire:navigate', {cancelable:true}); document.dispatchEvent(navigation); window.__cancelledNavigation = navigation.defaultPrevented;`);
+        await check('window.__cancelledNavigation', 'Unsaved navigation must be cancellable');
+        await evaluate(`window.__firstSubmit = new Event('submit', {bubbles:true,cancelable:true}); document.getElementById('section-form').dispatchEvent(__firstSubmit);
+            window.__secondSubmit = new Event('submit', {bubbles:true,cancelable:true}); document.getElementById('section-form').dispatchEvent(__secondSubmit);`);
+        await check('!__firstSubmit.defaultPrevented && __secondSubmit.defaultPrevented', 'Repeated native submissions must be blocked');
+        await evaluate(`window.dispatchEvent(new Event('pageshow'))`);
+        await check(`!document.querySelector('#section-form button[type=submit]').disabled`, 'Back navigation must restore the submit button');
+    });
+});
+
+
+test('floating labels rise on focus and stay raised for values while respecting reduced motion', { skip: !enabled }, async () => {
+    await withBrowser('sections', async ({ evaluate, check, wait, screenshot, media, click }) => {
+        await wait(`document.getElementById('section-name').hasAttribute('data-floating-label')`, 'Floating labels must initialize');
+        await wait(`document.querySelector('label[for="section-name"]').getBoundingClientRect().top > document.getElementById('section-name').getBoundingClientRect().top`, 'Empty field labels must start inside the outline');
+        await evaluate(`window.__floatingTop = document.getElementById('section-name').getBoundingClientRect().top`);
+        await screenshot('floating-empty');
+        await click('label[for="section-name"]');
+        await wait(`document.querySelector('label[for="section-name"]').getBoundingClientRect().top < document.getElementById('section-name').getBoundingClientRect().top`, 'Clicking the label must lift it onto the border');
+        await check(`document.activeElement.id === 'section-name' && getComputedStyle(document.querySelector('label[for="section-name"]')).transitionDuration.includes('0.18s')`, 'Floating labels must preserve label focus and animate the transition');
+        await evaluate(`new Promise(resolve => setTimeout(resolve, 220))`);
+        await check(`Math.abs(document.getElementById('section-name').getBoundingClientRect().top - __floatingTop) < 1`, 'Label animation must not shift the field or surrounding layout');
+        await screenshot('floating-focused');
+        await evaluate(`input('section-name', 'Maria'); document.getElementById('section-phone').focus()`);
+        await check(`document.getElementById('section-name').dataset.floatingFilled === 'true' && document.querySelector('label[for="section-name"]').getBoundingClientRect().top < document.getElementById('section-name').getBoundingClientRect().top`, 'Populated fields must retain raised labels after blur');
+        await evaluate(`input('section-name', ''); document.getElementById('section-phone').focus()`);
+        await wait(`document.querySelector('label[for="section-name"]').getBoundingClientRect().top > document.getElementById('section-name').getBoundingClientRect().top`, 'Clearing an unfocused field must lower its label');
+        await media([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+        await check(`getComputedStyle(document.querySelector('label[for="section-name"]')).transitionDuration === '0s'`, 'Reduced motion must disable label animation');
+    });
+});
+
+
+test('idle polling refreshes directory data without displaying foreground loading feedback', { skip: !enabled }, async () => {
+    await withBrowser('idle-patients', async ({ evaluate, check, wait }) => {
+        await wait('__requests.length >= 1', 'Background polling must remain enabled');
+        await evaluate(`window.__idleIndicator = [...document.querySelectorAll('span[role=status]')].find(el => el.textContent.includes('Loading patients')); new Promise(resolve => setTimeout(resolve, 300))`);
+        await check(`getComputedStyle(__idleIndicator).display === 'none'`, 'Idle polling must not flash the loading indicator or shift the directory header');
+        await check(`!document.querySelector('button[type=submit]').disabled`, 'Background polling must not disable the search button');
+        await wait('__done >= 2', 'Repeated background refreshes must complete');
+        await check(`document.body.textContent.includes('Idle') && __requests.slice(0,2).every(request => request.components.every(component => component.calls.length === 0))`, 'Idle requests must only refresh data without invoking actions');
+        await evaluate(`input('patient-table-search', 'Idle')`);
+        await wait(`__requests.some(request => request.components.some(component => component.updates.search === 'Idle'))`, 'Foreground searching must still submit');
+        await evaluate('new Promise(resolve => setTimeout(resolve, 300))');
+        await check(`getComputedStyle(__idleIndicator).display !== 'none'`, 'User searches must retain their loading feedback');
+        await wait('__done >= 3', 'Foreground search must complete');
+    }, { polling: true });
+});
+
+test('profile drafts and accordion state survive repeated idle polls', { skip: !enabled }, async () => {
+    await withBrowser('idle-profile', async ({ evaluate, check, wait }) => {
+        await evaluate(`D('Personal Information').open = true; document.getElementById('profile-birthplace').focus(); window.__idleField = document.getElementById('profile-birthplace');`);
+        await wait('__done >= 3', 'Profile polling must remain enabled');
+        await check(`D('Personal Information').open && document.getElementById('profile-birthplace') === __idleField && __idleField.value === 'Retained idle draft' && document.activeElement === __idleField && __idleField.dataset.floatingFilled === 'true'`, 'Polling must preserve draft values, field identity, focus and accordion state');
+        await check(`document.querySelector('input[value="Asthma"]').checked`, 'Polling must retain checkbox selections');
+        const completed = await evaluate('window.__done');
+        await evaluate(`D('Personal Information').open = false`);
+        await wait('__done >= ' + (completed + 2), 'Polling with existing validation errors must continue');
+        await check(`!D('Personal Information').open`, 'Background polls must not reopen an error section the user explicitly collapsed');
+    }, { polling: true });
+});
+
+
+test('household checkbox labels remain separate from the floating relationship field', { skip: !enabled }, async () => {
+    await withBrowser('sections', async ({ evaluate, check, viewport, screenshot }) => {
+        for (const width of [1440, 390]) {
+            await viewport(width);
+            await evaluate(`document.getElementById('household-layout-fixture').scrollIntoView({block:'center'})`);
+            await check(`getComputedStyle(document.getElementById('household-layout-toggle')).transform === 'none'`, 'Checkbox text must never receive a floating-label transform');
+            await check(`document.getElementById('household-layout-toggle').getBoundingClientRect().bottom < document.getElementById('household-layout-relationship').getBoundingClientRect().top`, 'The checkbox row must not overlap the relationship field at ' + width);
+            await screenshot('household-layout-' + width);
+        }
+        await evaluate(`document.getElementById('household-layout-checkbox').click(); input('household-layout-relationship', 'Mother');`);
+        await check(`document.getElementById('household-layout-checkbox').checked && document.getElementById('household-layout-relationship').value === 'Mother'`, 'Household update selection and relationship entry must remain independent');
     });
 });

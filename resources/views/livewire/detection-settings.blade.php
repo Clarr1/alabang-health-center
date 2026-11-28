@@ -19,11 +19,17 @@
     </section>
     <div class="grid items-start gap-6 xl:grid-cols-3">
         <form wire:submit="save" class="patient-card space-y-5 xl:col-span-2">
+            <x-form-progress title="Monitoring settings" />
             <h2 class="text-lg font-semibold">Edit a category</h2>
-            <div><label for="threshold-category" class="patient-label">Syndrome / disease category</label><select id="threshold-category" wire:model.live="categoryId" class="patient-input w-full" required><option value="">Select a category</option>@foreach ($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></div>
-            <div><label for="minimum-cases" class="patient-label">Minimum qualifying cases</label><input id="minimum-cases" type="number" min="1" max="10000" step="1" wire:model="minimumCases" class="patient-input w-full" required aria-describedby="threshold-help"><p id="threshold-help" class="mt-2 text-sm text-muted">Enter 1 to 10,000 cases. Reaching this minimum starts the threshold-based statistical check. It does not confirm an outbreak.</p></div>
-            <p class="text-sm"><span class="font-semibold">Monitoring period:</span> Rolling 48 hours (fixed)</p>
-            <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="isActive" class="mt-1 rounded"><span>Enable monitoring for this category. An approved syndrome definition is also required.</span></label>
+            <x-disclosure name="monitoring-settings" :open="true" class="patient-card">
+                <summary class="text-sm font-semibold">Category and monitoring threshold</summary>
+                <div class="mt-4 space-y-4">
+                    <div><label for="threshold-category" class="patient-label">Syndrome / disease category</label><select id="threshold-category" wire:model.live="categoryId" class="patient-input w-full" required><option value="">Select a category</option>@foreach ($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select><x-input-error :messages="$errors->get('categoryId')" class="mt-1" /></div>
+                    <div><label for="minimum-cases" class="patient-label">Minimum qualifying cases</label><input id="minimum-cases" type="number" min="1" max="10000" step="1" wire:model="minimumCases" class="patient-input w-full" required aria-describedby="threshold-help"><p id="threshold-help" class="mt-2 text-sm text-muted">Enter 1 to 10,000 cases. Reaching this minimum starts the threshold-based statistical check. It does not confirm an outbreak.</p><x-input-error :messages="$errors->get('minimumCases')" class="mt-1" /></div>
+                    <p class="text-sm"><span class="font-semibold">Monitoring period:</span> Rolling 48 hours (fixed)</p>
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="isActive" class="mt-1 rounded"><span>Enable monitoring for this category. An approved syndrome definition is also required.</span></label>
+                </div>
+            </x-disclosure>
             <button type="submit" wire:loading.attr="disabled" @disabled($categories->isEmpty()) class="patient-button bg-brand-blue">Save monitoring settings</button>
             <p wire:loading wire:target="save" role="status" class="text-sm text-muted">Saving settings...</p>
         </form>

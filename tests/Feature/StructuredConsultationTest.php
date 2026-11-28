@@ -9,6 +9,8 @@ use App\Models\User;
 use Database\Factories\MedicalRecordFactory;
 use Database\Factories\VitalSignFactory;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Vite;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -28,6 +30,9 @@ function structuredConsultation(): array
 }
 
 it('saves multiple symptoms custom entries complaint and laboratory requests with the completed visit', function () {
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        Vite::useHotFile(storage_path('framework/form-fixtures.hot'));
+    }
     [$doctor, $queue, $component] = structuredConsultation();
     $fever = Symptom::where('name', 'Fever')->firstOrFail();
     $cough = Symptom::where('name', 'Cough')->firstOrFail();
@@ -40,8 +45,14 @@ it('saves multiple symptoms custom entries complaint and laboratory requests wit
         ->and($record->chief_complaint)->toBe("Fever since yesterday.\nPatient's own words.")
         ->and($record->laboratory_requests)->toBe('CBC')
         ->and(Symptom::count())->toBe(8)->and($queue->fresh()->status)->toBe('Completed');
-    $this->actingAs($doctor)->get(route('medical-records.show', ['record' => $queue->patient_id]))->assertOk()
+    $response = $this->actingAs($doctor)->get(route('medical-records.show', ['record' => $queue->patient_id]))->assertOk()
         ->assertSee('Pain behind the eyes')->assertSee('CBC')->assertSee('Fever since yesterday.');
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        File::put(storage_path('app/private/form-interaction-medical-history.json'), json_encode([
+            'html' => $response->getContent(),
+            'responses' => [],
+        ], JSON_THROW_ON_ERROR));
+    }
 });
 
 it('removes badges before saving and rejects duplicate custom symptoms', function () {

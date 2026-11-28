@@ -16,11 +16,12 @@
 
     <x-patient-record-nav />
     <section class="patient-card mb-6" aria-label="Patient search and filters">
+        <x-form-progress :steps="[1 => 'Find a patient']" label="Patient search" />
         <form wire:submit="$refresh">
             <label for="patient-table-search" class="patient-label">Search by name or unique patient ID</label>
             <div class="flex flex-wrap gap-3">
                 <input id="patient-table-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Search patients…" class="patient-input min-w-0 flex-1 basis-48">
-                <button type="submit" class="patient-button border-transparent bg-brand-blue hover:bg-[#90cfe9]" wire:loading.attr="disabled">
+                <button type="submit" class="patient-button border-transparent bg-brand-blue hover:bg-[#90cfe9]" wire:loading.attr="disabled" wire:target="search,recordStatus,sex,lastVisit">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
                     Search
                 </button>
@@ -68,7 +69,7 @@
                 <h2 id="patient-directory-title" class="text-base font-semibold">Patient directory</h2>
                 <p class="mt-1 text-xs text-muted">{{ number_format($this->activePatientCount) }} active patient records · Sorted by latest visit</p>
             </div>
-            <span wire:loading.delay role="status" class="text-xs text-muted">Loading patients…</span>
+            <span wire:loading.delay role="status" class="text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,search,recordStatus,sex,lastVisit,viewPatient,generateIdCard,resetFilters,closePatientModal,closeCardModal">Loading patients…</span>
         </div>
         <div wire:loading.class="opacity-50" wire:target="search,recordStatus,sex,lastVisit,resetFilters,gotoPage,nextPage,previousPage">
             <div class="overflow-x-auto rounded-t-md" tabindex="0" role="region" aria-label="Patient directory table, scroll horizontally for all columns">

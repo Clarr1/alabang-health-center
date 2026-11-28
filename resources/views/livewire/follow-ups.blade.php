@@ -7,7 +7,7 @@
     @if (session('follow-up-status'))<p role="status" class="mb-4 rounded-lg border border-line bg-white p-3 text-sm">{{ session('follow-up-status') }}</p>@endif
     @if (!$smsConfigured)<p role="status" class="mb-4 rounded-lg bg-white p-3 text-xs text-muted">SMS is disabled or configuration is incomplete. Appointments can be saved; notifications stay pending until SMS is configured and enabled.</p>@endif
     @error('appointment')<p role="alert" class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ $message }}</p>@enderror
-    <p wire:loading.delay role="status" class="mb-3 text-xs text-muted">Updating follow-ups…</p>
+    <p wire:loading.delay role="status" class="mb-3 text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,search,from,to,status,patientSearch,patient_id,medical_record_id,date,time,newAppointment,clearFilters,edit,retry,remind,transition,save">Updating follow-ups…</p>
     <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)]">
         <div class="min-w-0 space-y-5">
             <section class="patient-card">
@@ -19,7 +19,7 @@
                     <div><label class="patient-label" for="follow-status">Status</label><select id="follow-status" wire:model.live="status" class="patient-input w-full"><option value="">All statuses</option>@foreach (['Scheduled', 'Completed', 'Cancelled', 'No Show'] as $option)<option>{{ $option }}</option>@endforeach</select><x-input-error :messages="$errors->get('status')" /></div>
                     <div class="flex items-end"><button type="button" wire:click="clearFilters" class="patient-button">Clear filters</button></div>
                 </div>
-                <div class="mt-5 overflow-x-auto" wire:loading.class="opacity-50">
+                <div class="mt-5 overflow-x-auto" wire:loading.class="opacity-50" wire:target="gotoPage,nextPage,previousPage,search,from,to,status,patientSearch,patient_id,medical_record_id,date,time,newAppointment,clearFilters,edit,retry,remind,transition,save">
                     <table class="w-full text-left text-xs">
                         <thead class="bg-blush text-[11px]"><tr><th class="p-3 font-semibold">Patient / Purpose</th><th class="p-3 font-semibold">Checkup</th><th class="p-3 font-semibold">SMS</th><th class="p-3 font-semibold">Action</th></tr></thead>
                         <tbody class="divide-y divide-line">
@@ -59,23 +59,39 @@
                 <div class="flex items-center justify-between gap-2"><h2 class="text-base font-semibold">{{ $selected ? 'Follow-up #'.$selected->id : 'Schedule a follow-up' }}</h2>@if($selected)<span class="text-xs text-muted">{{ $selected->status }}</span>@endif</div>
                 <p class="mt-1 text-xs text-muted">{{ $medical_record_id ? 'From consultation #'.$medical_record_id : 'Choose an existing patient to schedule their next visit.' }}</p>
                 <form wire:submit="save" class="mt-5 space-y-4">
+                    <x-form-progress title="Follow-up details" />
                     <fieldset @disabled($selected && $selected->status !== 'Scheduled') class="space-y-4">
-                        @if (!$selected)<div><label class="patient-label" for="patient-search">Find patient</label><input id="patient-search" x-on:keydown.enter.prevent wire:model.live.debounce.300ms="patientSearch" class="patient-input w-full" placeholder="Name or patient ID"><p class="mt-1 text-[11px] text-muted">Showing up to 50 matches. Search to find another patient.</p></div>@endif
-                        <div><label class="patient-label" for="follow-patient">Patient *</label><select id="follow-patient" wire:model.live="patient_id" @disabled($selected) class="patient-input w-full" required><option value="">Select patient</option>@foreach ($patients as $patient)<option value="{{ $patient->patient_id }}">{{ $patient->first_name }} {{ $patient->last_name }} · ID {{ $patient->patient_id }}</option>@endforeach</select><x-input-error :messages="$errors->get('patient_id')" /></div>
-                        <div><label class="patient-label" for="follow-consultation">Consultation (optional)</label><select id="follow-consultation" wire:model.live="medical_record_id" @disabled($selected) class="patient-input w-full"><option value="">No consultation link</option>@foreach($consultations as $consultation)<option value="{{ $consultation->medical_record_id }}">#{{ $consultation->medical_record_id }} · {{ $consultation->consultation_date->format('d M Y') }}{{ $consultation->follow_up_date ? ' · Follow-up '.$consultation->follow_up_date->format('d M Y') : '' }}</option>@endforeach</select><p class="mt-1 text-[11px] text-muted">The consultation's follow-up date is filled in automatically.</p><x-input-error :messages="$errors->get('medical_record_id')" /></div>
-                        <div><label class="patient-label" for="follow-purpose">Purpose *</label><input id="follow-purpose" wire:model="purpose" maxlength="255" required class="patient-input w-full"><x-input-error :messages="$errors->get('purpose')" /></div>
-                        @if (auth()->user()->role === 'Admin')
-                            <div><label class="patient-label" for="follow-doctor">Responsible doctor *</label><select id="follow-doctor" wire:model="responsible_doctor_id" @disabled($selected) class="patient-input w-full" required><option value="">Select doctor</option>@foreach ($doctors as $doctor)<option value="{{ $doctor->user_id }}">{{ $doctor->name }}</option>@endforeach</select><x-input-error :messages="$errors->get('responsible_doctor_id')" /></div>
-                        @endif
-                        <div class="grid grid-cols-2 gap-3">
-                            <div><label class="patient-label" for="follow-date">Date *</label><input id="follow-date" wire:model.live="date" type="date" required class="patient-input w-full"><x-input-error :messages="$errors->get('date')" /></div>
-                            <div><label class="patient-label" for="follow-time">Time *</label><input id="follow-time" wire:model.live="time" type="time" required class="patient-input w-full"><x-input-error :messages="$errors->get('time')" /></div>
-                        </div><p class="text-[11px] text-muted">Appointment date and time are in Asia/Manila.</p>
-                        <div><label class="patient-label" for="follow-notes">Internal notes (optional)</label><textarea id="follow-notes" wire:model="internal_notes" rows="3" maxlength="5000" class="patient-input w-full"></textarea><p class="mt-1 text-[11px] text-muted">For staff only. Never included in SMS.</p><x-input-error :messages="$errors->get('internal_notes')" /></div>
-                        <div><label class="patient-label" for="follow-mobile">Verified patient mobile *</label><input id="follow-mobile" type="tel" wire:model="mobile" required class="patient-input w-full" placeholder="0917 482 1630"><p class="mt-1 text-[11px] text-muted">Verify with the patient. Saving updates their contact record.</p><x-input-error :messages="$errors->get('mobile')" /></div>
-                        <label class="flex items-start gap-2 text-xs"><input type="checkbox" wire:model="sms_consent" class="mt-0.5 rounded border-line text-ink focus:ring-brand-blue"><span>Patient agrees to appointment SMS notifications. Uncheck to opt out for all appointments.</span></label>
-                        <div class="rounded-lg bg-blush p-4"><h3 class="text-xs font-semibold">SMS preview</h3><p class="mt-2 text-xs leading-relaxed">{{ $smsPreview }}</p><p class="mt-2 text-[10px] text-muted">No clinical details or internal notes included.</p></div>
-                        <button type="submit" wire:loading.attr="disabled" class="patient-button bg-brand-pink">{{ $selected ? 'Save changes & queue notice' : 'Save schedule & queue SMS' }}</button>
+                        <x-disclosure name="follow-up-patient" :open="true" class="patient-card">
+                            <summary class="text-sm font-semibold">Patient and doctor</summary>
+                            <div class="mt-4 space-y-4">
+                                @if (!$selected)<div><label class="patient-label" for="patient-search">Find patient</label><input id="patient-search" x-on:keydown.enter.prevent wire:model.live.debounce.300ms="patientSearch" class="patient-input w-full" placeholder="Name or patient ID"><p class="mt-1 text-[11px] text-muted">Showing up to 50 matches. Search to find another patient.</p></div>@endif
+                                <div><label class="patient-label" for="follow-patient">Patient *</label><select id="follow-patient" wire:model.live="patient_id" @disabled($selected) class="patient-input w-full" required><option value="">Select patient</option>@foreach ($patients as $patient)<option value="{{ $patient->patient_id }}">{{ $patient->first_name }} {{ $patient->last_name }} · ID {{ $patient->patient_id }}</option>@endforeach</select><x-input-error :messages="$errors->get('patient_id')" /></div>
+                                <div><label class="patient-label" for="follow-consultation">Consultation (optional)</label><select id="follow-consultation" wire:model.live="medical_record_id" @disabled($selected) class="patient-input w-full"><option value="">No consultation link</option>@foreach($consultations as $consultation)<option value="{{ $consultation->medical_record_id }}">#{{ $consultation->medical_record_id }} · {{ $consultation->consultation_date->format('d M Y') }}{{ $consultation->follow_up_date ? ' · Follow-up '.$consultation->follow_up_date->format('d M Y') : '' }}</option>@endforeach</select><p class="mt-1 text-[11px] text-muted">The consultation's follow-up date is filled in automatically.</p><x-input-error :messages="$errors->get('medical_record_id')" /></div>
+                                <div><label class="patient-label" for="follow-purpose">Purpose *</label><input id="follow-purpose" wire:model="purpose" maxlength="255" required class="patient-input w-full"><x-input-error :messages="$errors->get('purpose')" /></div>
+                                @if (auth()->user()->role === 'Admin')
+                                    <div><label class="patient-label" for="follow-doctor">Responsible doctor *</label><select id="follow-doctor" wire:model="responsible_doctor_id" @disabled($selected) class="patient-input w-full" required><option value="">Select doctor</option>@foreach ($doctors as $doctor)<option value="{{ $doctor->user_id }}">{{ $doctor->name }}</option>@endforeach</select><x-input-error :messages="$errors->get('responsible_doctor_id')" /></div>
+                                @endif
+                            </div>
+                        </x-disclosure>
+                        <x-disclosure name="follow-up-appointment" :open="true" class="patient-card">
+                            <summary class="text-sm font-semibold">Appointment details</summary>
+                            <div class="mt-4 space-y-4">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div><label class="patient-label" for="follow-date">Date *</label><input id="follow-date" wire:model.live="date" type="date" required class="patient-input w-full"><x-input-error :messages="$errors->get('date')" /></div>
+                                    <div><label class="patient-label" for="follow-time">Time *</label><input id="follow-time" wire:model.live="time" type="time" required class="patient-input w-full"><x-input-error :messages="$errors->get('time')" /></div>
+                                </div><p class="text-[11px] text-muted">Appointment date and time are in Asia/Manila.</p>
+                                <div><label class="patient-label" for="follow-notes">Internal notes (optional)</label><textarea id="follow-notes" wire:model="internal_notes" rows="3" maxlength="5000" class="patient-input w-full"></textarea><p class="mt-1 text-[11px] text-muted">For staff only. Never included in SMS.</p><x-input-error :messages="$errors->get('internal_notes')" /></div>
+                            </div>
+                        </x-disclosure>
+                        <x-disclosure name="follow-up-notifications" :open="true" class="patient-card">
+                            <summary class="text-sm font-semibold">Contact and notifications</summary>
+                            <div class="mt-4 space-y-4">
+                                <div><label class="patient-label" for="follow-mobile">Verified patient mobile *</label><input id="follow-mobile" type="tel" wire:model="mobile" required class="patient-input w-full" placeholder="0917 482 1630"><p class="mt-1 text-[11px] text-muted">Verify with the patient. Saving updates their contact record.</p><x-input-error :messages="$errors->get('mobile')" /></div>
+                                <label class="flex items-start gap-2 text-xs"><input type="checkbox" wire:model="sms_consent" class="mt-0.5 rounded border-line text-ink focus:ring-brand-blue"><span>Patient agrees to appointment SMS notifications. Uncheck to opt out for all appointments.</span></label>
+                                <div class="rounded-lg bg-blush p-4"><h3 class="text-xs font-semibold">SMS preview</h3><p class="mt-2 text-xs leading-relaxed">{{ $smsPreview }}</p><p class="mt-2 text-[10px] text-muted">No clinical details or internal notes included.</p></div>
+                            </div>
+                        </x-disclosure>
+                        <button type="submit" wire:loading.attr="disabled" class="patient-button bg-brand-pink" wire:target="save">{{ $selected ? 'Save changes & queue notice' : 'Save schedule & queue SMS' }}</button>
                     </fieldset>
                 </form>
                 @if ($selected && $selected->status === 'Scheduled')

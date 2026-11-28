@@ -2,6 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+    .queue-check-in-section.form-section { @apply rounded-none border-0 p-0; }
+    .queue-check-in-section.form-section > summary { @apply mx-0 mt-0 min-h-10 rounded-none px-0 py-2 pr-8 text-xs font-medium; }
+    .queue-check-in-section.form-section > summary::before {
+        content: '1';
+        mask: none;
+        @apply flex h-5 w-5 items-center justify-center rounded-full bg-[#a33864] text-[10px] text-white;
+    }
+    .queue-check-in-section.form-section[open] > summary { @apply mb-5 border-0; }
+    .queue-check-in-section.form-section > summary::after { @apply right-1; }
+}
+
 [x-cloak] {
     display: none !important;
 }
@@ -21,5 +33,129 @@
 
     .patient-button {
         @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-blush focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-400 disabled:opacity-50;
+    }
+}
+
+@layer components {
+    .patient-card { @apply min-w-0; }
+    .patient-label { @apply mb-1.5 font-medium text-muted; }
+    .patient-input {
+        @apply min-h-11 max-w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-none focus:border-[#a33864] focus:ring-0;
+    }
+    textarea.patient-input { @apply min-h-24 resize-y leading-relaxed; }
+    .patient-input:disabled, .patient-input[readonly], output.patient-input {
+        @apply rounded-md border-line bg-slate-50 px-3 text-muted;
+    }
+    .patient-input[aria-invalid="true"] { @apply border-red-500; }
+    .patient-button { @apply min-h-10 max-w-full disabled:cursor-not-allowed; }
+    .form-section { @apply min-w-0 rounded-xl border border-line bg-white p-4 sm:p-6; }
+    .form-section > summary {
+        @apply relative -mx-4 -mt-4 flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-4 pr-12 text-sm font-semibold text-ink transition-colors hover:bg-blush focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-400 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pr-14;
+        overflow-wrap: anywhere;
+    }
+    .form-section > summary::-webkit-details-marker { display: none; }
+    .form-section > summary::before {
+        content: '';
+        @apply h-4 w-4 shrink-0 text-muted;
+        background: currentColor;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5'%3E%3Crect x='5' y='4' width='14' height='17' rx='2'/%3E%3Cpath d='M9 3h6v4H9zM8 12h8m-8 4h5'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    .form-section > summary::after {
+        content: '';
+        @apply absolute right-5 h-2 w-2 rotate-45 border-b-2 border-r-2 border-slate-400 transition-transform duration-150;
+    }
+    .form-section[open] > summary { @apply mb-4 rounded-b-none border-b border-line; }
+    .form-section[open] > summary::after { @apply -rotate-[135deg]; }
+    .form-section:not([open]) { @apply pb-0; }
+    .form-section > summary + * { @apply mt-0; }
+    .form-section .form-section { @apply shadow-none; }
+    form footer, .form-actions { @apply flex flex-wrap items-center gap-3 border-t border-line pt-4; }
+    form :where(.grid) > * { min-width: 0; }
+    form :where(input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea) { max-width: 100%; }
+    [data-form-error] { @apply mt-1 text-xs leading-relaxed text-red-700; }
+    form[aria-busy="true"] button[type=submit] { @apply cursor-wait opacity-60; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .form-section[open]::details-content { animation: form-section-reveal 150ms ease-out; }
+    @keyframes form-section-reveal { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+}
+@media (max-width: 639px) {
+    .form-actions > .patient-button, form footer > .patient-button { flex: 1 1 auto; }
+}
+
+@layer components {
+    .form-progress { @apply relative mb-6 w-full min-w-0; }
+    .form-progress-list { @apply flex min-w-0 items-start gap-3 overflow-x-auto py-1; scrollbar-width: thin; scrollbar-color: #e8eaf0 transparent; }
+    .form-progress-item { @apply flex min-w-0 items-center gap-3; flex: 1 0 10rem; }
+    .form-progress-item:not(:last-child)::after { content: ''; @apply h-px min-w-3 flex-1 bg-line; }
+    .form-progress-step { @apply inline-flex min-w-0 items-center gap-2 py-1 text-left text-xs leading-relaxed text-muted; }
+    button.form-progress-step { @apply rounded-md py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink-400 disabled:opacity-50; }
+    .form-progress-number { @apply flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eeebf0] text-[10px] font-medium text-muted; }
+    .form-progress-step[aria-current="step"] { @apply font-semibold text-ink; }
+    .form-progress-step[aria-current="step"] .form-progress-number { @apply bg-[#a33864] text-white; }
+    .form-progress + * { @apply mt-0; }
+}
+@media (max-width: 639px) {
+    .form-progress-list { @apply gap-3; }
+    .form-progress-item { flex-basis: 9rem; }
+    .form-progress-step { @apply min-h-8; }
+}
+
+@layer components {
+    .patient-input:not(:disabled):not([readonly]):not(output):hover {
+        @apply border-slate-400;
+    }
+    .patient-input:not(:disabled):not([readonly]):not(output):focus {
+        border-color: #a33864;
+        box-shadow: 0 0 0 3px rgb(163 56 100 / 0.12);
+        outline: none;
+    }
+    .patient-input[aria-invalid="true"],
+    .patient-input:not(:disabled):not([readonly])[aria-invalid="true"]:hover,
+    .patient-input:not(:disabled):not([readonly])[aria-invalid="true"]:focus {
+        @apply border-red-500;
+    }
+    label.patient-label[for]:not(:has(input)):has(+ .patient-input),
+    label.patient-label[for]:not(:has(input)):has(+ div > .patient-input) {
+        @apply relative z-[1] table w-fit bg-white px-1 text-[11px] leading-4;
+        max-width: calc(100% - 1.5rem);
+        margin-left: 0.625rem;
+        margin-bottom: -0.5rem;
+    }
+    .patient-label + .patient-input {
+        margin-top: 0;
+    }
+    label.patient-label[for]:not(:has(input)):has(+ .patient-input:focus),
+    label.patient-label[for]:not(:has(input)):has(+ div > .patient-input:focus) {
+        color: #a33864;
+    }
+    label.patient-label[for]:not(:has(input)):has(+ .patient-input[aria-invalid="true"]),
+    label.patient-label[for]:not(:has(input)):has(+ div > .patient-input[aria-invalid="true"]) {
+        @apply text-red-600;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .patient-input {
+        transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+    }
+    .patient-label {
+        transition: color 180ms ease, transform 180ms ease, font-size 180ms ease, background-color 180ms ease;
+    }
+}
+
+@layer components {
+    label.patient-label[for]:not(:has(input)):has(+ .patient-input[data-floating-label]),
+    label.patient-label[for]:not(:has(input)):has(+ div > .patient-input[data-floating-label]) {
+        @apply cursor-text overflow-hidden text-ellipsis whitespace-nowrap;
+        transform-origin: left center;
+    }
+    label.patient-label[for]:not(:has(input)):has(+ .patient-input[data-floating-label][data-floating-filled="false"]:not(:focus):not(:autofill)),
+    label.patient-label[for]:not(:has(input)):has(+ div > .patient-input[data-floating-label][data-floating-filled="false"]:not(:focus):not(:autofill)) {
+        @apply bg-transparent text-sm font-normal;
+        line-height: 1rem;
+        transform: translateY(1.375rem);
+    }
+    .patient-input[data-floating-label]:not(:focus)::placeholder {
+        color: transparent;
     }
 }

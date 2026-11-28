@@ -56,6 +56,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/medical-records/records/{patient}/visits/{record}/pdf', [PatientMedicalRecordPdfController::class, 'show'])->middleware('can:medical-records-view')->name('medical-records.pdf');
     Route::get('/medical-records/records/{patient}/visits/{record}/download', [PatientMedicalRecordPdfController::class, 'download'])->middleware('can:medical-records-view')->name('medical-records.download');
     Route::get('/medical-records/records/{patient}/visits/{record}/print', [PatientMedicalRecordPdfController::class, 'print'])->middleware('can:medical-records-view')->name('medical-records.print');
+    Route::get('/medical-records/records/{record}/history', MedicalRecordDetails::class)->middleware('can:medical-records-view')->name('medical-records.history');
     Route::get('/medical-records/records/{record}', MedicalRecordDetails::class)->middleware('can:medical-records-view')->name('medical-records.show');
     Route::get('/medical-records/{patient_id?}', MedicalRecordsTable::class)->middleware('can:medical-records-view')->name('medical-records.index');
     Route::get('/doctors-consultation', MedicalRecordsForm::class)->middleware('can:queue-consult')->name('doctors-consultation.index');

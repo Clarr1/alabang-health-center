@@ -7,7 +7,9 @@
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
     <form method="POST" action="{{ route('password.email') }}">
+        <x-form-progress title="Account recovery" />
         @csrf
+<x-disclosure name="auth-forgot-password" :open="true" class="patient-card"><summary class="text-sm font-semibold">Account recovery</summary><div class="mt-4 space-y-4">
 
         <!-- Email Address -->
         <div>
@@ -21,5 +23,5 @@
                 {{ __('Email Password Reset Link') }}
             </x-primary-button>
         </div>
-    </form>
+    </div></x-disclosure></form>
 </x-guest-layout>

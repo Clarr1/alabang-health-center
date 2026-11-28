@@ -50,23 +50,41 @@
                 <p class="mt-1 text-xs text-muted">{{ $editingUserId === null ? 'Enter the assigned credentials for a new account.' : 'Update account details. The existing password will be preserved.' }}</p>
                 @if ($errors->any())<div id="account-errors" role="alert" class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"><ul class="space-y-1">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
                 <form wire:submit="saveAccount" class="mt-5 space-y-4" aria-label="Account details">
-                    @if ($legacyName)<p class="rounded-lg bg-blush p-3 text-xs leading-relaxed text-muted">Existing full name: <strong>{{ $legacyName }}</strong>. Confirm the first, last, and middle names before saving.</p>@endif
-                    @foreach (['firstName' => 'First Name', 'lastName' => 'Last Name', 'middleName' => 'Middle Name', 'username' => 'Username', 'email' => 'Email'] as $field => $label)
-                        <div><label for="account-{{ $field }}" class="patient-label">{{ $label }} {{ $field === 'middleName' ? '(optional)' : '*' }}</label><input id="account-{{ $field }}" wire:model="{{ $field }}" type="{{ $field === 'email' ? 'email' : 'text' }}" @required($field !== 'middleName') maxlength="{{ in_array($field, ['firstName', 'lastName', 'middleName']) ? 80 : ($field === 'username' ? 60 : 255) }}" @if ($field === 'firstName') x-ref="accountName" @endif autocomplete="{{ $field === 'email' ? 'email' : 'off' }}" class="patient-input w-full text-xs" aria-invalid="{{ $errors->has($field) ? 'true' : 'false' }}" @if ($errors->any()) aria-describedby="account-errors" @endif>
-                        @if ($field === 'username')<p class="mt-1 text-[10px] leading-relaxed text-muted">Letters, numbers, dots, dashes, and underscores. Sign in with email.</p>@endif</div>
-                    @endforeach
-                    <div><label for="account-type" class="patient-label">Assigned Role *</label><select id="account-type" wire:model="accountType" required class="patient-input w-full text-xs" aria-invalid="{{ $errors->has('accountType') ? 'true' : 'false' }}"><option value="">Select one role</option>@foreach (array_keys(\App\Models\User::ACCOUNT_TYPES) as $type)<option value="{{ $type }}">{{ $type }}</option>@endforeach</select></div>
-                    <div><label for="account-status" class="patient-label">Account Status *</label><select id="account-status" wire:model="accountStatus" required class="patient-input w-full text-xs" aria-invalid="{{ $errors->has('accountStatus') ? 'true' : 'false' }}"><option value="Active">Active</option><option value="Inactive" @disabled($editingUserId === auth()->id())>Inactive</option></select><p class="mt-1 text-[10px] leading-relaxed text-muted">Inactive accounts cannot sign in. You cannot deactivate yourself, and one active Admin must remain.</p></div>
+                    <x-form-progress title="Account details" />
+                    <x-disclosure name="staff-account-information" :open="true" class="patient-card">
+                        <summary class="text-sm font-semibold">Account information</summary>
+                        <div class="mt-4 space-y-4">
+                            @if ($legacyName)<p class="rounded-lg bg-blush p-3 text-xs leading-relaxed text-muted">Existing full name: <strong>{{ $legacyName }}</strong>. Confirm the first, last, and middle names before saving.</p>@endif
+                            @foreach (['firstName' => 'First Name', 'lastName' => 'Last Name', 'middleName' => 'Middle Name', 'username' => 'Username', 'email' => 'Email'] as $field => $label)
+                                <div><label for="account-{{ $field }}" class="patient-label">{{ $label }} {{ $field === 'middleName' ? '(optional)' : '*' }}</label><input id="account-{{ $field }}" wire:model="{{ $field }}" type="{{ $field === 'email' ? 'email' : 'text' }}" @required($field !== 'middleName') maxlength="{{ in_array($field, ['firstName', 'lastName', 'middleName']) ? 80 : ($field === 'username' ? 60 : 255) }}" @if ($field === 'firstName') x-ref="accountName" @endif autocomplete="{{ $field === 'email' ? 'email' : 'off' }}" class="patient-input w-full text-xs" aria-invalid="{{ $errors->has($field) ? 'true' : 'false' }}" @if ($errors->any()) aria-describedby="account-errors" @endif>
+                                <x-input-error :messages="$errors->get($field)" class="mt-1" />
+                                @if ($field === 'username')<p class="mt-1 text-[10px] leading-relaxed text-muted">Letters, numbers, dots, dashes, and underscores. Sign in with email.</p>@endif</div>
+                            @endforeach
+                        </div>
+                    </x-disclosure>
+                    <x-disclosure name="staff-role-assignment" :open="true" class="patient-card">
+                        <summary class="text-sm font-semibold">Role and access</summary>
+                        <div class="mt-4 space-y-4">
+                            <div><label for="account-type" class="patient-label">Assigned Role *</label><select id="account-type" wire:model="accountType" required class="patient-input w-full text-xs" aria-invalid="{{ $errors->has('accountType') ? 'true' : 'false' }}"><option value="">Select one role</option>@foreach (array_keys(\App\Models\User::ACCOUNT_TYPES) as $type)<option value="{{ $type }}">{{ $type }}</option>@endforeach</select><x-input-error :messages="$errors->get('accountType')" /></div>
+                            <div><label for="account-status" class="patient-label">Account Status *</label><select id="account-status" wire:model="accountStatus" required class="patient-input w-full text-xs" aria-invalid="{{ $errors->has('accountStatus') ? 'true' : 'false' }}"><option value="Active">Active</option><option value="Inactive" @disabled($editingUserId === auth()->id())>Inactive</option></select><p class="mt-1 text-[10px] leading-relaxed text-muted">Inactive accounts cannot sign in. You cannot deactivate yourself, and one active Admin must remain.</p><x-input-error :messages="$errors->get('accountStatus')" /></div>
+                        </div>
+                    </x-disclosure>
                     @if ($editingUserId === null)
-                        @foreach (['password' => 'Password', 'password_confirmation' => 'Confirm Password'] as $field => $label)
-                            <div wire:key="account-password-visibility-{{ $field }}" x-data="{ visible: false }" x-on:account-form-opened.window="visible = false">
-                                <label for="account-{{ $field }}" class="patient-label">{{ $label }} *</label>
-                                <div class="relative">
-                                    <input id="account-{{ $field }}" wire:model="{{ $field }}" type="password" x-bind:type="visible ? 'text' : 'password'" required autocomplete="new-password" class="patient-input w-full pr-12 text-xs" aria-invalid="{{ $errors->has($field) ? 'true' : 'false' }}">
-                                    <button type="button" x-on:click="visible = !visible" x-bind:aria-pressed="visible" aria-controls="account-{{ $field }}" aria-label="Show {{ strtolower($label) }}" x-bind:aria-label="visible ? 'Hide {{ strtolower($label) }}' : 'Show {{ strtolower($label) }}'" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg hover:bg-blush focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2 12s3-6 10-6 10 6 10 6-3 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
-                                </div>
-                            </div>
-                        @endforeach
+                    <x-disclosure name="staff-credentials" :open="true" class="patient-card">
+                        <summary class="text-sm font-semibold">Account credentials</summary>
+                        <div class="mt-4 space-y-4">
+                                @foreach (['password' => 'Password', 'password_confirmation' => 'Confirm Password'] as $field => $label)
+                                    <div wire:key="account-password-visibility-{{ $field }}" x-data="{ visible: false }" x-on:account-form-opened.window="visible = false">
+                                        <label for="account-{{ $field }}" class="patient-label">{{ $label }} *</label>
+                                        <div class="relative">
+                                            <input id="account-{{ $field }}" wire:model="{{ $field }}" type="password" x-bind:type="visible ? 'text' : 'password'" required autocomplete="new-password" class="patient-input w-full pr-12 text-xs" aria-invalid="{{ $errors->has($field) ? 'true' : 'false' }}">
+                                            <button type="button" x-on:click="visible = !visible" x-bind:aria-pressed="visible" aria-controls="account-{{ $field }}" aria-label="Show {{ strtolower($label) }}" x-bind:aria-label="visible ? 'Hide {{ strtolower($label) }}' : 'Show {{ strtolower($label) }}'" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg hover:bg-blush focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2 12s3-6 10-6 10 6 10 6-3 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+                                        </div>
+                                        <x-input-error :messages="$errors->get($field)" />
+                                    </div>
+                                @endforeach
+                        </div>
+                    </x-disclosure>
                     @endif
                     <div class="flex flex-wrap gap-2"><button type="submit" wire:loading.attr="disabled" wire:target="saveAccount,sendPasswordReset" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba]"><span wire:loading.remove wire:target="saveAccount">{{ $editingUserId === null ? 'Create Account' : 'Save Changes' }}</span><span wire:loading wire:target="saveAccount">Saving...</span></button><button type="button" wire:click="cancel" wire:loading.attr="disabled" class="patient-button text-xs">Cancel</button></div>
                 </form>

@@ -16,6 +16,7 @@
 
     <x-modal name="confirm-user-deletion" :show="$errors->userDeletion->isNotEmpty()" focusable>
         <form method="post" action="{{ route('profile.destroy') }}" class="p-6">
+            <x-form-progress title="Confirm account deletion" />
             @csrf
             @method('delete')
 

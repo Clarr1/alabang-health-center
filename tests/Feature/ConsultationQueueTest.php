@@ -49,13 +49,14 @@ it('completes consultation with this visits vital signs doctor and optional fiel
         ->call('startConsultation', $queue->queue_id)->assertHasNoErrors()
         ->assertSet('queueId', $queue->queue_id)->assertSet('patient_id', $queue->patient_id)
         ->assertSet('vital_signs_id', $queue->vitalSign->vital_id)->assertSee('120/80')->assertDontSee('110/70')
-        ->assertSee('Chief Complaint')->assertSee('Treatment Plan')
+        ->assertSee('Chief Complaint')->assertDontSee('Plan and Follow-up (P)')->assertDontSee('Treatment Plan')
         ->assertSee('wire:confirm', false)->assertSee('window.alert', false)
         ->set('diagnosis', 'Allergies')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
         ->set('prescription', $prescription)->set('follow_up_date', $followUp);
 
     expect($queue->fresh()->status)->toBe('In Consultation')->and($queue->fresh()->consulting_doctor_id)->toBe($doctor->user_id);
-    Livewire::actingAs($doctor)->test(QueueDisplay::class)->assertViewHas('stages', fn (array $stages): bool => $stages['consultation']['serving'][0]['number'] === 42);
+    Livewire::actingAs(User::factory()->create(['role' => 'Local Health Unit Staff']))->test(QueueDisplay::class)->assertViewHas('stages', fn (array $stages): bool => $stages['consultation']['serving'][0]['number'] === 42);
+    Livewire::actingAs($doctor);
     $component->call('saveMedicalRecord')->assertHasNoErrors()->assertNoRedirect()->assertDispatched('medical-record-saved')->assertDispatched('queue-updated')
         ->assertSet('patient', null)->assertSet('patient_id', null)->assertSet('queueId', null)
         ->assertSet('diagnosis', '')->assertSet('follow_up_date', '');
@@ -66,7 +67,7 @@ it('completes consultation with this visits vital signs doctor and optional fiel
         ->and($queue->fresh()->status)->toBe('Completed')->and($queue->fresh()->queue_number)->toBe(42);
     $component->call('saveMedicalRecord')->assertHasErrors('patient_id');
     expect(MedicalRecord::count())->toBe(1)->and($component->get('consultationQueue'))->toHaveCount(0);
-    Livewire::actingAs($doctor)->test(QueueDisplay::class)->assertViewHas('stages', fn (array $stages): bool => $stages['consultation']['serving'] === []);
+    Livewire::actingAs(User::factory()->create(['role' => 'Local Health Unit Staff']))->test(QueueDisplay::class)->assertViewHas('stages', fn (array $stages): bool => $stages['consultation']['serving'] === []);
     Livewire::actingAs($doctor)->test(MedicalRecordsTable::class, ['patient_id' => $queue->patient_id])
         ->assertSee('View Details');
     $this->get(route('medical-records.show', ['record' => $queue->patient_id]))
@@ -76,11 +77,47 @@ it('completes consultation with this visits vital signs doctor and optional fiel
     'optional fields provided' => ['2099-01-01', 'Cetirizine'],
 ]);
 
+it('completes new and resumed consultations without the removed plan fields while retaining legacy draft data', function (bool $hasLegacyPlan) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $queue = consultationVisit($doctor);
+    $form = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('startConsultation', $queue->queue_id);
+    if ($hasLegacyPlan) {
+        $queue->forceFill(['consultation_draft' => [
+            'treatment' => 'Previously drafted treatment',
+            'prescription' => 'Previously drafted prescription',
+            'consultation_notes' => 'Previously drafted notes',
+            'clinicalNotes' => ['referrals' => 'Previously drafted referral', 'follow_up_instructions' => 'Previously drafted instructions'],
+        ]])->save();
+        $form = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('resumeConsultation', $queue->queue_id);
+    }
+    $form->assertDontSee('Plan and Follow-up (P)')
+        ->assertDontSee('id="treatment"', false)->assertDontSee('id="prescription"', false)
+        ->assertDontSee('id="clinical-referrals"', false)->assertDontSee('id="clinical-follow_up_instructions"', false)
+        ->assertDontSee('id="consultation_notes"', false)
+        ->assertSee('Chief Complaint and Medical History')->assertSee('Subjective Assessment and Symptoms (S)')
+        ->assertSee('Physical Examination')->assertSee('Laboratory / Ancillary Results')
+        ->assertSee('Assessment and Diagnosis (A)')->assertSee('Follow-up needed')
+        ->set('diagnosis', 'Assessment without a plan')->set('clinicalNotes.subjective_notes', 'Retained subjective notes')
+        ->call('saveDraft')->assertHasNoErrors();
+
+    Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('resumeConsultation', $queue->queue_id)
+        ->assertDontSee('Plan and Follow-up (P)')->assertSet('clinicalNotes.subjective_notes', 'Retained subjective notes')
+        ->call('saveMedicalRecord')->assertHasNoErrors();
+    $record = $queue->fresh()->medicalRecord;
+    expect($queue->fresh()->status)->toBe('Completed')
+        ->and($record->subjective_notes)->toBe('Retained subjective notes')
+        ->and($record->treatment)->toBe($hasLegacyPlan ? 'Previously drafted treatment' : null)
+        ->and($record->prescription)->toBe($hasLegacyPlan ? 'Previously drafted prescription' : null)
+        ->and($record->consultation_notes)->toBe($hasLegacyPlan ? 'Previously drafted notes' : null)
+        ->and($record->referrals)->toBe($hasLegacyPlan ? 'Previously drafted referral' : null)
+        ->and($record->follow_up_instructions)->toBe($hasLegacyPlan ? 'Previously drafted instructions' : null);
+})->with(['new consultation' => false, 'legacy draft' => true]);
 it('keeps consultation inputs on validation and database failures and supports retry', function () {
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $queue = consultationVisit($doctor);
     $component = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('startConsultation', $queue->queue_id)
-        ->set('diagnosis', 'Allergies')->call('saveMedicalRecord')->assertHasErrors('treatment')->assertHasNoErrors('consultation_notes')
+        ->call('saveMedicalRecord')->assertHasErrors('diagnosis')->assertHasNoErrors(['treatment', 'consultation_notes'])
+        ->set('diagnosis', 'Allergies')
         ->assertSet('diagnosis', 'Allergies')->assertSet('queueId', $queue->queue_id)
         ->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
         ->set('follow_up_date', '2000-01-01')->call('saveMedicalRecord')->assertHasErrors('follow_up_date');

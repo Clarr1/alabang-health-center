@@ -34,7 +34,7 @@
     <section class="patient-card relative" aria-labelledby="medical-record-directory-title">
         <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div><h2 id="medical-record-directory-title" class="text-base font-semibold">Patient medical records</h2><p class="mt-1 text-xs text-muted">{{ number_format($patients->total()) }} {{ $patients->total() === 1 ? 'patient' : 'patients' }} &middot; Sorted by latest consultation</p></div>
-            <span wire:loading.delay role="status" class="text-xs text-muted">Loading medical records...</span>
+            <span wire:loading.delay role="status" class="text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,search,fromDate,toDate,clearFilters">Loading medical records...</span>
         </div>
         <div wire:loading.class="opacity-50" wire:target="search,fromDate,toDate,clearFilters,gotoPage,nextPage,previousPage">
             <div class="overflow-x-auto rounded-t-md" tabindex="0" role="region" aria-label="Medical records table, scroll horizontally for all columns">

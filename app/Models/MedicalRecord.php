@@ -101,6 +101,11 @@ class MedicalRecord extends Model
         return $this->belongsTo(User::class, 'handled_by', 'user_id');
     }
 
+    public function classifications(): HasMany
+    {
+        return $this->hasMany(SurveillanceClassification::class, 'medical_record_id', 'medical_record_id');
+    }
+
     public function addendums(): HasMany
     {
         return $this->hasMany(MedicalRecordAddendum::class, 'medical_record_id', 'medical_record_id')
@@ -110,6 +115,14 @@ class MedicalRecord extends Model
 
     public function effectiveValue(string $field, mixed $original = null): mixed
     {
+        if ($this->relationLoaded('addendums')) {
+            $addendum = $this->addendums->where('addendum_type', 'correction')
+                ->where('corrected_field', $field)->where('status', 'approved')
+                ->sortByDesc('id')->sortByDesc('created_at')->first();
+
+            return $addendum?->corrected_value ?? ($original ?? $this->getAttribute($field));
+        }
+
         $addendum = $this->addendums()
             ->where('addendum_type', 'correction')
             ->where('corrected_field', $field)

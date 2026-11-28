@@ -20,8 +20,8 @@
         </dl>
     </section>
 @else
-    <section class="patient-card relative" aria-labelledby="patient-information-title">
-        <h2 id="patient-information-title" class="text-base font-semibold">Patient information</h2>
+    <x-disclosure name="patient-information" :open="true" class="patient-card relative" aria-labelledby="patient-information-title">
+        <summary id="patient-information-title" class="text-base font-semibold">Patient information</summary>
         <p class="mt-1 text-xs text-muted">Use the patient's full name and correct birthdate for reliable record matching.</p>
         <div class="mt-5 grid gap-4 sm:grid-cols-3">
             @foreach ([
@@ -74,10 +74,10 @@
                 @endif
             </div>
         </div>
-    </section>
+    </x-disclosure>
 
-    <section class="patient-card relative" aria-labelledby="patient-contact-title">
-        <h2 id="patient-contact-title" class="text-base font-semibold">In Case of Emergency</h2>
+    <x-disclosure name="patient-emergency-contact" :open="true" class="patient-card relative" aria-labelledby="patient-contact-title">
+        <summary id="patient-contact-title" class="text-base font-semibold">In Case of Emergency</summary>
         <p class="mt-1 text-xs text-muted">Provide the mobile number and in-case-of-emergency contact details. Confirm these details with the patient.</p>
         <div class="mt-5 grid items-start gap-4 sm:grid-cols-2">
             <div class="min-w-0">
@@ -96,5 +96,5 @@
             <div class="min-w-0"><label for="patient-emergency_contact_middle_initial" class="patient-label">Middle initial</label><input id="patient-emergency_contact_middle_initial" type="text" maxlength="1" wire:model.live.debounce.100ms="emergency_contact_middle_initial" pattern="[A-Za-z]" placeholder="A" class="patient-input w-full" aria-invalid="{{ $errors->has('emergency_contact_middle_initial') ? 'true' : 'false' }}"><x-input-error :messages="$errors->get('emergency_contact_middle_initial')" class="mt-1" /></div>
 
         </div>
-    </section>
+    </x-disclosure>
 @endif

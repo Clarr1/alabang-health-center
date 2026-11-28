@@ -40,7 +40,7 @@
 
     <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section class="patient-card min-w-0">
-            <p wire:loading.delay class="mb-3 text-xs text-muted">Updating schedule...</p>
+            <p wire:loading.delay class="mb-3 text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,doctorId,from,to,status,navigate,today,setView,selectAppointment">Updating schedule...</p>
             @if ($view === 'list')
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs"><thead class="bg-blush"><tr><th class="p-3">Patient</th><th class="p-3">Doctor</th><th class="p-3">Date / Time</th><th class="p-3">Purpose</th><th class="p-3">Status</th></tr></thead><tbody class="divide-y divide-line">

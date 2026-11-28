@@ -37,11 +37,7 @@
             <div><h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">Patient Registration</h1><p class="mt-2 text-sm text-muted">Patient Registration · Fields marked * are required. Optional assessments can be skipped.</p></div>
             <a href="{{ route('patients.index') }}" wire:navigate class="patient-button bg-white text-xs"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg>Back to Patient Record</a>
         </div>
-        <ol class="relative mb-6 grid gap-3 text-xs text-muted sm:grid-cols-5" aria-label="Registration progress">
-            @foreach ([1 => 'Personal information', 2 => 'Family and household', 3 => 'Health profile', 4 => 'History and immunization', 5 => 'Review and save'] as $step => $label)
-                <li aria-current="{{ $registrationStep === $step ? 'step' : 'false' }}" @class(['font-semibold text-ink' => $registrationStep === $step])>@if ($step < $registrationStep)<button type="button" wire:click="goToRegistrationStep({{ $step }})" class="text-left underline underline-offset-4">{{ $step }}. {{ $label }}</button>@else{{ $step }}. {{ $label }}@endif</li>
-            @endforeach
-        </ol>
+        <x-form-progress :steps="[1 => 'Personal information', 2 => 'Family and household', 3 => 'Health profile', 4 => 'History and immunization', 5 => 'Review and save']" :current="$registrationStep" action="goToRegistrationStep" label="Registration progress" />
 
         @if ($errors->any())
             <div role="alert" class="relative mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><ul class="list-disc space-y-1 pl-5">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
@@ -80,7 +76,7 @@
                         @if ($registrationStep > 1)<button type="button" wire:click="goToRegistrationStep({{ $registrationStep - 1 }})" class="patient-button bg-white text-xs">Back</button>@endif
                         <button type="button" wire:click="continueRegistration" wire:loading.attr="disabled" class="patient-button bg-brand-blue text-xs hover:bg-[#90cfe9]">{{ $registrationStep === 4 ? 'Continue to review' : 'Continue' }}</button>
                     @endif
-                    @if ($showReview)<button type="submit" wire:loading.attr="disabled" aria-label="Save Patient Information" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed">Register patient</button>@endif
+                    @if ($showReview)<button type="submit" wire:loading.attr="disabled" aria-label="Save Patient Information" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed" wire:target="submitRegistration">Register patient</button>@endif
                 </div>
             </footer>
         </form>

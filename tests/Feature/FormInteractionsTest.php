@@ -3,6 +3,7 @@
 use App\Livewire\DetectionSettings;
 use App\Livewire\MedicalRecordsForm;
 use App\Livewire\PatientProfileForm;
+use App\Livewire\PatientTable;
 use App\Livewire\SyndromeManagement;
 use App\Models\MedicalRecord;
 use App\Models\PatientInformation;
@@ -13,6 +14,7 @@ use App\Services\IndividualTreatmentRecord;
 use Database\Factories\VitalSignFactory;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\HtmlString;
 use Livewire\Drawer\Utils;
 use Livewire\Features\SupportTesting\Testable;
@@ -40,6 +42,12 @@ function saveInteractionFixture(string $name, array $fixture): void
         File::put(storage_path('app/private/form-interaction-'.$name.'.json'), json_encode($fixture, JSON_THROW_ON_ERROR));
     }
 }
+
+beforeEach(function () {
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        Vite::useHotFile(storage_path('framework/form-fixtures.hot'));
+    }
+});
 
 it('keeps independent examination arrays through validation drafts resume and completion', function () {
     $doctor = User::factory()->create(['role' => 'Doctor']);
@@ -71,7 +79,7 @@ it('keeps independent examination arrays through validation drafts resume and co
     $fixture['responses']['diagnosisSearch'] = interactionResponse($form);
     $form->call('selectDiagnosis', 'other');
     $fixture['responses']['diagnosisOther'] = interactionResponse($form);
-    $form->call('saveMedicalRecord')->assertHasErrors(['diagnosis', 'treatment']);
+    $form->call('saveMedicalRecord')->assertHasErrors('diagnosis')->assertHasNoErrors('treatment');
     $fixture['responses']['invalid'] = interactionResponse($form);
     $form->assertSet('clinicalNotes.subjective_notes', 'Retained narrative')->call('saveDraft')->assertHasNoErrors();
     $fixture['responses']['draft'] = interactionResponse($form);
@@ -159,4 +167,24 @@ BLADE);
     $html = view('layouts.app', ['slot' => new HtmlString($content)])->render();
     expect($content)->toContain('Interactive modal', 'Choose several', 'Search modal options');
     saveInteractionFixture('modal', ['html' => $html, 'responses' => []]);
+});
+
+it('keeps patient polling and profile drafts free of redirects', function () {
+    $user = User::factory()->create(['role' => 'Admin']);
+    $patient = PatientInformation::factory()->create(['first_name' => 'Idle', 'last_name' => 'Patient']);
+    $directory = Livewire::actingAs($user)->test(PatientTable::class);
+    $fixture = ['html' => interactionHtml($directory), 'responses' => []];
+    $directory->call('$refresh')->assertNoRedirect();
+    $fixture['responses']['idle'] = interactionResponse($directory);
+    $directory->set('search', 'Idle')->assertNoRedirect();
+    $fixture['responses']['search'] = interactionResponse($directory);
+    saveInteractionFixture('idle-patients', $fixture);
+
+    $profile = Livewire::actingAs($user)->test(PatientProfileForm::class, ['patientId' => $patient->patient_id])
+        ->call('editProfile')->set('profile.birthplace', 'Retained idle draft')->set('selectedConditions', ['Asthma'])
+        ->set('profile.email', 'invalid-email')->call('reviewProfile')->assertHasErrors('profile.email');
+    $fixture = ['html' => interactionHtml($profile), 'responses' => []];
+    $profile->call('$refresh')->assertNoRedirect()->assertSet('profile.birthplace', 'Retained idle draft')->assertSet('selectedConditions', ['Asthma']);
+    $fixture['responses']['idle'] = interactionResponse($profile);
+    saveInteractionFixture('idle-profile', $fixture);
 });

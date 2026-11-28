@@ -2,11 +2,13 @@
 
 namespace App\Livewire;
 
+use App\Models\MedicalRecord;
 use App\Models\SurveillanceAlert;
 use App\Models\SurveillanceResult;
 use App\Models\SurveillanceRun;
 use App\Models\SyndromeCategory;
 use App\Models\User;
+use App\Services\AlertExplanation;
 use App\Services\SurveillanceEngine;
 use App\Services\SurveillanceReview;
 use Carbon\CarbonImmutable;
@@ -106,6 +108,11 @@ class SyndromicSurveillance extends Component
         Gate::authorize('surveillance-manage');
         try {
             $run = app(SurveillanceEngine::class)->run('manual');
+            if ($run->status === 'Skipped') {
+                $this->addError('detection', 'Case counts were not refreshed because another detection holds the run lock. Check Surveillance History for a running or interrupted check.');
+
+                return;
+            }
             session()->flash('surveillance-status', "Case increase check #{$run->id}: {$run->status}.");
         } catch (Throwable $exception) {
             $this->addError('detection', 'Detection failed. The failure was recorded; review the execution log.');
@@ -124,6 +131,16 @@ class SyndromicSurveillance extends Component
         $this->outcome = '';
         $this->resetValidation();
         $this->dispatch('surveillance-alert-opened');
+    }
+
+    public function retryExplanation(int $alertId): void
+    {
+        app(AlertExplanation::class)->retry($alertId);
+    }
+
+    public function regenerateExplanation(int $alertId, string $generationToken): void
+    {
+        app(AlertExplanation::class)->regenerate($alertId, $generationToken);
     }
 
     public function closeAlert(): void
@@ -215,6 +232,13 @@ class SyndromicSurveillance extends Component
 
         return view('livewire.syndromic-surveillance', [
             'latest' => $latest,
+            'hasPendingConsultations' => $this->section === 'overview' && MedicalRecord::query()
+                ->whereHas('queue', fn (Builder $query): Builder => $query->where('status', 'Completed'))
+                ->when($latest !== null, fn (Builder $query): Builder => $query->where(function (Builder $query) use ($latest): void {
+                    $query->where('created_at', '>=', $latest->window_end)
+                        ->orWhereHas('queue', fn (Builder $query): Builder => $query->where('completed_at', '>=', $latest->window_end));
+                }))
+                ->exists(),
             'focusedResult' => $focusedResult, 'trendPoints' => $trendPoints, 'overviewCharts' => $overviewCharts,
             'recentAlerts' => $this->section === 'overview' ? (clone $alerts)->with(['result' => fn ($query) => $query->select($summaryColumns)])
                 ->latest('detected_at')->latest('id')->limit(4)->get() : collect(),

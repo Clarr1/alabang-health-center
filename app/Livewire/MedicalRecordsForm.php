@@ -321,7 +321,7 @@ class MedicalRecordsForm extends Component
             'customSymptoms.*' => ['bail', 'required', 'string', 'max:255', 'distinct:ignore_case', 'not_regex:/^\s*$/u'],
             'customSymptom' => ['nullable', 'string', 'max:255'],
             'prescription' => ['nullable', 'string', 'max:10000'],
-            'treatment' => [$this->queueId !== null ? 'required' : 'nullable', 'string', 'max:10000'],
+            'treatment' => ['nullable', 'string', 'max:10000'],
             'consultation_notes' => ['nullable', 'string', 'max:10000'],
             'consultation_date' => ['required', 'date', Rule::in([$this->currentQueue?->queue_date->toDateString() ?? $this->consultation_date])],
             'follow_up_date' => ['nullable', 'date', 'after_or_equal:consultation_date'],

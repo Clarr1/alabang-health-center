@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\GenerateAlertExplanation;
 use App\Livewire\MedicalRecordsForm;
 use App\Livewire\SyndromeManagement;
 use App\Livewire\SyndromicSurveillance;
@@ -32,6 +33,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue as QueueFacade;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -113,6 +115,7 @@ function simulatedSurveillanceBaseline(int $currentCount = 10, int $historicalCo
 }
 
 it('generates explainable internal alerts from historical episodes without external notifications and deduplicates reruns', function () {
+    QueueFacade::fake([GenerateAlertExplanation::class]);
     Mail::fake();
     Notification::fake();
     Http::preventStrayRequests();
@@ -132,6 +135,7 @@ it('generates explainable internal alerts from historical episodes without exter
     $this->travel(1)->minutes();
     $engine->run();
     expect(SurveillanceAlert::count())->toBe(1)->and(SurveillanceRun::count())->toBe(3);
+    QueueFacade::assertPushed(GenerateAlertExplanation::class, 1);
     $this->get(route('surveillance.index'))->assertOk()->assertSee('Qualifying cases')->assertSee('Surveillance: 1 new');
     $this->get(route('surveillance.alerts'))->assertOk()->assertSee('10 / 2.00');
     Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)
@@ -309,6 +313,8 @@ it('skips overlapping detections and preserves immutable evidence referenced by 
     $lock->get();
     try {
         expect(app(SurveillanceEngine::class)->run()->status)->toBe('Skipped');
+        Livewire::test(SyndromicSurveillance::class)->call('detect')->assertHasErrors(['detection'])
+            ->assertSee('Case counts were not refreshed');
     } finally {
         $lock->release();
     }
@@ -429,7 +435,7 @@ it('organizes surveillance pages and retains alert details and investigation his
     $this->get(route('surveillance.history'))->assertOk()->assertSee('Current and expected case trends');
     $this->get(route('surveillance.alerts'))->assertOk()->assertSee($alert->reference);
     Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)
-        ->assertSee('What to review next')->assertSee('Statistical Details')->assertSee('SIMULATED review retained in history')
+        ->assertSee('What to review next')->assertSee('Technical Details')->assertSee('SIMULATED review retained in history')
         ->assertViewHas('activeAlerts', 1)->assertViewHas('awaitingReview', 0);
 });
 
@@ -497,7 +503,7 @@ it('retains prior alert evidence settings and reviews when a changed minimum aff
     $this->assertDatabaseCount('surveillance_alerts', 1);
     $this->assertDatabaseCount('surveillance_alert_reviews', 1);
     Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)
-        ->assertSee('Minimum at detection')->assertSee('SIMULATED investigation preserved after settings change');
+        ->assertSee('Minimum case requirement')->assertSee('SIMULATED investigation preserved after settings change');
 });
 
 it('preserves statistical safeguards and reviews for a below minimum signal', function () {
@@ -603,7 +609,7 @@ it('renders preserved historical alerts without inventing a minimum that was nev
     $this->get(route('surveillance.index'))->assertOk()->assertSee('Legacy result');
     $this->get(route('surveillance.alerts'))->assertOk()->assertSee('Historical statistical alert');
     Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)
-        ->assertSee('Not recorded (legacy result)')->assertSee('SIMULATED clinician wording');
+        ->assertSee('Not recorded for this historical alert')->assertSee('SIMULATED clinician wording');
 
     expect($alert->result->fresh()->calculation)->toBe($calculation);
 });
@@ -720,4 +726,69 @@ it('does not fabricate a history chart when no saved checks exist', function () 
     $this->get(route('surveillance.history'))->assertOk()
         ->assertSee('No recorded syndrome trends available.')
         ->assertDontSee('<canvas', false);
+});
+
+it('refreshes saved malaria counts after a completed consultation while enforcing residence eligibility', function (string $residence, int $expectedCount) {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'UTC'));
+    $admin = User::factory()->create(['role' => 'Admin']);
+    $this->actingAs($admin);
+    $symptoms = collect(['Fever', 'Chills', 'Sweating'])->map(fn (string $name): Symptom => Symptom::firstOrCreate(['name' => $name]));
+    $rule = app(SurveillanceAdministration::class)->saveDefinition([
+        'name' => 'SEW TEST Malaria-like', 'description' => 'Fictional regression definition', 'is_active' => true,
+        'symptom_ids' => $symptoms->pluck('id')->all(), 'minimum_matches' => 3,
+        'applies_from' => now('Asia/Manila')->subWeeks(14)->toDateString(), 'rationale' => 'Fictional regression test only.',
+    ]);
+    app(SurveillanceAdministration::class)->approve($rule->id);
+    for ($index = 0; $index < 9; $index++) {
+        $record = simulatedSurveillanceRecord(CarbonImmutable::now('UTC')->subHour()->subMinutes($index));
+        foreach ($symptoms->where('name', '!=', 'Fever') as $symptom) {
+            $record->symptoms()->attach($symptom->id, ['symptom_name' => $symptom->name]);
+        }
+    }
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $queue = Queue::factory()->create(['status' => 'Ready for Consultation']);
+    $queue->patient->update(['surveillance_residence' => $residence]);
+    VitalSignFactory::new()->create(['patient_id' => $queue->patient_id, 'queue_id' => $queue->getKey(), 'recorded_by' => $doctor->getKey()]);
+    expect(app(SurveillanceEngine::class)->run()->results()->sole()->observed)->toBe(9);
+    Livewire::test(SyndromicSurveillance::class)->assertDontSee('New completed consultations are awaiting a detection check.');
+    $this->travel(2)->minutes();
+    $consultation = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('startConsultation', $queue->getKey());
+    foreach ($symptoms as $symptom) {
+        $consultation->call('selectSymptom', $symptom->id);
+    }
+    $consultation->set('diagnosis', 'SIMULATED clinical diagnosis')->set('treatment', 'SIMULATED treatment')
+        ->set('consultation_notes', 'SIMULATED clinical notes')->call('saveMedicalRecord')->assertHasNoErrors();
+    $record = $queue->fresh()->medicalRecord;
+    expect($record->symptoms()->count())->toBe(3)
+        ->and(SurveillanceClassification::where('medical_record_id', $record->getKey())->sole()->matches)->toBeTrue()
+        ->and(SurveillanceResult::latest('id')->first()->observed)->toBe(9);
+    $this->actingAs($admin);
+    $overview = Livewire::test(SyndromicSurveillance::class)
+        ->assertSee('New completed consultations are awaiting a detection check.')->assertSee('Refresh case counts');
+    $this->travel(1)->minutes();
+    $overview->call('detect')->assertHasNoErrors()
+        ->assertDontSee('New completed consultations are awaiting a detection check.');
+    expect(SurveillanceResult::latest('id')->first()->observed)->toBe($expectedCount);
+})->with([
+    'verified Alabang consultation increases nine to ten' => ['Alabang', 10],
+    'unverified consultation remains excluded' => ['Unverified', 9],
+]);
+
+it('reuses batch loaded classification evidence without per-record database queries', function () {
+    simulatedSurveillanceRule();
+    $record = simulatedSurveillanceRecord(CarbonImmutable::now('UTC')->subHour());
+    $classifier = app(SyndromeClassifier::class);
+    $classifier->classify($record);
+    $record = $record->fresh()->load('symptoms', 'queue', 'vitalSign', 'classifications', 'addendums');
+    $categories = SyndromeCategory::where('is_active', true)->with('rules.symptoms')->get();
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    try {
+        $cases = $classifier->classify($record, $categories);
+        $queries = DB::getQueryLog();
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+    expect($cases->sole()->matches)->toBeTrue()->and($queries)->toBeEmpty();
 });

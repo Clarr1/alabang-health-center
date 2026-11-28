@@ -44,10 +44,16 @@
                 <section class="patient-card w-full max-w-lg">
                     <div class="flex items-center justify-between gap-4"><h2 id="diagnosis-form-title" class="text-base font-semibold">{{ $editingDiagnosisId ? 'View / Edit Diagnosis' : 'Add Diagnosis' }}</h2><button type="button" wire:click="closeForm" class="patient-button text-xs">Close</button></div>
                     <form wire:submit="saveDiagnosis" class="mt-5 space-y-4">
-                        <div><label for="catalog-diagnosis-name" class="patient-label">Name *</label><input x-ref="diagnosisName" id="catalog-diagnosis-name" wire:model="name" required maxlength="255" class="patient-input w-full"><x-input-error :messages="$errors->get('name')" class="mt-2" /></div>
-                        <div><label for="catalog-diagnosis-code" class="patient-label">Code (optional)</label><input id="catalog-diagnosis-code" wire:model="code" maxlength="50" class="patient-input w-full"><x-input-error :messages="$errors->get('code')" class="mt-2" /></div>
-                        <div><label for="catalog-diagnosis-description" class="patient-label">Description (optional)</label><textarea id="catalog-diagnosis-description" wire:model="description" rows="4" maxlength="10000" class="patient-input w-full"></textarea><x-input-error :messages="$errors->get('description')" class="mt-2" /></div>
-                        <p class="text-xs text-muted">Catalog changes apply to future selections. Saved consultation wording is preserved.</p>
+                        <x-form-progress title="Diagnosis details" />
+                        <x-disclosure name="diagnosis-details" :open="true" class="patient-card">
+                            <summary class="text-sm font-semibold">Diagnosis details</summary>
+                            <div class="mt-4 space-y-4">
+                                <div><label for="catalog-diagnosis-name" class="patient-label">Name *</label><input x-ref="diagnosisName" id="catalog-diagnosis-name" wire:model="name" required maxlength="255" class="patient-input w-full"><x-input-error :messages="$errors->get('name')" class="mt-2" /></div>
+                                <div><label for="catalog-diagnosis-code" class="patient-label">Code (optional)</label><input id="catalog-diagnosis-code" wire:model="code" maxlength="50" class="patient-input w-full"><x-input-error :messages="$errors->get('code')" class="mt-2" /></div>
+                                <div><label for="catalog-diagnosis-description" class="patient-label">Description (optional)</label><textarea id="catalog-diagnosis-description" wire:model="description" rows="4" maxlength="10000" class="patient-input w-full"></textarea><x-input-error :messages="$errors->get('description')" class="mt-2" /></div>
+                                <p class="text-xs text-muted">Catalog changes apply to future selections. Saved consultation wording is preserved.</p>
+                            </div>
+                        </x-disclosure>
                         <button type="submit" wire:loading.attr="disabled" class="patient-button bg-brand-pink text-xs">Save Diagnosis</button>
                     </form>
                 </section>

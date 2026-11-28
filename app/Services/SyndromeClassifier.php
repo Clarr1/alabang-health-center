@@ -30,7 +30,7 @@ class SyndromeClassifier
     }
 
     /** @return Collection<int, SurveillanceClassification> */
-    public function classify(MedicalRecord $record): Collection
+    public function classify(MedicalRecord $record, ?Collection $categories = null): Collection
     {
         $record->loadMissing('symptoms', 'queue', 'vitalSign');
         if (! $this->isValid($record)) {
@@ -41,20 +41,23 @@ class SyndromeClassifier
             return collect();
         }
         $classifications = collect();
-        foreach (SyndromeCategory::where('is_active', true)->get() as $category) {
-            $existing = SurveillanceClassification::where('medical_record_id', $record->getKey())->where('syndrome_category_id', $category->id)->first();
-            $hasApprovedCorrection = $record->addendums()
-                ->where('addendum_type', 'correction')
-                ->where('status', 'approved')
-                ->whereIn('corrected_field', ['diagnosis', 'chief_complaint', 'assessment_notes', 'symptoms'])
-                ->exists();
+        $existingClassifications = ($record->relationLoaded('classifications')
+            ? $record->classifications : $record->classifications()->get())->keyBy('syndrome_category_id');
+        $correctionFields = ['diagnosis', 'chief_complaint', 'assessment_notes', 'symptoms'];
+        $hasApprovedCorrection = $record->relationLoaded('addendums')
+            ? $record->addendums->where('addendum_type', 'correction')->where('status', 'approved')->whereIn('corrected_field', $correctionFields)->isNotEmpty()
+            : $record->addendums()->where('addendum_type', 'correction')->where('status', 'approved')->whereIn('corrected_field', $correctionFields)->exists();
+        foreach ($categories ?? SyndromeCategory::where('is_active', true)->get() as $category) {
+            $existing = $existingClassifications->get($category->id);
             if ($existing && ! $hasApprovedCorrection) {
                 $classifications->push($existing);
 
                 continue;
             }
-            $rule = $category->rules()->whereNotNull('approved_at')->where('approved_at', '<=', now())
-                ->where('applies_from', '<=', $occurredAt)->latest('version')->with('symptoms')->first();
+            $rule = $category->relationLoaded('rules')
+                ? $category->rules->filter(fn ($rule): bool => $rule->approved_at !== null && $rule->approved_at <= now() && $rule->applies_from <= $occurredAt)->sortByDesc('version')->first()
+                : $category->rules()->whereNotNull('approved_at')->where('approved_at', '<=', now())
+                    ->where('applies_from', '<=', $occurredAt)->latest('version')->with('symptoms')->first();
             if (! $rule) {
                 continue;
             }
