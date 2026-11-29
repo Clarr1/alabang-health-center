@@ -9,6 +9,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -20,6 +21,9 @@ class FamilyTable extends Component
 {
     use WithPagination;
 
+    #[Locked]
+    public bool $medicalContext = false;
+
     #[Url(except: '')]
     public string $search = '';
 
@@ -28,7 +32,8 @@ class FamilyTable extends Component
 
     public function mount(): void
     {
-        Gate::authorize('queue-view');
+        $this->medicalContext = request()->routeIs('medical-records.families.*');
+        Gate::authorize($this->medicalContext ? 'medical-records-view' : 'queue-view');
     }
 
     public function updated(string $property): void
@@ -40,7 +45,7 @@ class FamilyTable extends Component
 
     public function resetFilters(): void
     {
-        Gate::authorize('queue-view');
+        Gate::authorize($this->medicalContext ? 'medical-records-view' : 'queue-view');
         $this->reset('search', 'memberFilter');
         $this->resetPage();
     }
@@ -48,7 +53,7 @@ class FamilyTable extends Component
     #[Computed]
     public function households(): LengthAwarePaginator
     {
-        Gate::authorize('queue-view');
+        Gate::authorize($this->medicalContext ? 'medical-records-view' : 'queue-view');
         $search = trim($this->search);
 
         return Household::query()->withCount('members')
@@ -66,8 +71,8 @@ class FamilyTable extends Component
 
     public function render(): View
     {
-        Gate::authorize('queue-view');
+        Gate::authorize($this->medicalContext ? 'medical-records-view' : 'queue-view');
 
-        return view('livewire.family-table');
+        return view('livewire.family-table')->title($this->medicalContext ? 'Family medical records' : 'Family Records');
     }
 }

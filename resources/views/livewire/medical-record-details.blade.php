@@ -29,7 +29,7 @@
         $followUps = $patient->medicalRecords->whereNotNull('follow_up_date')->sortByDesc('follow_up_date');
     @endphp
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
-    @if ($familyHouseholdId !== null && ! $embedded && auth()->user()->can('queue-view'))
+    @if ($familyHouseholdId !== null && ! $embedded && ! $familyMedicalContext && auth()->user()->can('queue-view'))
         <nav aria-label="Breadcrumb" class="relative mb-4 text-xs text-muted"><ol class="flex flex-wrap gap-2"><li><a href="{{ route('patients.index') }}" wire:navigate>Patient Record</a></li><li>/</li><li><a href="{{ route('families.index') }}" wire:navigate>Family Records</a></li><li>/</li><li><a href="{{ $backUrl }}" wire:navigate>{{ $patient->household->label }} ({{ $patient->household->family_number }})</a></li><li>/</li><li aria-current="page">{{ $patient->first_name }} {{ $patient->last_name }}</li></ol></nav>
     @endif
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -38,7 +38,7 @@
             <p class="mt-2 text-sm text-muted">Longitudinal history &middot; Access restricted to care-related work.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="{{ $backUrl }}" wire:navigate class="patient-button bg-white text-xs">{{ $fullHistory ? 'Back to patient medical record' : ($familyHouseholdId === null || auth()->user()->cannot('queue-view') ? 'Back to Medical Records' : 'Back to Family Record') }}</a>
+            <a href="{{ $backUrl }}" wire:navigate class="patient-button bg-white text-xs">{{ $familyMedicalContext ? 'Back to family medical records' : ($fullHistory ? 'Back to patient medical record' : ($familyHouseholdId === null || auth()->user()->cannot('queue-view') ? 'Back to Medical Records' : 'Back to Family Record')) }}</a>
             @if ($familyHouseholdId === null && $patient->household && auth()->user()->can('queue-view'))
                 <a href="{{ route('families.show', $patient->household) }}" wire:navigate class="patient-button bg-white text-xs">View Family Record &middot; {{ $patient->household->family_number }}</a>
             @endif
@@ -354,7 +354,7 @@
                                 <div class="flex items-start justify-between gap-4 border-b border-line pb-4">
                                     <div>
                                         <h3 id="addendum-form-title" class="text-lg font-semibold text-ink">Add Addendum</h3>
-                                        <p class="mt-1 text-xs text-muted">Supplementary information for the completed consultation.</p>
+                                        <p class="mt-1 text-xs text-muted">Add supplementary information or corrections for medical records and consultation vital signs.</p>
                                     </div>
                                     <button type="button" wire:click="closeAddendum" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-ink hover:bg-blush">Close</button>
                                 </div>
@@ -419,9 +419,22 @@
                                                     <label for="corrected-field" class="patient-label">Field to Correct</label>
                                                     <select id="corrected-field" wire:model.live="correctedField" class="patient-input w-full">
                                                         <option value="">Select a field</option>
-                                                        @foreach ($correctionFieldOptions as $fieldKey => $fieldLabel)
-                                                            <option value="{{ $fieldKey }}">{{ $fieldLabel }}</option>
-                                                        @endforeach
+                                                        <optgroup label="Medical Records">
+                                                            @foreach ($correctionFieldOptions as $fieldKey => $fieldLabel)
+                                                                @unless (str_starts_with($fieldKey, 'vital_signs.'))
+                                                                    <option value="{{ $fieldKey }}">{{ $fieldLabel }}</option>
+                                                                @endunless
+                                                            @endforeach
+                                                        </optgroup>
+                                                        @if ($selectedAddendumRecord->vitalSign?->patient_id === $patient->patient_id)
+                                                            <optgroup label="Vital Signs">
+                                                                @foreach ($correctionFieldOptions as $fieldKey => $fieldLabel)
+                                                                    @if (str_starts_with($fieldKey, 'vital_signs.'))
+                                                                        <option value="{{ $fieldKey }}">{{ $fieldLabel }}</option>
+                                                                    @endif
+                                                                @endforeach
+                                                            </optgroup>
+                                                        @endif
                                                     </select>
                                                     @error('correctedField')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
                                                 </div>

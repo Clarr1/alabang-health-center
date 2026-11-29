@@ -94,6 +94,15 @@
     .form-progress-step[aria-current="step"] { @apply font-semibold text-ink; }
     .form-progress-step[aria-current="step"] .form-progress-number { @apply bg-[#a33864] text-white; }
     .form-progress + * { @apply mt-0; }
+    .form-progress-compact .form-progress-list { @apply grid grid-cols-3 items-start gap-2 overflow-visible; }
+    .form-progress-compact .form-progress-item { @apply relative block; }
+    .form-progress-compact .form-progress-step { @apply relative z-10 flex w-full flex-col items-center gap-2 text-center text-[11px] leading-4; }
+    .form-progress-compact .form-progress-item:not(:last-child)::after {
+        @apply absolute top-3.5 min-w-0;
+        left: calc(50% + 18px);
+        width: calc(100% - 28px);
+    }
+    .form-progress-compact .form-progress-step > span:last-child { @apply w-full break-words px-1; }
 }
 @media (max-width: 639px) {
     .form-progress-list { @apply gap-3; }
@@ -158,4 +167,31 @@
     .patient-input[data-floating-label]:not(:focus)::placeholder {
         color: transparent;
     }
+}
+
+@layer components {
+    .surveillance-overview { @apply text-ink; }
+    .surveillance-overview .patient-card { @apply rounded-xl p-4 sm:p-5; }
+    .surveillance-overview nav[aria-label="Syndromic Surveillance"] { @apply gap-2 p-1.5; }
+    .surveillance-overview nav[aria-label="Syndromic Surveillance"] .patient-button { @apply min-h-9 px-5 py-2 text-xs font-semibold text-muted; }
+    .surveillance-overview nav[aria-label="Syndromic Surveillance"] [aria-current="page"] { @apply bg-[#fff2f7] text-[#a33864]; }
+    .surveillance-overview [aria-label="Surveillance summary"] .patient-card { @apply p-4; }
+    .surveillance-overview [aria-label="Surveillance summary"] h2 { @apply text-[11px] font-medium; }
+    .surveillance-overview [aria-label="Surveillance summary"] .rounded-lg { @apply p-1.5; }
+    .surveillance-overview [aria-label="Overview filters"] { @apply space-y-4; }
+    .surveillance-overview [aria-label="Overview filters"] .border-t { @apply text-[10px] text-muted; }
+    .surveillance-overview .bg-red-100 { @apply bg-[#fdebf1] text-[#b54d70]; }
+    .surveillance-overview .bg-green-100 { @apply bg-[#e8f5ee] text-[#397d63]; }
+    .surveillance-overview .bg-gray-100 { @apply bg-[#f2f4f8] text-muted; }
+    .surveillance-overview [aria-label="Syndrome monitoring registry"] td .rounded-full { @apply text-[10px] font-medium; }
+    .surveillance-overview [aria-label="Statistical interpretation"] > .rounded-full { @apply block text-center text-[10px] font-medium; }
+    .surveillance-overview [aria-label="Recent surveillance activity"] article > div:last-child .rounded-full { @apply bg-[#fff2f7] text-[10px] font-medium text-[#a33864]; }
+}
+
+@layer components {
+    .alert-investigation .bg-red-100 { @apply bg-[#fff2f7] text-[#a33864]; }
+    .alert-investigation .bg-amber-100 { @apply bg-[#fffaed] text-[#9b620d]; }
+    .alert-investigation .bg-green-100 { @apply bg-[#e8f5ee] text-[#397d63]; }
+    .alert-investigation .patient-card { @apply rounded-xl; }
+    .alert-explanation-layout > section { @apply h-full; }
 }

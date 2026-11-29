@@ -1,10 +1,10 @@
 <div class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8">
     <header class="mb-6">
-        <nav aria-label="Breadcrumb" class="mb-2 text-xs text-muted"><a href="{{ route('patients.index') }}" wire:navigate>Patient Record</a> / <span aria-current="page">Family Records</span></nav>
-        <h1 class="text-2xl font-semibold tracking-tight">Family Records</h1>
+        <nav aria-label="Breadcrumb" class="mb-2 text-xs text-muted"><a href="{{ route($medicalContext ? 'medical-records.index' : 'patients.index') }}" wire:navigate>{{ $medicalContext ? 'Medical Records' : 'Patient Record' }}</a> / <span aria-current="page">{{ $medicalContext ? 'Family medical records' : 'Family Records' }}</span></nav>
+        <h1 class="text-2xl font-semibold tracking-tight">{{ $medicalContext ? 'Family medical records' : 'Family Records' }}</h1>
         <p class="mt-2 text-sm text-muted">Find a household and open each member's individual medical history.</p>
     </header>
-    <x-patient-record-nav active="family" />
+    @if ($medicalContext)<x-medical-record-nav active="family" />@else<x-patient-record-nav active="family" />@endif
     <section class="patient-card mb-5" aria-label="Family search and filters">
         <x-form-progress :steps="[1 => 'Find a household']" label="Family search" />
         <form wire:submit="$refresh" class="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_220px_auto]">
@@ -20,7 +20,7 @@
                 <thead class="bg-blush"><tr>@foreach (['Family Number', 'Family name', 'Household address', 'Members', 'Registered', 'Actions'] as $heading)<th scope="col" class="px-3 py-3">{{ $heading }}</th>@endforeach</tr></thead>
                 <tbody class="divide-y divide-line">
                     @forelse ($this->households as $household)
-                        <tr wire:key="family-{{ $household->id }}"><th scope="row" class="px-3 py-4">{{ $household->family_number }}</th><td class="px-3 py-4">{{ $household->label }}</td><td class="max-w-xs whitespace-pre-line break-words px-3 py-4">{{ $household->address }}</td><td class="px-3 py-4">{{ $household->members_count }}</td><td class="whitespace-nowrap px-3 py-4">{{ $household->created_at?->timezone('Asia/Manila')->format('d M Y') ?: 'Not recorded' }}</td><td class="px-3 py-4"><a href="{{ route('families.show', ['household' => $household->id, 'search' => $search, 'memberFilter' => $memberFilter, 'page' => $this->households->currentPage()]) }}" wire:navigate class="patient-button whitespace-nowrap text-xs">View Family Record</a></td></tr>
+                        <tr wire:key="family-{{ $household->id }}"><th scope="row" class="px-3 py-4">{{ $household->family_number }}</th><td class="px-3 py-4">{{ $household->label }}</td><td class="max-w-xs whitespace-pre-line break-words px-3 py-4">{{ $household->address }}</td><td class="px-3 py-4">{{ $household->members_count }}</td><td class="whitespace-nowrap px-3 py-4">{{ $household->created_at?->timezone('Asia/Manila')->format('d M Y') ?: 'Not recorded' }}</td><td class="px-3 py-4"><a href="{{ route($medicalContext ? 'medical-records.families.show' : 'families.show', ['household' => $household->id, 'search' => $search, 'memberFilter' => $memberFilter, 'page' => $this->households->currentPage()]) }}" wire:navigate class="patient-button whitespace-nowrap text-xs">{{ $medicalContext ? 'View family medical records' : 'View Family Record' }}</a></td></tr>
                     @empty
                         <tr><td colspan="6" class="px-3 py-10 text-center"><p class="text-sm font-semibold">No households found.</p><p class="mt-2 text-xs text-muted">Try another Family Number, family name, or address.</p>@if ($search !== '' || $memberFilter !== '')<button type="button" wire:click="resetFilters" class="patient-button mt-4 text-xs">Clear search and filters</button>@endif</td></tr>
                     @endforelse

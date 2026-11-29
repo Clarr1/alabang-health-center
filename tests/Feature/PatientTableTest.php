@@ -6,6 +6,10 @@ use App\Models\PatientInformation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Vite;
+use Illuminate\Support\HtmlString;
+use Livewire\Drawer\Utils;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -47,6 +51,30 @@ it('denies the patient directory and registration to doctors', function () {
     $this->actingAs(User::factory()->create(['role' => 'Doctor']))->get(route('patients.index'))->assertForbidden();
     $this->get(route('patient.information-form'))->assertForbidden();
 });
+
+it('shows sex-based avatars in patient details while preserving clinical access controls', function (string $sex, string $role) {
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        Vite::useHotFile(storage_path('framework/form-fixtures.hot'));
+    }
+    $patient = createTablePatient(['sex' => $sex]);
+    $component = Livewire::actingAs(User::factory()->create(['role' => $role]))->test(PatientTable::class)
+        ->call('viewPatient', $patient->patient_id)->assertSee('Patient Details')
+        ->assertSeeHtml('data-patient-avatar="'.strtolower($sex).'"')
+        ->assertSee('Sample Address 123')->assertSee('Jose Santos');
+    if ($role === 'Admin') {
+        $component->assertSee('Recent Vital Signs')->assertSee('Medical Records');
+    } else {
+        $component->assertDontSee('Recent Vital Signs')->assertDontSee('Medical Records');
+    }
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        $html = preg_replace('/ wire:(snapshot|effects)="[^"]*"/', '', $component->html());
+        $html = Utils::insertAttributesIntoHtmlRoot($html, ['wire:snapshot' => json_encode($component->snapshot, JSON_THROW_ON_ERROR), 'wire:effects' => '{}']);
+        File::put(storage_path('app/private/form-interaction-patient-details-'.strtolower($sex).'.json'), json_encode([
+            'html' => view('layouts.app', ['slot' => new HtmlString($html)])->render(), 'responses' => [],
+        ], JSON_THROW_ON_ERROR));
+    }
+    $component->call('closePatientModal')->assertSet('showPatientModal', false)->assertSet('selectedPatientId', null);
+})->with([['Male', 'Local Health Unit Staff'], ['Female', 'Admin']]);
 
 it('searches, paginates, and views a selected patient', function () {
     $user = User::factory()->create();

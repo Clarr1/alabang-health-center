@@ -1,4 +1,5 @@
-<div class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
+<div @class(['relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8' => ! $consultation])>
+    @unless ($consultation)
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div><h1 class="text-2xl font-semibold tracking-tight">Diagnosis Management</h1><p class="mt-2 text-sm text-muted">Maintain the catalog and review newly proposed diagnoses.</p></div>
         <button type="button" wire:click="createDiagnosis" wire:loading.attr="disabled" class="patient-button bg-brand-pink text-xs">Add Diagnosis</button>
@@ -38,6 +39,7 @@
         </div>
         <div class="mt-4">{{ $diagnoses->links() }}</div>
     </section>
+    @endunless
     @if ($showForm)
         <div x-data x-init="$nextTick(() => $refs.diagnosisName.focus())" x-on:keydown.escape.window="$wire.closeForm()" x-trap.inert.noscroll="true" class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="diagnosis-form-title">
             <div class="flex min-h-screen items-center justify-center bg-gray-900/50 px-4 py-8" wire:click.self="closeForm">

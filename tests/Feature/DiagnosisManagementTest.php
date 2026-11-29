@@ -6,11 +6,16 @@ use App\Models\User;
 use Database\Factories\MedicalRecordFactory;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Vite;
 use Livewire\Livewire;
+
+beforeEach(function () {
+    Vite::useHotFile(storage_path('framework/diagnosis-tests.hot'));
+});
 
 it('allows doctors and admins to add view search edit and change diagnosis availability', function (string $role) {
     $user = User::factory()->create(['role' => $role]);
-    $this->actingAs($user)->get(route('diagnoses.index'))->assertOk()->assertSee('Diagnosis Management');
+    $this->actingAs($user)->get('/diagnoses')->assertNotFound();
     $component = Livewire::actingAs($user)->test(DiagnosisManagement::class)
         ->call('createDiagnosis')->set('name', 'Seasonal allergies')->set('code', 'J30')->set('description', 'Allergic symptoms')
         ->call('saveDiagnosis')->assertHasNoErrors()->assertSet('showForm', false)->assertSee('Seasonal allergies');
@@ -55,7 +60,7 @@ it('denies catalog access to staff unsupported roles and inactive users', functi
     } finally {
         DB::statement('PRAGMA ignore_check_constraints = OFF');
     }
-    $this->actingAs($user)->get(route('diagnoses.index'))->assertForbidden();
+    $this->actingAs($user)->get('/diagnoses')->assertNotFound();
     Livewire::actingAs($user)->test(DiagnosisManagement::class)->assertForbidden();
 })->with([
     ['Local Health Unit Staff', true], ['Unassigned', true], ['Doctor', false], ['Admin', false],
@@ -74,6 +79,24 @@ it('reauthorizes every catalog mutation after access is revoked', function (stri
     ['createDiagnosis', []], ['editDiagnosis', [1]], ['saveDiagnosis', []], ['setActive', [1, true]], ['reviewDiagnosis', [1, 'approved']],
 ]);
 
-it('requires authentication for the diagnosis directory', function () {
-    $this->get(route('diagnoses.index'))->assertRedirect(route('login'));
+it('removes the standalone diagnosis directory', function () {
+    $this->get('/diagnoses')->assertNotFound();
+});
+
+it('opens the consultation diagnosis modal and dispatches the saved selection', function () {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    Livewire::actingAs($doctor)->test(DiagnosisManagement::class, ['consultation' => true])
+        ->assertDontSee('Diagnosis Management')
+        ->assertDontSee('diagnosis-form-title')
+        ->dispatch('open-consultation-diagnosis')
+        ->assertSet('showForm', true)
+        ->assertSee('Add Diagnosis')
+        ->call('saveDiagnosis')->assertHasErrors('name')
+        ->set('name', 'Modal diagnosis')->set('code', 'M01')->set('description', 'Added during consultation')
+        ->call('saveDiagnosis')->assertHasNoErrors()->assertSet('showForm', false)
+        ->assertDispatched('consultation-diagnosis-created', diagnosisId: Diagnosis::sole()->id)
+        ->dispatch('open-consultation-diagnosis')->assertSet('name', '')
+        ->call('closeForm')->assertSet('showForm', false);
+
+    expect(Diagnosis::sole()->review_status)->toBe('approved');
 });

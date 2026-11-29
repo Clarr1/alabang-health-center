@@ -13,6 +13,7 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -32,6 +33,9 @@ class DiagnosisManagement extends Component
 
     public bool $showForm = false;
 
+    #[Locked]
+    public bool $consultation = false;
+
     public string $name = '';
 
     public string $code = '';
@@ -40,9 +44,10 @@ class DiagnosisManagement extends Component
 
     public string $success = '';
 
-    public function mount(): void
+    public function mount(bool $consultation = false): void
     {
         Gate::authorize('diagnoses-manage');
+        $this->consultation = $consultation;
     }
 
     public function updated(string $property): void
@@ -53,6 +58,7 @@ class DiagnosisManagement extends Component
         }
     }
 
+    #[On('open-consultation-diagnosis')]
     public function createDiagnosis(): void
     {
         Gate::authorize('diagnoses-manage');
@@ -101,6 +107,9 @@ class DiagnosisManagement extends Component
                     $diagnosis->is_active = true;
                 }
                 $diagnosis->save();
+                if ($this->consultation) {
+                    $this->dispatch('consultation-diagnosis-created', diagnosisId: $diagnosis->id);
+                }
             });
         } catch (UniqueConstraintViolationException) {
             $this->addError('name', 'This diagnosis name is already in use.');

@@ -1,13 +1,13 @@
 <div wire:poll.60s class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8">
     <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-            <nav aria-label="Breadcrumb" class="mb-2 text-xs text-muted"><a href="{{ route('patients.index') }}" wire:navigate>Patient Record</a> / <a href="{{ $backUrl }}" wire:navigate>Family Records</a> / <span aria-current="page">{{ $household->label }}</span>@if ($selectedMember) / {{ $selectedMember->first_name }} {{ $selectedMember->last_name }}@endif</nav>
+            <nav aria-label="Breadcrumb" class="mb-2 text-xs text-muted"><a href="{{ route($medicalContext ? 'medical-records.index' : 'patients.index') }}" wire:navigate>{{ $medicalContext ? 'Medical Records' : 'Patient Record' }}</a> / <a href="{{ $backUrl }}" wire:navigate>{{ $medicalContext ? 'Family medical records' : 'Family Records' }}</a> / <span aria-current="page">{{ $household->label }}</span>@if ($selectedMember) / {{ $selectedMember->first_name }} {{ $selectedMember->last_name }}@endif</nav>
             <h1 class="text-2xl font-semibold tracking-tight">{{ $household->label }}</h1>
             <p class="mt-2 text-sm text-muted">{{ $household->family_number }} · Family Record</p>
         </div>
-        <div class="flex flex-wrap gap-2"><a href="{{ $backUrl }}" wire:navigate class="patient-button text-xs">Back to Family Records</a>@can('queue-register')<a href="{{ route('patient.information-form', ['household' => $household->id]) }}" wire:navigate class="patient-button bg-brand-pink text-xs">Add Family Member</a>@endcan</div>
+        <div class="flex flex-wrap gap-2"><a href="{{ $backUrl }}" wire:navigate class="patient-button text-xs">{{ $medicalContext ? 'Back to family medical records' : 'Back to Family Records' }}</a>@can('queue-register')<a href="{{ route('patient.information-form', ['household' => $household->id]) }}" wire:navigate class="patient-button bg-brand-pink text-xs">Add Family Member</a>@endcan</div>
     </header>
-    <x-patient-record-nav active="family" />
+    @if ($medicalContext)<x-medical-record-nav active="family" />@else<x-patient-record-nav active="family" />@endif
     <section class="patient-card" aria-labelledby="family-overview-title">
         <h2 id="family-overview-title" class="text-base font-semibold">Family information overview</h2>
         <dl class="mt-4 grid gap-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -23,7 +23,7 @@
         </dl></x-disclosure>
     </section>
     <section class="patient-card mt-5" aria-labelledby="family-members-title">
-        <h2 id="family-members-title" class="text-base font-semibold">Registered family members</h2>
+        <h2 id="family-members-title" class="text-base font-semibold">{{ $medicalContext ? 'Family member medical records' : 'Registered family members' }}</h2>
         <p class="mt-2 text-xs text-muted">Select one member to view their own profile, consultations, vital signs, and follow-ups. Household membership does not combine medical records.</p>
         <div class="mt-5 overflow-x-auto rounded-t-md" tabindex="0" role="region" aria-label="Registered family members table, scroll horizontally for all columns">
             <table class="w-full min-w-[850px] text-left text-xs">
@@ -33,6 +33,7 @@
                         <th scope="col" class="px-3 py-3 font-semibold">Relationship</th>
                         <th scope="col" class="px-3 py-3 font-semibold">Age / Birthday</th>
                         <th scope="col" class="px-3 py-3 font-semibold">Patient category</th>
+                        @if ($medicalContext)<th scope="col" class="px-3 py-3 font-semibold">Medical records</th>@endif
                         <th scope="col" class="px-3 py-3 font-semibold">Actions</th>
                     </tr>
                 </thead>
@@ -49,18 +50,20 @@
                                 <span class="mt-1 block text-[11px] text-muted">{{ $member->birthdate }}</span>
                             </td>
                             <td class="px-3 py-4">{{ $member->current_category ?? 'Not recorded' }}</td>
+                            @if ($medicalContext)<td class="px-3 py-4"><span class="rounded bg-[#fff2f7] px-3 py-1 font-medium text-[#a33864]">{{ $member->medical_records_count }}</span></td>@endif
                             <td class="px-3 py-3">
                                 <div class="flex items-center gap-2 whitespace-nowrap">
                                     @can('medical-records-view')
-                                    <button type="button" wire:click="selectMember({{ $member->patient_id }})" wire:loading.attr="disabled" aria-label="View medical summary" aria-pressed="{{ $selectedMemberId === $member->patient_id ? 'true' : 'false' }}" class="patient-button bg-brand-blue px-3 py-2 text-xs">Summary</button>
-                                    <a href="{{ route('families.members.show', ['familyHouseholdId' => $household->id, 'record' => $member->patient_id]) }}" wire:navigate aria-label="View Patient Record" class="patient-button px-3 py-2 text-xs">Open record</a>
+                                    <a href="{{ route($medicalContext ? 'medical-records.families.members.show' : 'families.members.show', ['familyHouseholdId' => $household->id, 'record' => $member->patient_id]) }}" wire:navigate aria-label="View Patient Record" class="patient-button px-3 py-2 text-xs">{{ $medicalContext ? 'View medical history' : 'Open record' }}</a>
                                     @endcan
-                                    @can('queue-register')<a href="{{ route('patients.edit', $member) }}" wire:navigate aria-label="Edit patient information" class="rounded px-1 py-2 text-xs font-medium hover:text-pink-700 focus-visible:outline-pink-500">Edit</a>@endcan
+                                    @unless ($medicalContext)
+                                        @can('queue-register')<a href="{{ route('patients.edit', $member) }}" wire:navigate aria-label="Edit patient information" class="rounded px-1 py-2 text-xs font-medium hover:text-pink-700 focus-visible:outline-pink-500">Edit</a>@endcan
+                                    @endunless
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="px-3 py-10 text-center text-sm text-muted">No registered members in this household.</td></tr>
+                        <tr><td colspan="{{ $medicalContext ? 6 : 5 }}" class="px-3 py-10 text-center text-sm text-muted">No registered members in this household.</td></tr>
                     @endforelse
                 </tbody>
             </table>

@@ -11,8 +11,10 @@ use Database\Factories\SyndromeCategoryFactory;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\Str;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -20,6 +22,9 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Livewire\Livewire;
 
 beforeEach(function () {
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        Vite::useHotFile(storage_path('framework/form-fixtures.hot'));
+    }
     Queue::fake();
     Http::preventStrayRequests();
     config(['ai.providers.gemini.key' => 'synthetic-test-key']);
@@ -72,6 +77,32 @@ function explanationJob(SurveillanceAlert $alert): GenerateAlertExplanation
 {
     return new GenerateAlertExplanation($alert->id, $alert->refresh()->ai_generation_token);
 }
+
+it('opens a dedicated investigation page for the selected alert', function (string $role) {
+    $this->actingAs(User::factory()->create(['role' => $role]));
+    $alert = explanationAlert();
+    $other = explanationAlert();
+    $alert->update(['ai_status' => 'completed', 'ai_explanation' => explanationResponse() + ['format_version' => 3]]);
+    $url = route('surveillance.investigation', ['alertId' => $alert->id]);
+    $this->get(route('surveillance.alerts'))->assertOk()->assertSeeHtml('href="'.$url.'"');
+    $this->get($url)->assertOk()->assertSee('Alert investigation')->assertSee($alert->reference)
+        ->assertSee(explanationResponse()['overview'])->assertSee('Record investigation action')
+        ->assertSee('Counted illness episodes')->assertSee('Close investigation')
+        ->assertDontSee($other->reference)->assertDontSee('Internal surveillance alerts')
+        ->assertDontSee('Monitoring scope')->assertDontSee('Check for case increases');
+    $this->get($url)->assertOk()->assertSee($alert->reference);
+})->with(['Admin', 'Doctor']);
+
+it('protects investigation pages and rejects unknown or legacy alerts', function () {
+    $alert = explanationAlert();
+    $url = route('surveillance.investigation', ['alertId' => $alert->id]);
+    $this->get($url)->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->create(['role' => 'Local Health Unit Staff']))->get($url)->assertForbidden();
+    $this->actingAs(User::factory()->create(['role' => 'Admin']))
+        ->get(route('surveillance.investigation', ['alertId' => 999999]))->assertNotFound();
+    $alert->update(['surveillance_result_id' => null]);
+    $this->get($url)->assertNotFound();
+});
 
 it('queues one asynchronous explanation after alert creation and ignores repeated enqueue requests', function () {
     $alert = explanationAlert();
@@ -318,6 +349,13 @@ it('shows engine counts and local monitoring dates with a separate test label wi
         ->and($html)->toContain('21 Nov 2026 04:30:00', '23 Nov 2026 04:30:00')
         ->and($alert->fresh()->ai_explanation['headline'])->toBe($response['headline'])
         ->and($alert->result->fresh()->getAttributes())->toBe($originalResult);
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        Vite::useHotFile(storage_path('framework/form-fixtures.hot'));
+        File::put(storage_path('app/private/form-interaction-alert-investigation.json'), json_encode([
+            'html' => $this->get(route('surveillance.investigation', ['alertId' => $alert->id]))->assertOk()->getContent(),
+            'responses' => [],
+        ], JSON_THROW_ON_ERROR));
+    }
 });
 
 it('does not label ordinary syndromes as test data or invent an unavailable expected count', function () {

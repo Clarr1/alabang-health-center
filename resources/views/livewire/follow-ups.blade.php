@@ -59,7 +59,7 @@
                 <div class="flex items-center justify-between gap-2"><h2 class="text-base font-semibold">{{ $selected ? 'Follow-up #'.$selected->id : 'Schedule a follow-up' }}</h2>@if($selected)<span class="text-xs text-muted">{{ $selected->status }}</span>@endif</div>
                 <p class="mt-1 text-xs text-muted">{{ $medical_record_id ? 'From consultation #'.$medical_record_id : 'Choose an existing patient to schedule their next visit.' }}</p>
                 <form wire:submit="save" class="mt-5 space-y-4">
-                    <x-form-progress title="Follow-up details" />
+                    <x-form-progress class="form-progress-compact" title="Follow-up details" />
                     <fieldset @disabled($selected && $selected->status !== 'Scheduled') class="space-y-4">
                         <x-disclosure name="follow-up-patient" :open="true" class="patient-card">
                             <summary class="text-sm font-semibold">Patient and doctor</summary>

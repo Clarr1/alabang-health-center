@@ -4,6 +4,8 @@ namespace App\Livewire;
 
 use App\Models\AuditLog;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -103,6 +105,51 @@ class AuditLogs extends Component
         $ids = AuditLog::query()->whereNotNull('user_id')->distinct()->pluck('user_id');
 
         return User::query()->whereIn('user_id', $ids)->orderBy('name')->get(['user_id', 'name']);
+    }
+
+    #[Computed]
+    /** @return array<int, array{field: string, label: string, previous: string, current: string}> */
+    public function auditChanges(): array
+    {
+        $audit = $this->selectedAudit;
+        if ($audit === null) {
+            return [];
+        }
+        $previous = $audit->previous_values ?? [];
+        $current = $audit->new_values ?? [];
+        $fields = array_unique([...($audit->changed_fields ?? []), ...array_keys($previous), ...array_keys($current)]);
+
+        return array_values(array_map(fn (string $field): array => [
+            'field' => $field,
+            'label' => ucfirst(str_replace('_', ' ', $field)),
+            'previous' => $this->formatAuditValue($field, $previous[$field] ?? null, array_key_exists($field, $previous)),
+            'current' => $this->formatAuditValue($field, $current[$field] ?? null, array_key_exists($field, $current)),
+        ], $fields));
+    }
+
+    private function formatAuditValue(string $field, mixed $value, bool $exists): string
+    {
+        if (! $exists) {
+            return 'Not recorded';
+        }
+        if ($value === null) {
+            return 'Not set';
+        }
+        if (is_bool($value)) {
+            return $value ? 'Yes' : 'No';
+        }
+        if (is_array($value)) {
+            return json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        if (is_string($value) && str_ends_with($field, '_at') && preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/', $value)) {
+            try {
+                return CarbonImmutable::parse($value, 'UTC')->setTimezone('Asia/Manila')->format('Y-m-d H:i:s').' PHT';
+            } catch (InvalidFormatException) {
+                return $value;
+            }
+        }
+
+        return $value === '' ? 'Empty value' : (string) $value;
     }
 
     #[Computed]

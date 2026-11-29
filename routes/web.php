@@ -6,7 +6,6 @@ use App\Http\Controllers\ProfileController;
 use App\Livewire\AdminDashboard;
 use App\Livewire\AuditLogs;
 use App\Livewire\DetectionSettings;
-use App\Livewire\DiagnosisManagement;
 use App\Livewire\DoctorSchedule;
 use App\Livewire\EditPatient;
 use App\Livewire\FamilyRecord;
@@ -32,10 +31,10 @@ Route::get('/', function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/syndromic-surveillance', SyndromicSurveillance::class)->middleware('can:surveillance-view')->name('surveillance.index');
     Route::get('/syndromic-surveillance/alerts', SyndromicSurveillance::class)->middleware('can:surveillance-view')->name('surveillance.alerts');
+    Route::get('/syndromic-surveillance/alerts/{alertId}/investigation', SyndromicSurveillance::class)->whereNumber('alertId')->middleware('can:surveillance-review')->name('surveillance.investigation');
     Route::get('/syndromic-surveillance/history', SyndromicSurveillance::class)->middleware('can:surveillance-view')->name('surveillance.history');
     Route::get('/syndromic-surveillance/settings', DetectionSettings::class)->middleware('can:surveillance-manage')->name('surveillance.settings');
     Route::get('/syndromic-surveillance/definitions', SyndromeManagement::class)->middleware('can:surveillance-approve')->name('surveillance.definitions');
-    Route::get('/diagnoses', DiagnosisManagement::class)->middleware('can:diagnoses-manage')->name('diagnoses.index');
     Route::get('/follow-ups', FollowUps::class)->middleware('can:follow-ups-manage')->name('follow-ups.index');
     Route::get('/doctor-schedule', DoctorSchedule::class)->middleware('can:doctor-schedule-view')->name('doctor-schedule.index');
     Route::get('/users-roles', UsersRoles::class)->middleware('can:manage-accounts')->name('users-roles.index');
@@ -58,6 +57,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/medical-records/records/{patient}/visits/{record}/print', [PatientMedicalRecordPdfController::class, 'print'])->middleware('can:medical-records-view')->name('medical-records.print');
     Route::get('/medical-records/records/{record}/history', MedicalRecordDetails::class)->middleware('can:medical-records-view')->name('medical-records.history');
     Route::get('/medical-records/records/{record}', MedicalRecordDetails::class)->middleware('can:medical-records-view')->name('medical-records.show');
+    Route::get('/medical-records/families', FamilyTable::class)->middleware('can:medical-records-view')->name('medical-records.families.index');
+    Route::get('/medical-records/families/{household}', FamilyRecord::class)->middleware('can:medical-records-view')->name('medical-records.families.show');
+    Route::get('/medical-records/families/{familyHouseholdId}/members/{record}', MedicalRecordDetails::class)->whereNumber('familyHouseholdId')->middleware('can:medical-records-view')->name('medical-records.families.members.show');
     Route::get('/medical-records/{patient_id?}', MedicalRecordsTable::class)->middleware('can:medical-records-view')->name('medical-records.index');
     Route::get('/doctors-consultation', MedicalRecordsForm::class)->middleware('can:queue-consult')->name('doctors-consultation.index');
     Route::redirect('/medical-form/{patient_id?}', '/doctors-consultation')->middleware('can:queue-consult')->name('medical-form.index');

@@ -7,7 +7,12 @@ use App\Models\MedicalRecordAddendum;
 use App\Models\Queue;
 use App\Models\User;
 use App\Models\VitalSign;
+use Illuminate\Support\Facades\Vite;
 use Livewire\Livewire;
+
+beforeEach(function () {
+    Vite::useHotFile(storage_path('framework/addendum-tests.hot'));
+});
 
 function completedConsultationForAddendum(User $doctor): array
 {
@@ -241,4 +246,112 @@ it('requires correction reason and prevents unauthorized approval', function () 
     Livewire::actingAs($admin)->test(MedicalRecordDetails::class, ['record' => $record->patient])
         ->call('approveCorrection', $correction->id)
         ->assertForbidden();
+});
+
+it('saves vital sign corrections with the original measurement and leaves source data unchanged', function (string $field, string $value, ?string $original) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    [$record] = completedConsultationForAddendum($doctor);
+    $vital = $record->vitalSign;
+    $measurements = $vital->getAttributes();
+
+    Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('openAddendum', $record->medical_record_id)
+        ->set('addendumType', 'correction')
+        ->assertSee('label="Medical Records"', false)
+        ->assertSee('label="Vital Signs"', false)
+        ->assertDontSee('Patient: First Name')
+        ->set('correctedField', 'vital_signs.'.$field)
+        ->set('correctedValue', $value)
+        ->set('correctionReason', 'Correcting a transcription error in the measurement.')
+        ->call('saveAddendum')
+        ->assertHasNoErrors()
+        ->assertSee('Vital Signs:');
+
+    $addendum = MedicalRecordAddendum::sole();
+    expect($addendum->corrected_field)->toBe('vital_signs.'.$field)
+        ->and($addendum->original_value)->toBe($original)
+        ->and($addendum->corrected_value)->toBe($value)
+        ->and($addendum->medical_record_id)->toBe($record->medical_record_id)
+        ->and($vital->fresh()->getAttributes())->toBe($measurements);
+})->with([
+    ['blood_pressure', '110/70', '120/80'],
+    ['temperature', '36.5', null],
+    ['pulse_rate', '0', null],
+]);
+
+it('rejects patient information correction fields on the server', function (string $field) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    [$record] = completedConsultationForAddendum($doctor);
+
+    Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('openAddendum', $record->medical_record_id)
+        ->set('addendumType', 'correction')
+        ->set('correctedField', $field)
+        ->set('correctedValue', 'Changed information')
+        ->set('correctionReason', 'Attempted patient information correction.')
+        ->call('saveAddendum')
+        ->assertHasErrors(['correctedField']);
+
+    expect(MedicalRecordAddendum::count())->toBe(0);
+})->with(['first_name', 'middle_name', 'last_name', 'birthdate', 'sex', 'address', 'contact_number']);
+
+it('rejects invalid vital sign correction values', function (string $field, string $value) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    [$record] = completedConsultationForAddendum($doctor);
+
+    Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('openAddendum', $record->medical_record_id)
+        ->set('addendumType', 'correction')
+        ->set('correctedField', 'vital_signs.'.$field)
+        ->set('correctedValue', $value)
+        ->set('correctionReason', 'Correcting the saved measurement.')
+        ->call('saveAddendum')
+        ->assertHasErrors(['correctedValue']);
+
+    expect(MedicalRecordAddendum::count())->toBe(0);
+})->with([['blood_pressure', '80/120'], ['temperature', 'abc'], ['oxygen_saturation', '101']]);
+
+it('rejects vital sign corrections for a measurement belonging to another patient', function () {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    [$record] = completedConsultationForAddendum($doctor);
+    [$otherRecord] = completedConsultationForAddendum($doctor);
+    $record->update(['vital_signs_id' => $otherRecord->vital_signs_id]);
+
+    Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('openAddendum', $record->medical_record_id)
+        ->set('addendumType', 'correction')
+        ->set('correctedField', 'vital_signs.blood_pressure')
+        ->set('correctedValue', '110/70')
+        ->set('correctionReason', 'Correcting the saved measurement.')
+        ->call('saveAddendum')
+        ->assertStatus(422);
+
+    expect(MedicalRecordAddendum::count())->toBe(0);
+});
+
+it('keeps a vital sign correction pending until its supervising physician approves it', function () {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $supervisor = User::factory()->create(['role' => 'Doctor']);
+    [$record] = completedConsultationForAddendum($doctor);
+
+    Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('openAddendum', $record->medical_record_id)
+        ->set('addendumType', 'correction')
+        ->set('correctedField', 'vital_signs.blood_pressure')
+        ->set('correctedValue', '110/70')
+        ->set('correctionReason', 'Correcting a blood pressure transcription error.')
+        ->set('approvalRequired', true)
+        ->set('supervisingPhysicianId', $supervisor->user_id)
+        ->call('saveAddendum')
+        ->assertHasNoErrors();
+
+    $addendum = MedicalRecordAddendum::sole();
+    expect($addendum->status)->toBe('pending');
+
+    Livewire::actingAs($supervisor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('approveCorrection', $addendum->id)
+        ->assertHasNoErrors();
+
+    expect($addendum->fresh()->status)->toBe('approved')
+        ->and($record->vitalSign->blood_pressure)->toBe('120/80');
 });

@@ -20,6 +20,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -171,6 +172,12 @@ class MedicalRecordsForm extends Component
         $this->catalogDiagnosisWording = $diagnosis?->name ?? '';
         $this->diagnosis = $diagnosis?->name ?? '';
         $this->diagnosisSearch = '';
+    }
+
+    #[On('consultation-diagnosis-created')]
+    public function useCreatedDiagnosis(int $diagnosisId): void
+    {
+        $this->selectDiagnosis((string) $diagnosisId);
     }
 
     public function mount(?int $patient_id = null, ?int $queue_id = null): void

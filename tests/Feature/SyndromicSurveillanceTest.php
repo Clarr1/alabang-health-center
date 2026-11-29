@@ -35,6 +35,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue as QueueFacade;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -615,6 +616,7 @@ it('renders preserved historical alerts without inventing a minimum that was nev
 });
 
 it('provides actual saved counts minimums and expected values to the Overview charts', function () {
+    QueueFacade::fake([GenerateAlertExplanation::class]);
     $rule = simulatedSurveillanceBaseline();
     app(SurveillanceEngine::class)->run();
 
@@ -625,9 +627,17 @@ it('provides actual saved counts minimums and expected values to the Overview ch
         ->assertViewHas('focusedResult', fn (SurveillanceResult $result): bool => $result->syndrome_category_id === $rule->syndrome_category_id)
         ->assertViewHas('recentAlerts', fn ($alerts): bool => $alerts->count() === 1)
         ->assertSee('Case pattern over time')->assertSee('Cases across syndrome categories');
+    if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
+        Vite::useHotFile(storage_path('framework/form-fixtures.hot'));
+        File::put(storage_path('app/private/form-interaction-surveillance-overview.json'), json_encode([
+            'html' => $this->get(route('surveillance.index'))->assertOk()->getContent(),
+            'responses' => [],
+        ], JSON_THROW_ON_ERROR));
+    }
 });
 
 it('updates the Overview snapshot and trend data when date and syndrome filters change', function () {
+    QueueFacade::fake([GenerateAlertExplanation::class]);
     $rule = simulatedSurveillanceBaseline();
     $engine = app(SurveillanceEngine::class);
     $first = $engine->run();

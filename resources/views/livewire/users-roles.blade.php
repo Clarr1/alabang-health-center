@@ -50,7 +50,7 @@
                 <p class="mt-1 text-xs text-muted">{{ $editingUserId === null ? 'Enter the assigned credentials for a new account.' : 'Update account details. The existing password will be preserved.' }}</p>
                 @if ($errors->any())<div id="account-errors" role="alert" class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"><ul class="space-y-1">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
                 <form wire:submit="saveAccount" class="mt-5 space-y-4" aria-label="Account details">
-                    <x-form-progress title="Account details" />
+                    <x-form-progress class="form-progress-compact" title="Account details" />
                     <x-disclosure name="staff-account-information" :open="true" class="patient-card">
                         <summary class="text-sm font-semibold">Account information</summary>
                         <div class="mt-4 space-y-4">

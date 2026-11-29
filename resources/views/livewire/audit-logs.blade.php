@@ -39,19 +39,37 @@
         @php($detail = $this->selectedAudit)
         <div x-data x-on:keydown.escape.window="$wire.closeDetails()" x-trap.inert.noscroll="true" class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="audit-detail-title">
             <div class="flex min-h-screen items-center justify-center bg-gray-900/50 px-4 py-8" wire:click.self="closeDetails">
-                <section class="patient-card w-full max-w-3xl">
+                <section class="patient-card w-full max-w-4xl">
                     <div class="flex items-start justify-between gap-4"><div><h2 id="audit-detail-title" class="text-base font-semibold">Audit Details</h2><p class="mt-1 text-xs text-muted">{{ $detail->record_description }}</p></div><button type="button" wire:click="closeDetails" class="patient-button text-xs">Close</button></div>
                     <dl class="mt-5 grid gap-3 text-xs sm:grid-cols-2">
                         <div><dt class="font-semibold">User</dt><dd class="mt-1 text-muted">{{ $detail->user_name }} (ID: {{ $detail->user_id ?? 'Deleted account' }})</dd></div>
                         <div><dt class="font-semibold">Action</dt><dd class="mt-1"><span @class(['font-semibold text-blue-800' => $detail->action === 'UPDATE', 'font-semibold text-red-800' => $detail->action === 'DELETE'])>{{ $detail->action }}</span></dd></div>
                         <div><dt class="font-semibold">Module / Record</dt><dd class="mt-1 text-muted">{{ $detail->module }} / {{ $detail->record_type }} #{{ $detail->record_id ?? 'n/a' }}</dd></div>
-                        <div><dt class="font-semibold">Date and Time</dt><dd class="mt-1 text-muted">{{ $detail->created_at?->setTimezone('Asia/Manila')->format('Y-m-d H:i:s') }}</dd></div>
+                        <div><dt class="font-semibold">Date and Time</dt><dd class="mt-1 text-muted">{{ $detail->created_at?->setTimezone('Asia/Manila')->format('Y-m-d H:i:s') }} PHT</dd></div>
                     </dl>
-                    <div class="mt-5 grid gap-4 text-xs sm:grid-cols-3">
-                        <div><h3 class="font-semibold">Changed Fields</h3><ul class="mt-2 space-y-1 text-muted">@forelse ($detail->changed_fields ?? [] as $field)<li>{{ $field }}</li>@empty<li>None</li>@endforelse</ul></div>
-                        <div><h3 class="font-semibold">Previous Values</h3><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-blush p-3 text-[10px]">{{ json_encode($detail->previous_values ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre></div>
-                        <div><h3 class="font-semibold">New Values</h3><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-blush p-3 text-[10px]">{{ json_encode($detail->new_values ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre></div>
+                    <div class="mt-6">
+                        <h3 class="text-sm font-semibold">Changed Fields</h3>
+                        <p class="mt-1 text-xs leading-relaxed text-muted">Timestamps are displayed in Asia/Manila (PHT). Original stored values are preserved below.</p>
+                        <div class="mt-3 overflow-x-auto rounded-lg border border-line" tabindex="0" role="region" aria-label="Audit value comparison">
+                            <table class="w-full min-w-[520px] table-fixed text-left text-xs">
+                                <thead class="bg-[#f6f7fa]"><tr><th scope="col" class="w-1/4 px-4 py-3 font-semibold">Field</th><th scope="col" class="px-4 py-3 font-semibold">Previous Values</th><th scope="col" class="px-4 py-3 font-semibold">New Values</th></tr></thead>
+                                <tbody class="divide-y divide-line">
+                                    @forelse ($this->auditChanges as $change)
+                                        <tr><th scope="row" class="px-4 py-4 align-top font-medium"><span class="block break-words">{{ $change['label'] }}</span><span class="mt-1 block break-all text-[10px] font-normal text-muted">{{ $change['field'] }}</span></th><td class="whitespace-pre-wrap break-words px-4 py-4 align-top text-muted">{{ $change['previous'] }}</td><td class="whitespace-pre-wrap break-words bg-[#fff7fb] px-4 py-4 align-top">{{ $change['current'] }}</td></tr>
+                                    @empty
+                                        <tr><td colspan="3" class="px-4 py-6 text-center text-muted">No field values recorded.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
+                    <details class="mt-5 rounded-lg border border-line text-xs">
+                        <summary class="cursor-pointer px-4 py-3 font-medium">Original stored values</summary>
+                        <div class="grid min-w-0 gap-4 border-t border-line p-4 sm:grid-cols-2">
+                            <div class="min-w-0"><h3 class="font-semibold">Previous Values</h3><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-[#f6f7fa] p-3 text-[10px]">{{ json_encode($detail->previous_values ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre></div>
+                            <div class="min-w-0"><h3 class="font-semibold">New Values</h3><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-[#fff7fb] p-3 text-[10px]">{{ json_encode($detail->new_values ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre></div>
+                        </div>
+                    </details>
                 </section>
             </div>
         </div>

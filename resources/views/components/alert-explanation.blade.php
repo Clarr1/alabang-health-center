@@ -23,14 +23,15 @@
         : sprintf($value > 0 && $value < 0.001 ? '%.3e' : '%.4g', $value);
 @endphp
 
-<section class="rounded-lg border border-line bg-white p-4 space-y-5 sm:p-5" aria-label="AI-Generated Explanation" @if ($isGenerating) wire:poll.10s @endif>
-    <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="font-semibold">AI-Generated Explanation</h3>
-        <span class="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-800">{{ ucfirst($alert->ai_status ?? 'Not generated') }}</span>
+<div class="alert-explanation-layout grid items-start gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]" aria-label="AI-Generated Explanation" @if ($isGenerating) wire:poll.10s @endif>
+    <section class="patient-card min-w-0 space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-5">
+        <h3 class="text-lg font-semibold">AI-Generated Explanation</h3>
+        <span class="rounded-full bg-[#eef6ff] px-4 py-1.5 text-xs font-medium text-[#3e658b]">{{ ucfirst($alert->ai_status ?? 'Not generated') }}</span>
     </div>
 
     @if ($isGenerating)
-        <p role="status" class="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+        <p role="status" class="rounded-lg bg-blue-50 p-3 text-sm text-ink">
             {{ $alert->ai_status === 'processing' ? 'Preparing a clear explanation of this alert.' : 'Waiting for the queue worker to generate an explanation.' }}
             @if ($explanation) Your previously saved explanation remains available below. @endif
         </p>
@@ -48,26 +49,26 @@
         <div class="space-y-3">
             <div class="flex flex-wrap items-center gap-2">
                 <p class="text-xs font-semibold uppercase tracking-wide text-muted">Alert Summary</p>
-                @if ($isTestData)<span class="rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">TEST DATA</span>@endif
+                @if ($isTestData)<span class="rounded-full bg-[#fffaed] px-4 py-1.5 text-[11px] font-medium text-[#9b620d]">TEST DATA</span>@endif
             </div>
-            <h4 class="break-words text-xl font-semibold leading-snug">{{ $headline }}</h4>
+            <h4 class="break-words text-2xl font-semibold leading-snug">{{ $headline }}</h4>
             <dl>
                 <dt class="text-xs text-muted">Detected syndrome (saved classification)</dt>
                 <dd class="mt-1 break-words text-sm font-medium">{{ $syndromeName }}</dd>
             </dl>
             @if ($result)
-                <dl class="grid gap-3 sm:grid-cols-3">
-                    <div class="rounded-lg bg-blue-50 p-3">
-                        <dt class="text-xs font-medium text-blue-900">Observed cases</dt>
-                        <dd class="mt-1 text-3xl font-semibold text-blue-900">{{ $result->observed }}</dd>
-                        <dd class="mt-1 text-xs text-blue-900">Reported in this monitoring period</dd>
+                <dl class="grid gap-3 rounded-xl bg-[#fff3f8] p-4 sm:grid-cols-3">
+                    <div class="min-w-0">
+                        <dt class="text-xs font-medium text-ink">Observed cases</dt>
+                        <dd class="mt-1 text-3xl font-semibold text-ink">{{ $result->observed }}</dd>
+                        <dd class="mt-1 text-xs text-ink">Reported in this monitoring period</dd>
                     </div>
-                    <div class="rounded-lg bg-blush p-3">
+                    <div class="min-w-0">
                         <dt class="text-xs font-medium text-muted">Expected cases</dt>
                         <dd class="mt-1 text-2xl font-semibold" title="Saved baseline: {{ $result->expected }}">{{ $result->expected === null ? 'Not recorded' : ($result->expected > 0 && $result->expected < 0.01 ? sprintf('%.3g', $result->expected) : number_format($result->expected, 2)) }}</dd>
                         <dd class="mt-1 text-xs text-muted">Based on historical records</dd>
                     </div>
-                    <div class="rounded-lg bg-blush p-3">
+                    <div class="min-w-0">
                         <dt class="text-xs font-medium text-muted">Monitoring dates</dt>
                         <dd class="mt-2 text-sm font-semibold">{{ $monitoringDates }}</dd>
                     </div>
@@ -91,33 +92,41 @@
             </div>
         @endif
 
-        <div class="rounded-lg bg-blue-50 p-4">
-            <h4 class="text-sm font-semibold text-blue-900">Recommended Actions</h4>
-            <ul class="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-blue-900">
-                @foreach ($explanation['suggested_actions'] as $action)<li class="break-words pl-1">{{ $action }}</li>@endforeach
-            </ul>
-        </div>
+
     @elseif (! $isGenerating && $alert->ai_status !== 'failed')
         <p class="text-sm text-muted">This historical alert predates automatic AI explanations.</p>
     @endif
 
-    <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">
-        <h4 class="text-sm font-semibold">Important Reminder</h4>
-        <p class="mt-2 text-sm leading-relaxed">{{ \App\Services\SyndromicAlertExplainer::DISCLAIMER }}</p>
-    </div>
+
 
     @if ($alert->ai_status === 'completed' && $explanation)
         @can('surveillance-review')
-            <div class="flex flex-wrap items-center gap-3">
-                <button type="button" wire:click="regenerateExplanation({{ $alert->id }}, '{{ $alert->ai_generation_token }}')" wire:confirm="Generate a new explanation using the current wording? Your saved explanation remains available if generation fails." wire:loading.attr="disabled" wire:target="regenerateExplanation" class="patient-button">Regenerate Explanation</button>
+            <div class="flex flex-wrap items-center gap-4 border-t border-line pt-5">
+                <button type="button" wire:click="regenerateExplanation({{ $alert->id }}, '{{ $alert->ai_generation_token }}')" wire:confirm="Generate a new explanation using the current wording? Your saved explanation remains available if generation fails." wire:loading.attr="disabled" wire:target="regenerateExplanation" class="patient-button border-transparent bg-brand-pink text-xs">Regenerate Explanation</button>
                 <p class="text-xs text-muted">Requests a new AI explanation. Refreshing this page keeps the saved version.</p>
             </div>
         @endcan
     @endif
 
+    </section>
+    <aside class="min-w-0 space-y-5" aria-label="Recommended investigation actions">
+        @if ($explanation)
+            <section class="patient-card">
+                <h3 class="text-lg font-semibold">Recommended Actions</h3><p class="mt-2 text-xs leading-relaxed text-muted">Use the health center's investigation process.</p>
+                <ol class="mt-4 divide-y divide-line">
+                    @foreach ($explanation['suggested_actions'] as $action)
+                        <li class="flex items-start gap-4 py-5"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#fff2f7] text-xs font-semibold text-[#a33864]">{{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span><p class="min-w-0 break-words text-sm leading-relaxed">{{ $action }}</p></li>
+                    @endforeach
+                </ol>
+            </section>
+        @endif
+        <section class="rounded-xl border border-amber-200 bg-[#fffaed] p-5 text-[#9b620d]">
+            <h3 class="text-base font-semibold">Important Reminder</h3><p class="mt-3 text-sm leading-relaxed">{{ \App\Services\SyndromicAlertExplainer::DISCLAIMER }}</p>
+        </section>
+    </aside>
     @if ($result)
-        <details wire:key="explanation-technical-{{ $alert->id }}" wire:ignore.self class="rounded-lg border border-line text-sm">
-            <summary class="cursor-pointer p-4 font-semibold">Technical Details</summary>
+        <details wire:key="explanation-technical-{{ $alert->id }}" wire:ignore.self class="rounded-xl border border-line bg-white text-sm xl:col-span-2">
+            <summary class="cursor-pointer p-5 font-medium">Technical Details <span class="ml-5 text-xs font-normal text-muted">Saved detection and explanation details</span></summary>
             <div class="space-y-4 border-t border-line p-4">
                 <p class="text-xs leading-relaxed text-muted">Saved values from the statistical engine. Display values are rounded for readability; the original calculations remain unchanged. Hover over a probability to see its full saved value.</p>
                 <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -164,4 +173,4 @@
             </div>
         </details>
     @endif
-</section>
+</div>

@@ -106,7 +106,7 @@ it('opens each patient with complete consultation history and linked visit vital
 
     $response = $this->get(route('medical-records.show', ['record' => $patient->patient_id]))
         ->assertOk()->assertSeeLivewire(MedicalRecordDetails::class)
-        ->assertSeeInOrder(['Demographic overview', 'Patient Information', 'Relevant history', 'Latest vital signs', 'Medical history', 'Prescription:'])
+        ->assertSeeInOrder(['Demographic overview', 'Patient Information', 'Relevant history', 'Latest vital signs', 'Medical history', 'Prescription'])
         ->assertSee('View All Details')->assertSee('Doctor\'s Consultation')->assertSee('Vital Signs')
         ->assertSee('RecordedMiddle')->assertSee('09189998888')->assertSee($patient->address)
         ->assertSee($patient->birthdate)->assertSee($patient->registration_date)->assertSee($patient->status)
@@ -117,7 +117,7 @@ it('opens each patient with complete consultation history and linked visit vital
         ->assertSee('150/95')->assertSee('Later visit diagnosis')
         ->assertDontSee('Other patient diagnosis')
         ->assertDontSee('wire:model', false)->assertDontSee('wire:submit', false);
-    expect(substr_count($response->getContent(), 'View All Details'))->toBe(2)
+    expect(substr_count($response->getContent(), 'View All Details'))->toBe(1)
         ->and(substr_count($response->getContent(), 'x-on:open-consultation-modal.window'))->toBe(2)
         ->and($response->getContent())->toContain('consultation-modal-title-'.$record->medical_record_id)
         ->and($response->getContent())->toContain('consultation-modal-title-'.$laterVisit->medical_record_id);
@@ -245,7 +245,7 @@ it('includes standalone measurements in latest vitals and exposes recorded follo
     ]);
 
     $this->actingAs($doctor)->get(route('medical-records.show', ['record' => $record->patient_id]))
-        ->assertOk()->assertSee('Latest vital signs')->assertSee('130/85 mmHg')->assertSee('0 bpm')
+        ->assertOk()->assertSee('Latest vital signs')->assertSeeText('130/85 mmHg')->assertSeeText('0 bpm')
         ->assertSee('Recorded follow-ups')->assertSee('21 Oct 2026')
         ->assertSee('id="record-visits-tab"', false)->assertSee('id="record-vitals-tab"', false)
         ->assertSee('id="record-followups-tab"', false)->assertSee('View original entry')

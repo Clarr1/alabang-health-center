@@ -197,6 +197,11 @@
                     <x-disclosure name="consultation-assessment-{{ $queueId }}" :reveal="$errors->hasAny(['diagnosis', 'diagnosisSelection', 'clinicalNotes.assessment_notes'])" class="patient-card">
                         <summary class="cursor-pointer text-sm font-semibold">Assessment and Diagnosis (A)</summary>
                         <x-clinical-note-fields :fields="['assessment_notes']" />
+                        @can('diagnoses-manage')
+                            <div class="mt-4 flex justify-end">
+                                <button type="button" x-on:click="$dispatch('open-consultation-diagnosis')" aria-haspopup="dialog" class="patient-button bg-brand-pink text-xs">Add Diagnosis</button>
+                            </div>
+                        @endcan
                         <div class="mt-4">
                             <div wire:key="consultation-diagnosis-picker-{{ $queueId }}" x-data="{ open: false }" x-on:keydown.escape.stop.prevent="open = false" x-on:click.outside="open = false">
                                 <label for="diagnosis-search" class="patient-label">Diagnosis <span aria-hidden="true">*</span></label>
@@ -284,6 +289,10 @@
     @else
         <section class="patient-card relative py-12 text-center"><h2 class="text-sm font-semibold">No consultation selected</h2><p class="mt-2 text-xs text-muted">Select a patient from the queue to start consultation.</p></section>
     @endif
+
+    @can('diagnoses-manage')
+        <livewire:diagnosis-management :consultation="true" />
+    @endcan
 
     @if ($showMedicalRecordModal && $this->selectedMedicalRecord)
         <x-medical-record-details :record="$this->selectedMedicalRecord" />

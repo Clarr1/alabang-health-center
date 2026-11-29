@@ -5,6 +5,11 @@ use App\Models\Queue;
 use App\Models\User;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Vite;
+
+beforeEach(function () {
+    Vite::useHotFile(storage_path('framework/sidebar-tests.hot'));
+});
 
 it('uses the shared sidebar on authenticated application pages with one active link', function (string $routeName, string $activeLabel) {
     $user = User::factory()->create(['role' => 'Admin']);
@@ -28,7 +33,6 @@ it('uses the shared sidebar on authenticated application pages with one active l
     'records' => ['medical-records.index', 'Medical Records'],
     'form' => ['doctors-consultation.index', 'Doctor&#039;s Consultation'],
     'follow-ups' => ['follow-ups.index', 'Follow-ups'],
-    'diagnoses' => ['diagnoses.index', 'Diagnosis Management'],
     'accounts' => ['users-roles.index', 'Users &amp; Roles'],
     'profile' => ['profile.edit', 'User profile'],
 ]);
@@ -67,11 +71,7 @@ it('retains role based navigation and uses the same links for desktop and mobile
         $response->assertSee('aria-label="Patient Registration"', false);
         $this->get(route('patient.vital-signs-form'))->assertOk();
     }
-    if ($canConsult) {
-        $response->assertSee('aria-label="Diagnosis Management"', false);
-    } else {
-        $response->assertDontSee('aria-label="Diagnosis Management"', false);
-    }
+    $response->assertDontSee('aria-label="Diagnosis Management"', false);
     if ($role === 'Admin') {
         $response->assertSee('aria-label="Users &amp; Roles"', false);
     } else {
@@ -113,7 +113,6 @@ it('expands the active group and keeps standalone routes outside the dropdowns',
     'medical records' => ['medical-records.index', 'medical'],
     'consultation' => ['doctors-consultation.index', 'medical'],
     'follow-ups' => ['follow-ups.index', 'medical'],
-    'diagnoses' => ['diagnoses.index', 'medical'],
     'dashboard' => ['dashboard', null],
     'queue' => ['queues.index', null],
     'vital signs' => ['patient.vital-signs-form', 'patient-management'],
@@ -136,7 +135,7 @@ it('retains the requested child order and existing standalone navigation positio
     preg_match('/<nav[^>]*aria-label="Main navigation".*?<\/nav>/s', $response->getContent(), $navigation);
     $previousPosition = -1;
     foreach (['Dashboard', 'Patient Management', 'Patient Record', 'Patient Registration',
-        'Vital Signs', 'Medical', 'Medical Records', 'Doctor&#039;s Consultation', 'Follow-ups', 'Diagnosis Management', 'Queue Management', 'Users &amp; Roles'] as $label) {
+        'Vital Signs', 'Medical', 'Medical Records', 'Doctor&#039;s Consultation', 'Follow-ups', 'Queue Management', 'Users &amp; Roles'] as $label) {
         $position = strpos($navigation[0], 'aria-label="'.$label.'"');
         expect($position)->not->toBeFalse()->toBeGreaterThan($previousPosition);
         $previousPosition = $position;

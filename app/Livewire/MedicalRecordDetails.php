@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -29,6 +30,9 @@ class MedicalRecordDetails extends Component
 
     #[Locked]
     public bool $fullHistory = false;
+
+    #[Locked]
+    public bool $familyMedicalContext = false;
 
     #[Locked]
     public int $patientId;
@@ -69,10 +73,14 @@ class MedicalRecordDetails extends Component
         $this->familyHouseholdId = $familyHouseholdId;
         $this->embedded = $embedded;
         $this->fullHistory = request()->routeIs('medical-records.history');
+        $this->familyMedicalContext = request()->routeIs('medical-records.families.members.show');
         $patient = $this->contextPatient();
         $this->backUrl = $familyHouseholdId === null || Gate::denies('queue-view') ? route('medical-records.index', request()->only(['search', 'fromDate', 'toDate', 'page'])) : route('families.show', $familyHouseholdId);
         if ($this->fullHistory) {
             $this->backUrl = route('medical-records.show', $record);
+        }
+        if ($this->familyMedicalContext) {
+            $this->backUrl = route('medical-records.families.show', $familyHouseholdId);
         }
         if ($familyHouseholdId !== null) {
             app(PatientRegistration::class)->audit($patient, 'family-member-record-accessed', ['household_id' => $familyHouseholdId], $familyHouseholdId);
@@ -129,11 +137,32 @@ class MedicalRecordDetails extends Component
             ]);
         } else {
             $this->validate([
-                'correctedField' => ['required', 'string', 'max:100'],
+                'correctedField' => ['required', 'string', Rule::in(array_keys($this->correctionFieldOptions()))],
                 'correctedValue' => ['required', 'string', 'max:10000'],
                 'correctionReason' => ['required', 'string', 'min:3', 'max:1000'],
                 'supervisingPhysicianId' => ['nullable', 'integer', 'exists:users,user_id'],
             ]);
+
+            if (str_starts_with($this->correctedField, 'vital_signs.')) {
+                $field = substr($this->correctedField, strlen('vital_signs.'));
+                $rules = match ($field) {
+                    'blood_pressure' => ['regex:/^[0-9]{1,3}\/[0-9]{1,3}$/D', function (string $attribute, mixed $value, \Closure $fail): void {
+                        if (preg_match('/^([0-9]+)\/([0-9]+)$/D', (string) $value, $matches) === 1 && ((int) $matches[1] < 1 || (int) $matches[1] > 300 || (int) $matches[2] < 1 || (int) $matches[2] > 200 || (int) $matches[2] >= (int) $matches[1])) {
+                            $fail('Enter a valid systolic/diastolic pressure in mmHg.');
+                        }
+                    }],
+                    'temperature' => ['numeric', 'between:25,45'],
+                    'pulse_rate' => ['integer', 'between:0,220'],
+                    'respiratory_rate' => ['integer', 'between:0,80'],
+                    'height' => ['numeric', 'between:20,300'],
+                    'weight' => ['numeric', 'between:0.1,500'],
+                    'bmi' => ['numeric', 'between:0,999.9'],
+                    'oxygen_saturation' => ['numeric', 'between:0,100'],
+                    'waistline' => ['numeric', 'gt:0', 'max:300'],
+                    default => ['string', 'max:255'],
+                };
+                $this->validate(['correctedValue' => ['required', ...$rules]]);
+            }
 
             if ($this->approvalRequired && $this->supervisingPhysicianId === null) {
                 $this->addError('supervisingPhysicianId', 'Select a supervising physician for approval.');
@@ -216,13 +245,6 @@ class MedicalRecordDetails extends Component
     public function correctionFieldOptions(): array
     {
         return [
-            'first_name' => 'Patient: First Name',
-            'middle_name' => 'Patient: Middle Name',
-            'last_name' => 'Patient: Last Name',
-            'birthdate' => 'Patient: Birthdate',
-            'sex' => 'Patient: Sex',
-            'address' => 'Patient: Address',
-            'contact_number' => 'Patient: Contact Number',
             'diagnosis' => 'Assessment / Diagnosis',
             'chief_complaint' => 'Chief Complaint',
             'symptoms' => 'Symptoms',
@@ -231,6 +253,17 @@ class MedicalRecordDetails extends Component
             'treatment' => 'Treatment Plan',
             'prescription' => 'Prescription',
             'physical_examination' => 'Physical Examination',
+            'vital_signs.blood_pressure' => 'Vital Signs: Blood Pressure (mmHg)',
+            'vital_signs.temperature' => 'Vital Signs: Temperature (°C)',
+            'vital_signs.pulse_rate' => 'Vital Signs: Pulse (bpm)',
+            'vital_signs.respiratory_rate' => 'Vital Signs: Respiratory Rate (breaths/min)',
+            'vital_signs.height' => 'Vital Signs: Height (cm)',
+            'vital_signs.weight' => 'Vital Signs: Weight (kg)',
+            'vital_signs.bmi' => 'Vital Signs: BMI',
+            'vital_signs.oxygen_saturation' => 'Vital Signs: Oxygen Saturation (%)',
+            'vital_signs.waistline' => 'Vital Signs: Waistline (cm)',
+            'vital_signs.nutritional_status' => 'Vital Signs: Nutritional Status',
+            'vital_signs.nutrition_assessment_method' => 'Vital Signs: Nutrition Assessment Method',
         ];
     }
 
@@ -242,10 +275,13 @@ class MedicalRecordDetails extends Component
             return [null, null];
         }
 
-        if (str_starts_with($options[$field], 'Patient: ')) {
-            $patient = $record->patient()->firstOrFail();
+        if (str_starts_with($field, 'vital_signs.')) {
+            $vitalSign = $record->vitalSign()->where('patient_id', $record->patient_id)->first();
+            if ($vitalSign === null) {
+                return [null, null];
+            }
 
-            return [$options[$field], $patient->getAttribute($field)];
+            return [$options[$field], $vitalSign->getAttribute(substr($field, strlen('vital_signs.')))];
         }
 
         $medicalFields = ['diagnosis', 'chief_complaint', 'consultation_notes', 'assessment_notes', 'treatment', 'prescription', 'physical_examination'];

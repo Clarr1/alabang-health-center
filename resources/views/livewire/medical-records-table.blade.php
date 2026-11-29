@@ -10,6 +10,7 @@
         @endcan
     </div>
 
+    <x-medical-record-nav />
     <section class="patient-card relative mb-5" aria-label="Medical record search and filters">
         <div class="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
             <div>

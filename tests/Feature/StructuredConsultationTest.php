@@ -80,6 +80,18 @@ it('searches active catalogs and selects an existing primary diagnosis', functio
     expect(MedicalRecord::sole()->diagnosis_id)->toBe($diagnosis->id)->and(MedicalRecord::sole()->diagnosis)->toBe('Seasonal allergies');
 });
 
+it('selects a diagnosis created in the modal without clearing consultation notes', function () {
+    [, , $component] = structuredConsultation();
+    $diagnosis = Diagnosis::factory()->create(['name' => 'Diagnosis from modal']);
+    $component->assertSee('Add Diagnosis')
+        ->set('clinicalNotes.assessment_notes', 'Assessment in progress')
+        ->dispatch('consultation-diagnosis-created', diagnosisId: $diagnosis->id)
+        ->assertSet('catalogDiagnosisId', $diagnosis->id)
+        ->assertSet('diagnosis', 'Diagnosis from modal')
+        ->assertSet('clinicalNotes.assessment_notes', 'Assessment in progress')
+        ->assertSet('treatment', 'Rest and hydration');
+});
+
 it('validates existing custom entries before adding another symptom', function () {
     [, $queue, $component] = structuredConsultation();
     $component->set('customSymptoms', [['name' => 'Invalid entry']])->set('customSymptom', 'Dry eyes')

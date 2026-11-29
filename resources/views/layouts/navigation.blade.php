@@ -55,8 +55,8 @@
                 @endcan
             </x-sidebar-group>
         @endcan
-        @canany(['medical-records-view', 'queue-consult', 'follow-ups-manage', 'diagnoses-manage'])
-            <x-sidebar-group id="medical" label="Medical" :active="request()->routeIs('medical-records.*', 'doctors-consultation.*', 'queues.consultation', 'follow-ups.*', 'diagnoses.*')">
+        @canany(['medical-records-view', 'queue-consult', 'follow-ups-manage'])
+            <x-sidebar-group id="medical" label="Medical" :active="request()->routeIs('medical-records.*', 'doctors-consultation.*', 'queues.consultation', 'follow-ups.*')">
                 <x-slot:icon><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></x-slot:icon>
                 @can('medical-records-view')
                     <x-sidebar-link :href="route('medical-records.index')" :active="request()->routeIs('medical-records.*')" label="Medical Records" :nested="true">
@@ -74,11 +74,6 @@
                     </x-sidebar-link>
                     <x-sidebar-link :href="route('doctor-schedule.index')" :active="request()->routeIs('doctor-schedule.*')" label="Doctor's Schedule" :nested="true">
                         <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18M12 14v5m-2.5-2.5h5" />
-                    </x-sidebar-link>
-                @endcan
-                @can('diagnoses-manage')
-                    <x-sidebar-link :href="route('diagnoses.index')" :active="request()->routeIs('diagnoses.*')" label="Diagnosis Management" :nested="true">
-                        <path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4" />
                     </x-sidebar-link>
                 @endcan
             </x-sidebar-group>

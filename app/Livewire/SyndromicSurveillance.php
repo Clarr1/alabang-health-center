@@ -58,14 +58,19 @@ class SyndromicSurveillance extends Component
 
     public string $reviewerId = '';
 
-    public function mount(): void
+    public function mount(?int $alertId = null): void
     {
         Gate::authorize('surveillance-view');
         $this->section = match (request()->route()?->getName()) {
             'surveillance.alerts' => 'alerts',
+            'surveillance.investigation' => 'investigation',
             'surveillance.history' => 'history',
             default => 'overview',
         };
+        if ($this->section === 'investigation') {
+            abort_if($alertId === null, 404);
+            $this->openAlert($alertId);
+        }
         if ($this->section === 'alerts' && request()->integer('alert') > 0) {
             $this->openAlert(request()->integer('alert'));
         }
@@ -145,6 +150,11 @@ class SyndromicSurveillance extends Component
 
     public function closeAlert(): void
     {
+        if ($this->section === 'investigation') {
+            $this->redirectRoute('surveillance.alerts', navigate: true);
+
+            return;
+        }
         $this->selectedAlertId = null;
     }
 
@@ -183,6 +193,10 @@ class SyndromicSurveillance extends Component
     public function render(): View
     {
         Gate::authorize('surveillance-view');
+        if ($this->section === 'investigation') {
+            Gate::authorize('surveillance-review');
+            abort_if($this->selectedAlertId === null, 404);
+        }
         $summaryColumns = ['id', 'surveillance_run_id', 'syndrome_category_id', 'syndrome_name', 'observed', 'expected', 'outcome',
             DB::raw("json_object('minimum_case_threshold', json_extract(calculation, '$.minimum_case_threshold'), 'threshold_reached', json_extract(calculation, '$.threshold_reached')) as calculation"),
         ];
@@ -258,6 +272,6 @@ class SyndromicSurveillance extends Component
             'runs' => $this->section === 'history' && Gate::allows('surveillance-manage') ? $this->dateFilters($runs, 'window_end')->latest('id')->limit(20)->get() : collect(),
             'trends' => $trends,
             'legacyAlerts' => Gate::allows('surveillance-review') ? SurveillanceAlert::whereNull('surveillance_result_id')->latest('id')->limit(20)->get() : collect(),
-        ]);
+        ])->title($this->section === 'investigation' ? 'Alert investigation' : 'Syndromic Surveillance');
     }
 }

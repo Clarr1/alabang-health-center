@@ -83,6 +83,46 @@ it('does not expose audit mutations through the application model', function () 
     expect(fn () => $audit->delete())->toThrow(LogicException::class);
 });
 
+it('compares audit fields with Manila timestamps without changing stored values', function () {
+    $admin = User::factory()->create(['role' => 'Admin']);
+    $audit = AuditLog::forceCreate([
+        'user_id' => $admin->getKey(), 'user_name' => $admin->name, 'action' => 'UPDATE',
+        'module' => 'Queue Management', 'record_type' => 'Queue', 'record_id' => '2237',
+        'record_description' => 'Queue #2237 for Patient #5',
+        'changed_fields' => ['status', 'completed_at'],
+        'previous_values' => ['status' => 'In Consultation', 'completed_at' => null],
+        'new_values' => ['status' => 'Completed', 'completed_at' => '2026-11-28 12:08:20'],
+        'created_at' => '2026-11-28 12:08:20',
+    ]);
+    $storedValues = $audit->fresh()->getRawOriginal();
+    $component = Livewire::actingAs($admin)->test(AuditLogs::class)->call('viewDetails', $audit->id)
+        ->assertSee('2026-11-28 20:08:20 PHT')->assertSee('Not set')->assertSee('Completed at')
+        ->assertSee('Original stored values')->assertSee('2026-11-28 12:08:20');
+    expect($component->get('auditChanges'))->toBe([
+        ['field' => 'status', 'label' => 'Status', 'previous' => 'In Consultation', 'current' => 'Completed'],
+        ['field' => 'completed_at', 'label' => 'Completed at', 'previous' => 'Not set', 'current' => '2026-11-28 20:08:20 PHT'],
+    ])->and($audit->fresh()->getRawOriginal())->toBe($storedValues);
+});
+
+it('preserves missing null false zero nested values and explicit timestamp offsets in comparisons', function () {
+    $admin = User::factory()->create(['role' => 'Admin']);
+    $audit = AuditLog::forceCreate([
+        'user_id' => $admin->getKey(), 'user_name' => $admin->name, 'action' => 'UPDATE',
+        'module' => 'Medical', 'record_type' => 'MedicalRecord', 'record_id' => '1', 'record_description' => 'Test comparison',
+        'changed_fields' => ['enabled', 'count', 'notes', 'approved_at', 'birthdate'],
+        'previous_values' => ['enabled' => false, 'count' => 0, 'notes' => null],
+        'new_values' => ['enabled' => true, 'count' => 1, 'notes' => '', 'approved_at' => '2026-11-28T20:08:20+08:00', 'birthdate' => '1990-01-01', 'findings' => ['skin' => ['Normal']]],
+        'created_at' => now(),
+    ]);
+    $component = Livewire::actingAs($admin)->test(AuditLogs::class)->call('viewDetails', $audit->id);
+    $changes = collect($component->get('auditChanges'))->keyBy('field');
+    expect($changes['enabled']['previous'])->toBe('No')->and($changes['enabled']['current'])->toBe('Yes')
+        ->and($changes['count']['previous'])->toBe('0')->and($changes['notes']['previous'])->toBe('Not set')
+        ->and($changes['notes']['current'])->toBe('Empty value')->and($changes['approved_at']['previous'])->toBe('Not recorded')
+        ->and($changes['approved_at']['current'])->toBe('2026-11-28 20:08:20 PHT')
+        ->and($changes['birthdate']['current'])->toBe('1990-01-01')->and($changes['findings']['current'])->toContain('Normal');
+});
+
 it('supports searching, filtering, details, and pagination', function () {
     $admin = User::factory()->create(['role' => 'Admin']);
     $patient = PatientInformation::factory()->create(['address' => 'Filterable address']);
