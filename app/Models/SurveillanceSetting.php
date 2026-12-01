@@ -8,9 +8,11 @@ class SurveillanceSetting extends Model
 {
     protected $guarded = ['id'];
 
+    protected $hidden = ['sms'];
+
     protected function casts(): array
     {
-        return ['values' => 'array'];
+        return ['values' => 'array', 'sms' => 'encrypted:array'];
     }
 
     /** @return array<string, mixed> */

@@ -3,6 +3,7 @@
 use App\Http\Controllers\PatientCardController;
 use App\Http\Controllers\PatientMedicalRecordPdfController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportExportController;
 use App\Livewire\AdminDashboard;
 use App\Livewire\AuditLogs;
 use App\Livewire\DetectionSettings;
@@ -18,6 +19,7 @@ use App\Livewire\PatientInformationForm;
 use App\Livewire\PatientTable;
 use App\Livewire\QueueDisplay;
 use App\Livewire\QueueManagement;
+use App\Livewire\ReportsAnalytics;
 use App\Livewire\SyndromeManagement;
 use App\Livewire\SyndromicSurveillance;
 use App\Livewire\UsersRoles;
@@ -29,6 +31,9 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/reports', ReportsAnalytics::class)->middleware('can:reports-view')->name('reports.index');
+    Route::get('/reports/print', [ReportExportController::class, 'print'])->middleware('can:reports-view')->name('reports.print');
+    Route::get('/reports/pdf', [ReportExportController::class, 'download'])->middleware('can:reports-view')->name('reports.pdf');
     Route::get('/syndromic-surveillance', SyndromicSurveillance::class)->middleware('can:surveillance-view')->name('surveillance.index');
     Route::get('/syndromic-surveillance/alerts', SyndromicSurveillance::class)->middleware('can:surveillance-view')->name('surveillance.alerts');
     Route::get('/syndromic-surveillance/alerts/{alertId}/investigation', SyndromicSurveillance::class)->whereNumber('alertId')->middleware('can:surveillance-review')->name('surveillance.investigation');

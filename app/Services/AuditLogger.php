@@ -35,6 +35,8 @@ class AuditLogger
         'api_token',
         'access_token',
         'secret',
+        'sms',
+        'sms_notification',
     ];
 
     /** @var array<class-string<Model>, string> */

@@ -33,7 +33,14 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-4">{{ $logs->links() }}</div>
+        <nav class="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label="Audit logs pagination">
+            <p class="text-xs text-muted">Showing {{ $logs->firstItem() ?? 0 }}&ndash;{{ $logs->lastItem() ?? 0 }} of {{ number_format($logs->total()) }} entries</p>
+            <div class="flex items-center gap-2">
+                <button type="button" wire:click="previousPage" wire:loading.attr="disabled" @disabled($logs->onFirstPage()) class="patient-button px-3 py-2 text-xs disabled:cursor-not-allowed disabled:bg-[#f1f3f7]">Previous</button>
+                <span aria-current="page" aria-label="Current page {{ $logs->currentPage() }}" class="rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold">{{ $logs->currentPage() }}</span>
+                <button type="button" wire:click="nextPage" wire:loading.attr="disabled" @disabled(! $logs->hasMorePages()) class="patient-button px-3 py-2 text-xs disabled:cursor-not-allowed disabled:bg-[#f1f3f7]">Next page</button>
+            </div>
+        </nav>
     </section>
     @if ($this->selectedAudit)
         @php($detail = $this->selectedAudit)
@@ -49,13 +56,17 @@
                     </dl>
                     <div class="mt-6">
                         <h3 class="text-sm font-semibold">Changed Fields</h3>
-                        <p class="mt-1 text-xs leading-relaxed text-muted">Timestamps are displayed in Asia/Manila (PHT). Original stored values are preserved below.</p>
+                        <p class="mt-1 text-xs leading-relaxed text-muted">Compare the values before and after this action. Dates and times use Asia/Manila (PHT).</p>
                         <div class="mt-3 overflow-x-auto rounded-lg border border-line" tabindex="0" role="region" aria-label="Audit value comparison">
                             <table class="w-full min-w-[520px] table-fixed text-left text-xs">
                                 <thead class="bg-[#f6f7fa]"><tr><th scope="col" class="w-1/4 px-4 py-3 font-semibold">Field</th><th scope="col" class="px-4 py-3 font-semibold">Previous Values</th><th scope="col" class="px-4 py-3 font-semibold">New Values</th></tr></thead>
                                 <tbody class="divide-y divide-line">
                                     @forelse ($this->auditChanges as $change)
-                                        <tr><th scope="row" class="px-4 py-4 align-top font-medium"><span class="block break-words">{{ $change['label'] }}</span><span class="mt-1 block break-all text-[10px] font-normal text-muted">{{ $change['field'] }}</span></th><td class="whitespace-pre-wrap break-words px-4 py-4 align-top text-muted">{{ $change['previous'] }}</td><td class="whitespace-pre-wrap break-words bg-[#fff7fb] px-4 py-4 align-top">{{ $change['current'] }}</td></tr>
+                                        <tr>
+                                            <th scope="row" class="break-words px-4 py-4 align-top font-medium">{{ $change['label'] }}</th>
+                                            <td class="whitespace-pre-wrap break-words px-4 py-4 align-top text-muted">@if ($change['field'] === 'status')<span class="inline-block rounded-lg bg-[#f6f7fa] px-3 py-1.5 font-medium">{{ $change['previous'] }}</span>@else{{ $change['previous'] }}@endif</td>
+                                            <td class="whitespace-pre-wrap break-words bg-[#fff7fb] px-4 py-4 align-top">@if ($change['field'] === 'status')<span class="inline-block rounded-lg bg-[#fce5ee] px-3 py-1.5 font-medium text-[#a33864]">{{ $change['current'] }}</span>@else{{ $change['current'] }}@endif</td>
+                                        </tr>
                                     @empty
                                         <tr><td colspan="3" class="px-4 py-6 text-center text-muted">No field values recorded.</td></tr>
                                     @endforelse
@@ -63,13 +74,6 @@
                             </table>
                         </div>
                     </div>
-                    <details class="mt-5 rounded-lg border border-line text-xs">
-                        <summary class="cursor-pointer px-4 py-3 font-medium">Original stored values</summary>
-                        <div class="grid min-w-0 gap-4 border-t border-line p-4 sm:grid-cols-2">
-                            <div class="min-w-0"><h3 class="font-semibold">Previous Values</h3><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-[#f6f7fa] p-3 text-[10px]">{{ json_encode($detail->previous_values ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre></div>
-                            <div class="min-w-0"><h3 class="font-semibold">New Values</h3><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-[#fff7fb] p-3 text-[10px]">{{ json_encode($detail->new_values ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</pre></div>
-                        </div>
-                    </details>
                 </section>
             </div>
         </div>

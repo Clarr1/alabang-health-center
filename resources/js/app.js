@@ -1,5 +1,6 @@
 import { Livewire, Alpine } from '../../vendor/livewire/livewire/dist/livewire.esm';
 import surveillanceOverviewCharts from './surveillance-overview';
+import reportChart from './report-chart';
 import { installFormExperience } from './form-experience';
 import formProgress from './form-progress';
 import { installFloatingLabels } from './floating-labels';
@@ -7,6 +8,7 @@ import { installFloatingLabels } from './floating-labels';
 Alpine.data('formProgress', formProgress);
 
 Alpine.data('surveillanceCharts', surveillanceOverviewCharts);
+Alpine.data('reportChart', reportChart);
 
 Alpine.data('sidebarNavigation', () => ({
     collapsed: false,

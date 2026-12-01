@@ -88,6 +88,11 @@
                 <path d="M3 12h4l3-8 4 16 3-8h4M3 21h18" />
             </x-sidebar-link>
         @endcan
+        @can('reports-view')
+            <x-sidebar-link :href="route('reports.index')" :active="request()->routeIs('reports.*')" label="Reports & Analytics">
+                <path d="M4 3v18h17M8 16v-5m5 5V7m5 9V4" />
+            </x-sidebar-link>
+        @endcan
         @can('manage-accounts')
             <x-sidebar-link :href="route('users-roles.index')" :active="request()->routeIs('users-roles.*')" label="Users & Roles">
                 <circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 7h6m-3-3v6M17 16h5m-5 4h5"/>

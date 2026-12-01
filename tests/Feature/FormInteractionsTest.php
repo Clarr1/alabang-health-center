@@ -9,6 +9,7 @@ use App\Models\MedicalRecord;
 use App\Models\PatientInformation;
 use App\Models\Queue;
 use App\Models\Symptom;
+use App\Models\SyndromeCategory;
 use App\Models\User;
 use App\Services\IndividualTreatmentRecord;
 use Database\Factories\VitalSignFactory;
@@ -140,11 +141,47 @@ it('retains profile selections and dose row identities while conditional fields 
 
 it('renders separate syndrome checkbox arrays and single selection sensitivity controls', function () {
     Livewire::actingAs(User::factory()->create(['role' => 'Admin']));
-    $syndromes = Livewire::test(SyndromeManagement::class)->assertSet('symptomIds', []);
+    $syndromes = Livewire::test(SyndromeManagement::class)->call('newDefinition')->assertSet('symptomIds', []);
     saveInteractionFixture('syndromes', ['html' => interactionHtml($syndromes), 'responses' => []]);
     $settings = Livewire::test(DetectionSettings::class);
     saveInteractionFixture('settings', ['html' => interactionHtml($settings), 'responses' => []]);
 });
+
+it('opens validates saves and resets the syndrome definition modal', function () {
+    Livewire::actingAs(User::factory()->create(['role' => 'Admin']));
+    SyndromeCategory::factory()->create(['name' => 'Febrile Syndrome', 'description' => 'Monitor fever and associated symptoms.', 'is_active' => true]);
+    SyndromeCategory::factory()->create(['name' => 'Respiratory Syndrome', 'description' => 'Monitor respiratory symptom patterns.', 'is_active' => false]);
+    $form = Livewire::test(SyndromeManagement::class)
+        ->assertSet('showForm', false)->assertDontSee('id="syndrome-name"', false)
+        ->assertSee('2 categories')->assertSee('1 active');
+    $fixture = ['html' => interactionHtml($form), 'responses' => []];
+    $form->call('newDefinition')->assertSet('showForm', true)->assertSee('role="dialog"', false);
+    $fixture['responses']['open'] = interactionResponse($form);
+    $form->call('closeForm')->assertSet('showForm', false);
+    $fixture['responses']['close'] = interactionResponse($form);
+    saveInteractionFixture('syndrome-directory', $fixture);
+
+    $form->call('newDefinition')->call('saveDefinition')->assertHasErrors(['name'])
+        ->assertSet('showForm', true)
+        ->set('name', 'Modal syndrome category')
+        ->set('symptomIds', [Symptom::where('name', 'Fever')->value('id')])
+        ->set('rationale', 'A test clinical definition requiring approval.')
+        ->call('saveDefinition')->assertHasNoErrors()->assertSet('showForm', false);
+
+    $category = SyndromeCategory::where('name', 'Modal syndrome category')->sole();
+    expect($category->rules()->sole()->approved_at)->toBeNull();
+    $form->call('edit', $category->id)->assertSet('showForm', true)->assertSet('name', $category->name)
+        ->set('name', 'Unsaved change')->call('closeForm')
+        ->assertSet('showForm', false)->assertSet('name', '')->assertSet('categoryId', null)
+        ->call('newDefinition')->assertSet('name', '')->assertSet('symptomIds', []);
+    expect($category->fresh()->name)->toBe('Modal syndrome category');
+});
+
+it('does not allow clinical reviewers to open the category editor', function (string $action) {
+    Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))
+        ->test(SyndromeManagement::class)->assertDontSee('Create syndrome category')
+        ->call($action)->assertForbidden();
+})->with(['newDefinition', 'closeForm']);
 
 it('allows interactive dropdown content inside a modal without closing either parent', function () {
     $this->actingAs(User::factory()->create(['role' => 'Admin']));

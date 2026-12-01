@@ -63,6 +63,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Gate::define('audit-log-view', fn (User $user): bool => $user->is_active && $user->role === 'Admin');
+        Gate::define('reports-view', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
 
         $observer = app(AuditLogObserver::class);
         foreach ([

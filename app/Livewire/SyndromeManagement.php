@@ -20,6 +20,8 @@ class SyndromeManagement extends Component
     #[Locked]
     public ?int $categoryId = null;
 
+    public bool $showForm = false;
+
     public string $name = '';
 
     public string $description = '';
@@ -55,6 +57,7 @@ class SyndromeManagement extends Component
         $this->appliesFrom = $rule?->applies_from->setTimezone('Asia/Manila')->toDateString() ?? now('Asia/Manila')->toDateString();
         $this->rationale = '';
         $this->resetValidation();
+        $this->showForm = true;
     }
 
     public function newDefinition(): void
@@ -63,6 +66,13 @@ class SyndromeManagement extends Component
         $this->reset('categoryId', 'name', 'description', 'isActive', 'symptomIds', 'minimumMatches', 'rationale');
         $this->appliesFrom = now('Asia/Manila')->toDateString();
         $this->resetValidation();
+        $this->showForm = true;
+    }
+
+    public function closeForm(): void
+    {
+        $this->newDefinition();
+        $this->showForm = false;
     }
 
     public function saveDefinition(): void
@@ -74,6 +84,7 @@ class SyndromeManagement extends Component
             'applies_from' => $this->appliesFrom, 'rationale' => $this->rationale,
         ], $this->categoryId);
         $this->newDefinition();
+        $this->showForm = false;
         session()->flash('surveillance-status', 'Definition saved as an unreviewed version. Approval is required before use.');
     }
 

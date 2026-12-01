@@ -5,7 +5,12 @@ use App\Models\AuditLog;
 use App\Models\PatientInformation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Vite;
 use Livewire\Livewire;
+
+beforeEach(function () {
+    Vite::useHotFile(storage_path('framework/audit-tests.hot'));
+});
 
 it('allows only active administrators to view the audit log', function (string $role, int $status) {
     $user = User::factory()->create(['role' => $role]);
@@ -97,11 +102,30 @@ it('compares audit fields with Manila timestamps without changing stored values'
     $storedValues = $audit->fresh()->getRawOriginal();
     $component = Livewire::actingAs($admin)->test(AuditLogs::class)->call('viewDetails', $audit->id)
         ->assertSee('2026-11-28 20:08:20 PHT')->assertSee('Not set')->assertSee('Completed at')
-        ->assertSee('Original stored values')->assertSee('2026-11-28 12:08:20');
+        ->assertDontSee('Original stored values');
     expect($component->get('auditChanges'))->toBe([
         ['field' => 'status', 'label' => 'Status', 'previous' => 'In Consultation', 'current' => 'Completed'],
         ['field' => 'completed_at', 'label' => 'Completed at', 'previous' => 'Not set', 'current' => '2026-11-28 20:08:20 PHT'],
     ])->and($audit->fresh()->getRawOriginal())->toBe($storedValues);
+});
+
+it('shows queue status changes as readable values without duplicate JSON panels', function () {
+    $admin = User::factory()->create(['role' => 'Admin']);
+    $audit = AuditLog::forceCreate([
+        'user_id' => $admin->getKey(), 'user_name' => $admin->name, 'action' => 'UPDATE',
+        'module' => 'Queue Management', 'record_type' => 'Queue', 'record_id' => '2240',
+        'record_description' => 'Queue #2240 for Patient #5', 'changed_fields' => ['status'],
+        'previous_values' => ['status' => 'Vital Signs'],
+        'new_values' => ['status' => 'Ready for Consultation'], 'created_at' => now(),
+    ]);
+    $stored = $audit->fresh()->getRawOriginal();
+
+    Livewire::actingAs($admin)->test(AuditLogs::class)->call('viewDetails', $audit->id)
+        ->assertSee('Vital Signs')->assertSee('Ready for Consultation')
+        ->assertSee('Previous Values')->assertSee('New Values')
+        ->assertDontSee('Original stored values')->assertDontSee('<pre', false);
+
+    expect($audit->fresh()->getRawOriginal())->toBe($stored);
 });
 
 it('preserves missing null false zero nested values and explicit timestamp offsets in comparisons', function () {

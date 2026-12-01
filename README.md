@@ -59,7 +59,7 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 
 ## Syndromic surveillance (development)
 
-The dedicated **Syndromic Surveillance** page monitors verified residents of Barangay Alabang, Muntinlupa City. It stores signals for internal review only. It does not diagnose disease, certify clinical rules, or confirm outbreaks. This module sends no mail, SMS, Laravel notifications, or external HTTP requests. Existing follow-up SMS functionality is separate and unchanged.
+The dedicated **Syndromic Surveillance** page monitors verified residents of Barangay Alabang, Muntinlupa City. It stores signals for internal review. It does not diagnose disease, certify clinical rules, or confirm outbreaks. Admin can enable queued CHO SMS notifications for new statistically significant alerts; see [SMS notification setup](SMS_NOTIFICATIONS.md). SMS is disabled by default and requires verified configuration.
 
 ### Setup
 
@@ -90,7 +90,7 @@ On Windows, create a recurring Task Scheduler task invoking `php.exe` with `arti
 
 The scheduled `surveillance:detect --scheduled` command checks the database-configured detection interval (60 minutes by default), with scheduler and shared cache locks preventing overlap. The cache backend must be persistent and shared across scheduler/application processes; use the project's database or Redis cache in deployment. Do not use an array cache outside tests. A detection lock expires after 60 minutes; configure execution limits below that duration. Failed runs retain an error record and report details to the application log; related results, classifications, and alerts roll back atomically. Investigate failures and retry; no operations are silently discarded.
 
-The scheduled task performs detection synchronously, so **no queue worker is required for surveillance**. Existing follow-up queue workers remain separate. A manually initiated CLI evaluation is available with `php artisan surveillance:detect` (logged as **Console**); administrators can also use **Run manual detection** (logged as **Manual**, including the initiating account). Scheduled runs are logged as **Scheduled**. Repeated page visits do not run detection.
+The scheduled task performs detection synchronously. SMS notifications require the dedicated database queue worker described in [SMS notification setup](SMS_NOTIFICATIONS.md). Existing follow-up queue workers remain separate. A manually initiated CLI evaluation is available with `php artisan surveillance:detect` (logged as **Console**); administrators can also use **Run manual detection** (logged as **Manual**, including the initiating account). Scheduled runs are logged as **Scheduled**. Repeated page visits do not run detection.
 
 ### Data and model assumptions
 

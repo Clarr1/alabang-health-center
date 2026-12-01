@@ -7,10 +7,22 @@ use App\Models\Queue;
 use App\Models\User;
 use App\Models\VitalSign;
 use App\Services\QueueWorkflow;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Vite;
 use Livewire\Livewire;
+
+beforeEach(function () {
+    if (getenv('AHC_FORM_BROWSER_FIXTURE') === '1') {
+        Vite::useHotFile(storage_path('framework/queue-display-tests.hot'));
+    }
+});
 
 it('groups all serving and upcoming numbers by service area in numeric order without patient information', function () {
     $staff = User::factory()->create();
+    if (getenv('AHC_FORM_BROWSER_FIXTURE') === '1') {
+        $empty = $this->actingAs($staff)->get(route('queues.display'))->assertOk();
+        File::put(storage_path('app/private/form-interaction-queue-display-empty.json'), json_encode(['html' => $empty->getContent(), 'responses' => []], JSON_THROW_ON_ERROR));
+    }
     $patient = PatientInformation::factory()->create(['first_name' => 'PrivatePatientName', 'last_name' => 'PrivateSurname']);
     foreach ([
         [101, 'Waiting'], [2, 'Waiting'], [10, 'Waiting'],
@@ -35,9 +47,12 @@ it('groups all serving and upcoming numbers by service area in numeric order wit
         ->assertDontSee('patient_id')->assertDontSee('patient_information')
         ->assertDontSee('Call Patient')->assertDontSee('Cancel');
 
-    $this->actingAs($staff)->get(route('queues.display'))->assertOk()
+    $response = $this->actingAs($staff)->get(route('queues.display'))->assertOk()
         ->assertSee('Fullscreen')->assertDontSee($staff->name)
         ->assertDontSee('PrivatePatientName');
+    if (getenv('AHC_FORM_BROWSER_FIXTURE') === '1') {
+        File::put(storage_path('app/private/form-interaction-queue-display.json'), json_encode(['html' => $response->getContent(), 'responses' => []], JSON_THROW_ON_ERROR));
+    }
 });
 
 it('refreshes an independent display when staff change queues and removes terminal visits', function () {

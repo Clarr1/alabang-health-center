@@ -1,24 +1,24 @@
 <div class="space-y-5">
-    <section aria-label="Surveillance summary" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <a href="{{ route('surveillance.alerts') }}" wire:navigate class="patient-card group relative overflow-hidden transition-colors hover:border-pink-300">
-            <div class="absolute inset-y-0 left-0 my-3 w-0.5 rounded-full bg-brand-pink" aria-hidden="true"></div>
-            <div class="flex items-center justify-between gap-3"><h2 class="text-xs font-semibold text-muted">Active alerts and signals</h2><span class="rounded-lg bg-pink-50 p-2 max-sm:hidden text-pink-500"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 8v5m0 3h.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></span></div>
-            <p class="mt-1 text-3xl font-semibold tracking-tight">{{ $activeAlerts }}</p><p class="mt-2 text-[11px] leading-relaxed text-muted">{{ $awaitingReview }} {{ $awaitingReview === 1 ? 'alert' : 'alerts' }} requiring review <span aria-hidden="true">·</span> All categories</p>
+    <section aria-label="Surveillance summary" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <a href="{{ route('surveillance.alerts') }}" wire:navigate class="rounded-xl border border-line bg-white px-4 py-5 transition-colors hover:border-pink-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a33864]">
+            <h2 class="text-xs font-normal text-muted">Active alerts and signals</h2>
+            <p class="mt-2 text-[28px] font-semibold leading-none text-ink">{{ $activeAlerts }}</p>
+            <p class="mt-3 text-[10px] text-muted">{{ $awaitingReview }} {{ $awaitingReview === 1 ? 'alert' : 'alerts' }} requiring review <span aria-hidden="true">&middot;</span> All categories</p>
         </a>
-        <article class="patient-card relative overflow-hidden">
-            <div class="absolute inset-y-0 left-0 my-3 w-0.5 rounded-full bg-brand-blue" aria-hidden="true"></div>
-            <div class="flex items-center justify-between gap-3"><h2 class="text-xs font-semibold text-muted">Qualifying cases · 48 hours</h2><span class="rounded-lg bg-sky-50 p-2 max-sm:hidden text-sky-600"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 3h6v4H9zM9 5H6a1 1 0 0 0-1 1v14h14V6a1 1 0 0 0-1-1h-3M8 11h8m-8 4h5"/></svg></span></div>
-            <p class="mt-1 text-3xl font-semibold tracking-tight">{{ $qualifyingCases ?? '—' }}</p><p class="mt-2 text-[11px] leading-relaxed text-muted">Counted once across the selected categories.</p>
+        <article class="rounded-xl border border-line bg-white px-4 py-5">
+            <h2 class="text-xs font-normal text-muted">Qualifying cases &middot; 48 hours</h2>
+            <p class="mt-2 text-[28px] font-semibold leading-none text-ink">{{ $qualifyingCases ?? '—' }}</p>
+            <p class="mt-3 text-[10px] text-muted">Counted once across the selected categories.</p>
         </article>
-        <article class="patient-card relative overflow-hidden">
-            <div class="absolute inset-y-0 left-0 my-3 w-0.5 rounded-full bg-[#a33864]" aria-hidden="true"></div>
-            <div class="flex items-center justify-between gap-3"><h2 class="text-xs font-semibold text-muted">Monitored syndrome categories</h2><span class="rounded-lg bg-blush p-2 max-sm:hidden text-muted"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span></div>
-            <p class="mt-1 text-3xl font-semibold tracking-tight">{{ $monitoredCategories }}</p><p class="mt-2 text-[11px] leading-relaxed text-muted">Currently enabled across Barangay Alabang.</p>
+        <article class="rounded-xl border border-line bg-white px-4 py-5">
+            <h2 class="text-xs font-normal text-muted">Monitored syndrome categories</h2>
+            <p class="mt-2 text-[28px] font-semibold leading-none text-ink">{{ $monitoredCategories }}</p>
+            <p class="mt-3 text-[10px] text-muted">Currently enabled across Barangay Alabang.</p>
         </article>
-        <article class="patient-card relative overflow-hidden">
-            <div class="absolute inset-y-0 left-0 my-3 w-0.5 rounded-full bg-[#cc9b49]" aria-hidden="true"></div>
-            <div class="flex items-center justify-between gap-3"><h2 class="text-xs font-semibold text-muted">Categories reaching minimum</h2><span class="rounded-lg bg-amber-50 p-2 max-sm:hidden text-amber-600"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20h16M7 17V9m5 8V5m5 12v-6M3 8h18"/></svg></span></div>
-            <p class="mt-1 text-3xl font-semibold tracking-tight">{{ $thresholdsReached ?? '—' }}</p><p class="mt-2 text-[11px] leading-relaxed text-muted">In this snapshot. Statistical review still applies.</p>
+        <article class="rounded-xl border border-line bg-white px-4 py-5">
+            <h2 class="text-xs font-normal text-muted">Categories reaching minimum</h2>
+            <p class="mt-2 text-[28px] font-semibold leading-none text-ink">{{ $thresholdsReached ?? '—' }}</p>
+            <p class="mt-3 text-[10px] text-muted">In this snapshot. Statistical review still applies.</p>
         </article>
     </section>
 

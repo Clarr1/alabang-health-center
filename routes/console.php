@@ -43,3 +43,5 @@ Artisan::command('users:set-role {email} {role}', function (): int {
 Schedule::command('follow-ups:dispatch')->everyMinute()->withoutOverlapping();
 
 Schedule::command('surveillance:detect --scheduled')->everyMinute()->withoutOverlapping(60);
+
+Schedule::command('surveillance:sms')->everyMinute()->withoutOverlapping();

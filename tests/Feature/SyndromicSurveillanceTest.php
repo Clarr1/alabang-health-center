@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\GenerateAlertExplanation;
+use App\Jobs\SendSurveillanceSms;
 use App\Livewire\MedicalRecordsForm;
 use App\Livewire\SyndromeManagement;
 use App\Livewire\SyndromicSurveillance;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\SurveillanceAdministration;
 use App\Services\SurveillanceEngine;
 use App\Services\SurveillanceReview;
+use App\Services\SurveillanceSms;
 use App\Services\SyndromeClassifier;
 use Carbon\CarbonImmutable;
 use Database\Factories\MedicalRecordFactory;
@@ -802,3 +804,18 @@ it('reuses batch loaded classification evidence without per-record database quer
     }
     expect($cases->sole()->matches)->toBeTrue()->and($queries)->toBeEmpty();
 });
+
+it('queues SMS from actual scheduled detection only for a new statistically significant alert', function (int $currentCount, int $expectedMessages) {
+    QueueFacade::fake();
+    simulatedSurveillanceBaseline($currentCount);
+    config(['textbee.enabled' => true, 'textbee.api_key' => 'test-key', 'textbee.device_id' => 'test-device']);
+    app(SurveillanceSms::class)->saveSettings([
+        'enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false,
+    ]);
+    Http::preventStrayRequests();
+    Http::fake();
+    app(SurveillanceEngine::class)->run('scheduled');
+    app(SurveillanceEngine::class)->run('scheduled');
+    QueueFacade::assertPushed(SendSurveillanceSms::class, $expectedMessages);
+    Http::assertNothingSent();
+})->with(['ordinary monitoring' => [1, 0], 'significant increase' => [10, 1]]);

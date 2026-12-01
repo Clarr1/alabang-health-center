@@ -27,6 +27,43 @@ class TextBee
         return (bool) config('textbee.enabled') && filled(config('textbee.api_key')) && filled(config('textbee.device_id'));
     }
 
+    /** @return array{status: string, outcome: string} */
+    public function checkDevice(): array
+    {
+        if (! $this->configured()) {
+            return ['status' => 'Failed', 'outcome' => 'TextBee disabled or API key/device ID missing.'];
+        }
+        try {
+            $response = $this->client()->get('/gateway/devices/'.rawurlencode(config('textbee.device_id')));
+        } catch (ConnectionException) {
+            return ['status' => 'Pending', 'outcome' => 'Device check connection failed. No send attempted.'];
+        }
+        if (! $response->successful()) {
+            return ['status' => in_array($response->status(), [429, 500, 502, 503, 504], true) ? 'Pending' : 'Failed',
+                'outcome' => match ($response->status()) {
+                    401, 403 => 'Device check rejected credentials/account permissions (HTTP '.$response->status().').',
+                    404 => 'Device not found on this account (HTTP 404).',
+                    default => 'Device check failed (HTTP '.$response->status().'). No send attempted.',
+                }];
+        }
+        if ($response->json('data.enabled') !== true) {
+            return ['status' => 'Failed', 'outcome' => 'Device unavailable or disabled. Enable the Android gateway.'];
+        }
+        $heartbeat = $response->json('data.lastHeartbeat');
+        try {
+            if (is_string($heartbeat) && CarbonImmutable::parse($heartbeat)->lt(now()->subMinutes(90))) {
+                return ['status' => 'Pending', 'outcome' => 'Android heartbeat stale. Check internet, battery restrictions, app and SIM.'];
+            }
+        } catch (\Throwable) {
+            return ['status' => 'Failed', 'outcome' => 'Invalid device heartbeat. Inspect TextBee device health.'];
+        }
+        if ($response->json('data.networkInfo.networkType') === 'none') {
+            return ['status' => 'Pending', 'outcome' => 'Android reports no network. No send attempted.'];
+        }
+
+        return ['status' => 'Ready', 'outcome' => 'Credentials accepted; device enabled. '.($heartbeat ? 'Recent heartbeat. ' : 'No heartbeat; online state unverified. ').'SIM credit, SMS permissions and delivery require a controlled test.'];
+    }
+
     private function client(): PendingRequest
     {
         if (app()->runningUnitTests()) {
@@ -41,13 +78,9 @@ class TextBee
     /** @return array{status: string, outcome: string, batch_id?: string} */
     public function send(string $recipient, string $body): array
     {
-        try {
-            $device = $this->client()->get('/gateway/devices/'.rawurlencode(config('textbee.device_id')));
-            if (! $device->successful() || $device->json('data.enabled') !== true) {
-                return ['status' => 'Failed', 'outcome' => 'Device unavailable or disabled. Verify device and credentials before retrying.'];
-            }
-        } catch (ConnectionException) {
-            return ['status' => 'Failed', 'outcome' => 'Device check failed. No send was attempted; verify connectivity before retrying.'];
+        $device = $this->checkDevice();
+        if ($device['status'] !== 'Ready') {
+            return $device;
         }
         try {
             $response = $this->client()->post('/gateway/send-sms', [
@@ -74,7 +107,7 @@ class TextBee
     }
 
     /** @return array{status: string, outcome: string}|null */
-    public function delivery(string $deviceId, string $batchId, string $recipient): ?array
+    public function delivery(string $deviceId, string $batchId, string $recipient, bool $distinguishSent = false): ?array
     {
         try {
             $response = $this->client()->get('/gateway/devices/'.rawurlencode($deviceId).'/sms-batch/'.rawurlencode($batchId));
@@ -94,6 +127,7 @@ class TextBee
             }
 
             return match ($message['status'] ?? null) {
+                'sent' => ['status' => $distinguishSent ? 'Sent' : 'Submitted', 'outcome' => 'Android device reports carrier accepted the SMS; delivery not confirmed.'],
                 'delivered' => ['status' => 'Delivered', 'outcome' => 'Carrier confirmed delivery.'],
                 'failed' => ['status' => 'Failed', 'outcome' => 'TextBee reports delivery failure. Verify contact and sending device.'],
                 'unknown' => ['status' => 'Submitted', 'outcome' => 'TextBee has no device result yet. Do not resend automatically.'],

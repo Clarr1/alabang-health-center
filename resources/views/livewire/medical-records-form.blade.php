@@ -16,7 +16,7 @@
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
             <button type="button" x-on:click="queueOpen = !queueOpen" x-bind:aria-expanded="queueOpen" aria-controls="consultation-patient-selection" class="patient-button bg-white text-xs">Consultation queue</button>
-            @if ($queueId)<span class="rounded bg-[#e9ebf0] px-2 py-1 text-[11px] font-semibold">{{ $currentQueue?->draft_saved_at ? 'Draft saved '.$currentQueue->draft_saved_at->timezone('Asia/Manila')->format('h:i A') : 'Unsaved' }}</span>@endif
+            @if ($queueId)<span class="inline-flex items-center gap-1.5 rounded-full bg-[#fff2f7] px-3 py-2 text-[10px] font-medium text-[#a33864]"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $currentQueue?->draft_saved_at ? 'Draft saved '.$currentQueue->draft_saved_at->timezone('Asia/Manila')->format('h:i A') : 'Unsaved' }}</span>@endif
         </div>
     </div>
 
@@ -60,45 +60,89 @@
     </section>
 
     @if ($patient && $queueId)
-        <section class="patient-card relative mb-5 flex flex-wrap items-center justify-between gap-4 !py-4" aria-label="Patient Details">
-            <div class="flex min-w-0 items-center gap-3">
-                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-blue text-sm font-semibold" aria-hidden="true">{{ mb_strtoupper(mb_substr($patient->first_name, 0, 1).mb_substr($patient->last_name, 0, 1)) }}</span>
+        <section class="patient-card relative mb-5 flex flex-wrap items-center justify-between gap-5 !p-5" aria-label="Patient Details">
+            <div class="flex min-w-0 items-center gap-4">
+                <x-patient-avatar :sex="$patient->sex" class="h-16 w-16 sm:h-20 sm:w-20" />
                 <div class="min-w-0">
-                    <h2 class="text-sm font-semibold">{{ trim(implode(' ', array_filter([$patient->first_name, $patient->middle_name, $patient->last_name]))) }}</h2>
-                    <p class="mt-1 text-xs leading-relaxed text-muted">Patient #{{ $patient->patient_id }} &middot; Family Number {{ $patient->household?->family_number ?: 'Not recorded' }} &middot; {{ $patient->sex }} &middot; {{ $patient->age ?? 'Not recorded' }} years &middot; {{ \Illuminate\Support\Carbon::parse($patient->birthdate)->format('d M Y') }}</p>
+                    <h2 class="break-words text-lg font-semibold tracking-tight">{{ trim(implode(' ', array_filter([$patient->first_name, $patient->middle_name, $patient->last_name]))) }}</h2>
+                    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[11px] text-muted"><span class="rounded bg-[#f6f7fa] px-2 py-1 font-medium text-ink">Patient #{{ $patient->patient_id }}</span><span>{{ $patient->sex }}</span><span class="border-l border-line pl-3">{{ $patient->age ?? 'Not recorded' }} years</span><span class="border-l border-line pl-3">{{ \Illuminate\Support\Carbon::parse($patient->birthdate)->format('d M Y') }}</span><span class="border-l border-line pl-3">Family Number {{ $patient->household?->family_number ?: 'Not recorded' }}</span></div>
                     <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $patient->address }} &middot; {{ $patient->contact_number ?: 'No contact number' }}</p>
                 </div>
             </div>
             @if ($currentQueue)
-                <div class="text-xs sm:text-right"><p class="font-semibold">Queue {{ $currentQueue->formattedQueueNumber() }}</p><p class="mt-1 text-muted">{{ $currentQueue->queue_date->format('d M Y') }} &middot; {{ $currentQueue->created_at->timezone('Asia/Manila')->format('h:i A') }}</p></div>
+                <div class="w-full border-t border-line pt-4 text-[11px] sm:w-auto sm:min-w-48 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0"><div class="flex items-center justify-between gap-5"><span class="text-muted">Queue</span><span class="rounded-lg bg-[#fff2f7] px-4 py-1 text-xl font-semibold text-[#a33864]">{{ $currentQueue->formattedQueueNumber() }}</span></div><p class="mt-3 text-muted">{{ $currentQueue->queue_date->format('d M Y') }} &middot; {{ $currentQueue->created_at->timezone('Asia/Manila')->format('h:i A') }}</p></div>
             @endif
         </section>
 
         <form aria-label="Doctor&#039;s Consultation Form" wire:submit="saveMedicalRecord" wire:confirm="Save this medical record and complete the consultation?" class="relative">
-            <x-form-progress title="Consultation details" />
-            <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
-                <div class="min-w-0 space-y-5">
-                    <section class="patient-card" aria-labelledby="consultation-vitals-title">
+            <div class="mb-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+                <section class="patient-card min-w-0 !p-5" aria-labelledby="consultation-vitals-title">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 id="consultation-vitals-title" class="text-sm font-semibold">Latest vitals <span class="sr-only">Current Visit Vital Signs</span></h2>
                         @if ($visitVital)
-                            <p class="mt-2 text-[11px] leading-relaxed text-muted">{{ $visitVital->recorded_at?->timezone('Asia/Manila')->format('d M Y, h:i A') ?: 'Time not recorded' }} &middot; {{ $visitVital->recordedBy?->name ?: 'Unknown' }}</p>
-                            <dl class="mt-4 space-y-3 text-xs">
-                                <div><dt class="inline">BP </dt><dd class="inline">{{ $visitVital->blood_pressure ? $visitVital->blood_pressure.' mmHg' : 'Not recorded' }}</dd></div>
-                                <div><dt class="inline">Temperature </dt><dd class="inline">{{ $visitVital->temperature !== null ? $visitVital->temperature.' deg C' : 'Not recorded' }}</dd></div>
-                                <div><dt class="inline">Pulse </dt><dd class="inline">{{ $visitVital->pulse_rate !== null ? $visitVital->pulse_rate.' bpm' : 'Not recorded' }}</dd></div>
-                                <div><dt class="inline">Respiratory rate </dt><dd class="inline">{{ $visitVital->respiratory_rate !== null ? $visitVital->respiratory_rate.' /min' : 'Not recorded' }}</dd></div>
-                                <div><dt class="inline">Height </dt><dd class="inline">{{ $visitVital->height !== null ? $visitVital->height.' cm' : 'Not recorded' }}</dd></div>
-                                <div><dt class="inline">Weight </dt><dd class="inline">{{ $visitVital->weight !== null ? $visitVital->weight.' kg' : 'Not recorded' }}</dd></div>
-                                <div><dt class="inline">Oxygen saturation </dt><dd class="inline">{{ $visitVital->oxygen_saturation !== null ? $visitVital->oxygen_saturation.' %' : 'Not recorded' }}</dd></div>
-                                <div><dt class="inline">Waistline </dt><dd class="inline">{{ $visitVital->waistline !== null ? $visitVital->waistline.' cm' : 'Not recorded' }}</dd></div>
-                                <div><dt class="inline">Nutritional Status </dt><dd class="inline">{{ $visitVital->nutritional_status ?: 'Not recorded' }} @if ($visitVital->nutrition_assessment_method)({{ $visitVital->nutrition_assessment_method }})@endif</dd></div>
-                                <div><dt class="inline">BMI </dt><dd class="inline">{{ $visitVital->bmi ?? 'Not recorded' }}</dd></div>
-                            </dl>
-                        @else
-                            <p class="mt-3 text-xs text-muted">No vital signs have been recorded for this patient.</p>
+                            <p class="flex items-center gap-1.5 text-[10px] text-muted"><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{{ $visitVital->recorded_at?->timezone('Asia/Manila')->format('d M Y, h:i A') ?: 'Time not recorded' }} &middot; {{ $visitVital->recordedBy?->name ?: 'Unknown' }}</p>
                         @endif
-                    </section>
+                    </div>
+                    @if ($visitVital)
+                        @php
+                            $primaryVitals = [
+                                ['label' => 'Blood pressure (BP)', 'value' => $visitVital->blood_pressure, 'unit' => 'mmHg', 'icon' => 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8ZM3 12h5l2-4 4 8 2-4h5'],
+                                ['label' => 'Temperature', 'value' => $visitVital->temperature, 'unit' => '°C', 'icon' => 'M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 8v10'],
+                                ['label' => 'Pulse', 'value' => $visitVital->pulse_rate, 'unit' => 'bpm', 'icon' => 'M2 12h5l3-8 4 16 3-8h5'],
+                            ];
+                            $secondaryVitals = [
+                                ['label' => 'Respiratory rate', 'value' => $visitVital->respiratory_rate, 'unit' => 'breaths/min'],
+                                ['label' => 'Height', 'value' => $visitVital->height, 'unit' => 'cm'],
+                                ['label' => 'Weight', 'value' => $visitVital->weight, 'unit' => 'kg'],
+                                ['label' => 'BMI', 'value' => $visitVital->bmi, 'unit' => ''],
+                                ['label' => 'Oxygen saturation', 'value' => $visitVital->oxygen_saturation, 'unit' => '%'],
+                                ['label' => 'Waistline', 'value' => $visitVital->waistline, 'unit' => 'cm'],
+                            ];
+                        @endphp
+                        <dl class="mt-5 grid gap-3 sm:grid-cols-3">
+                            @foreach ($primaryVitals as $measurement)
+                                <div class="flex min-w-0 items-center gap-3 rounded-lg bg-[#f6f7fa] px-3 py-4">
+                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#a33864]"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $measurement['icon'] }}"/></svg></span>
+                                    <div class="min-w-0"><dt class="text-[10px] text-muted">{{ $measurement['label'] }}</dt><dd class="mt-1 flex flex-wrap items-baseline gap-1.5"><span class="break-words text-lg font-semibold">{{ filled($measurement['value']) ? $measurement['value'] : 'Not recorded' }}</span>@if (filled($measurement['value']))<span class="text-[10px] text-muted">{{ $measurement['unit'] }}</span>@endif</dd></div>
+                                </div>
+                            @endforeach
+                        </dl>
+                        <dl class="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
+                            @foreach ($secondaryVitals as $measurement)
+                                <div class="min-w-0 border-l border-line pl-3"><dt class="text-[10px] text-muted">{{ $measurement['label'] }}</dt><dd class="mt-1 text-xs font-medium">{{ filled($measurement['value']) ? $measurement['value'] : 'Not recorded' }} @if (filled($measurement['value']))<span class="font-normal text-muted">{{ $measurement['unit'] }}</span>@endif</dd></div>
+                            @endforeach
+                            <div class="col-span-2 min-w-0 border-t border-line pt-4 sm:col-span-3"><dt class="text-[10px] text-muted">Nutritional Status</dt><dd class="mt-1 text-xs font-medium">{{ $visitVital->nutritional_status ?: 'Not recorded' }} @if ($visitVital->nutrition_assessment_method)<span class="font-normal text-muted">({{ $visitVital->nutrition_assessment_method }})</span>@endif</dd></div>
+                        </dl>
+                    @else
+                        <p class="mt-5 rounded-lg bg-[#f6f7fa] p-4 text-xs text-muted">No vital signs have been recorded for this patient.</p>
+                    @endif
+                </section>
+                <aside class="min-w-0 space-y-5" aria-label="Patient history and review">
 
+                    <section class="patient-card !p-5" aria-labelledby="relevant-history-title">
+                        <h2 id="relevant-history-title" class="text-sm font-semibold">Relevant history</h2>
+                        <p class="mt-3 text-[11px] leading-relaxed text-muted">Review longitudinal conditions below and prior visit notes. History documented here belongs to this visit.</p>
+                        @foreach ($patient->conditions()->whereNull('ended_at')->get() as $condition)
+                            <p class="mt-3 text-xs">{{ $condition->name }} ({{ $condition->status }}) {{ $condition->notes }}</p>
+                        @endforeach
+                        @if ($latestRecord)
+                            <p class="mt-4 rounded-lg bg-[#fff2f7] px-3 py-3 text-xs font-medium leading-relaxed">{{ $latestRecord->consultation_date?->format('d M Y') ?: 'Date not available' }}: {{ $latestRecord->diagnosis ?: 'Diagnosis not recorded' }}</p>
+                            <p class="mt-2 line-clamp-3 break-words text-xs leading-relaxed text-muted">{{ $latestRecord->treatment ?: 'No treatment recorded.' }}</p>
+                            <button type="button" wire:click="viewMedicalRecord({{ $latestRecord->medical_record_id }})" class="patient-button mt-3 px-3 py-2 text-xs">View Details</button>
+                        @else
+                            <p class="mt-4 text-xs text-muted">No previous medical records.</p>
+                        @endif
+                        <button type="button" x-on:click="historyOpen = !historyOpen; if (historyOpen) $nextTick(() => $refs.historySection.scrollIntoView({ block: 'nearest' }))" x-bind:aria-expanded="historyOpen" aria-controls="consultation-history" class="patient-button mt-3 px-3 py-2 text-xs">Open full history</button>
+                    </section>
+                    <section class="flex gap-3 rounded-lg border border-line bg-blush/80 px-4 py-4 text-xs">
+                        <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>
+                        <div><h3 class="font-semibold">Review before finalizing</h3><p class="mt-2 text-[11px] leading-relaxed text-muted">Completing saves this medical record and updates the queue to Completed. Confirm all entries before saving.</p></div>
+                    </section>
+                </aside>
+            </div>
+            <x-form-progress title="Consultation details" class="consultation-progress" />
+            <div class="space-y-5">
+                <div class="min-w-0 space-y-5">
                     <section x-cloak x-show="historyOpen" x-ref="historySection" id="consultation-history" class="patient-card scroll-mt-5" aria-labelledby="previous-records-title">
                         <h2 id="previous-records-title" class="text-sm font-semibold">Previous Medical Records</h2>
                         <div class="mt-3 divide-y divide-line">
@@ -251,28 +295,7 @@
 
                 </div>
 
-                <aside class="min-w-0 space-y-5" aria-label="Visit vitals and patient history">
 
-                    <section class="patient-card" aria-labelledby="relevant-history-title">
-                        <h2 id="relevant-history-title" class="text-sm font-semibold">Relevant history</h2>
-                        <p class="mt-3 text-[11px] leading-relaxed text-muted">Review longitudinal conditions below and prior visit notes. History documented here belongs to this visit.</p>
-                        @foreach ($patient->conditions()->whereNull('ended_at')->get() as $condition)
-                            <p class="mt-3 text-xs">{{ $condition->name }} ({{ $condition->status }}) {{ $condition->notes }}</p>
-                        @endforeach
-                        @if ($latestRecord)
-                            <p class="mt-4 break-words text-xs font-medium">{{ $latestRecord->consultation_date?->format('d M Y') ?: 'Date not available' }}: {{ $latestRecord->diagnosis ?: 'Diagnosis not recorded' }}</p>
-                            <p class="mt-2 line-clamp-3 break-words text-xs leading-relaxed text-muted">{{ $latestRecord->treatment ?: 'No treatment recorded.' }}</p>
-                            <button type="button" wire:click="viewMedicalRecord({{ $latestRecord->medical_record_id }})" class="patient-button mt-4 px-3 py-2 text-xs">View Details</button>
-                        @else
-                            <p class="mt-4 text-xs text-muted">No previous medical records.</p>
-                        @endif
-                        <button type="button" x-on:click="historyOpen = !historyOpen; if (historyOpen) $nextTick(() => $refs.historySection.scrollIntoView({ block: 'nearest' }))" x-bind:aria-expanded="historyOpen" aria-controls="consultation-history" class="patient-button mt-3 px-3 py-2 text-xs">Open full history</button>
-                    </section>
-                    <section class="flex gap-3 rounded-lg border border-line bg-blush/80 px-4 py-4 text-xs">
-                        <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>
-                        <div><h3 class="font-semibold">Review before finalizing</h3><p class="mt-2 text-[11px] leading-relaxed text-muted">Completing saves this medical record and updates the queue to Completed. Confirm all entries before saving.</p></div>
-                    </section>
-                </aside>
             </div>
 
             <footer class="mt-5 flex flex-wrap items-center justify-between gap-4">

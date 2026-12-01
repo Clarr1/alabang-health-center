@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -9,6 +9,43 @@ import { test } from 'node:test';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const browser = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 const enabled = process.env.AHC_FORM_BROWSER_FIXTURE === '1' && !!browser;
+
+test('report charts update across date ranges without duplicates reloads or responsive overflow', { skip: !enabled }, async () => {
+    const chunk = readdirSync(join(root, 'public/build/assets')).find(file => file.startsWith('auto-') && file.endsWith('.js'));
+    const chartUrl = pathToFileURL(join(root, 'public/build/assets', chunk)).href;
+    await withBrowser('reports', async ({ evaluate, check, wait, reply, viewport, screenshot }) => {
+        await evaluate('(async () => { window.ReportChart = (await import(' + JSON.stringify(chartUrl) + ')).default; })()');
+        await wait('Object.keys(ReportChart.instances).length === 8', 'All eight charts must render');
+        await screenshot('reports-desktop');
+        for (const width of [768, 390]) {
+            await viewport(width);
+            await check('document.documentElement.scrollWidth <= ' + width, 'Reports must fit viewport ' + width);
+            await screenshot('reports-' + width);
+        }
+        await viewport(1440);
+        await reply('today', 'choose("report-period", "today")');
+        await wait('Object.keys(ReportChart.instances).length === 1', 'Old charts must be destroyed when the cohort becomes empty');
+        await reply('month', 'choose("report-period", "month")');
+        await wait('Object.keys(ReportChart.instances).length === 8', 'Charts must return without duplicates');
+        await check('[...document.querySelectorAll("canvas")].every(canvas => !!ReportChart.getChart(canvas))', 'Every canvas must have one active chart');
+        await evaluate('window.activityBeforeFilter = ReportChart.getChart(document.querySelector("[data-report-chart=activity] canvas")); void 0;');
+        await reply('diagnoses', 'choose("chart-diagnoses-from", "2026-11-29"); choose("chart-diagnoses-to", "2026-11-29"); [...document.querySelectorAll("[data-report-chart=diagnoses] button")].find(button => button.textContent.trim() === "Apply").click();');
+        await wait('ReportChart.getChart(document.querySelector("[data-report-chart=diagnoses] canvas"))?.data.labels.length === 1', 'Only the selected chart must change');
+        await check('ReportChart.getChart(document.querySelector("[data-report-chart=activity] canvas")) === activityBeforeFilter', 'Other chart instances must remain intact');
+        await check('document.querySelector("[data-report-chart=diagnoses] a").href.includes("from=2026-11-29")', 'Individual PDF uses the applied chart dates');
+        await evaluate('document.querySelector("[data-report-chart=diagnoses]").scrollIntoView({block: "start"});');
+        await screenshot('report-individual-chart');
+        await viewport(390);
+        await check('document.documentElement.scrollWidth <= 390', 'Individual chart filters fit mobile width');
+        await screenshot('report-individual-chart-mobile');
+        await viewport(1440);
+        await check('![...document.querySelectorAll("[data-report-chart] button")].some(button => button.textContent.trim() === "PNG")', 'PNG controls are removed');
+        await check('(() => { const input = document.getElementById("chart-diagnoses-from").getBoundingClientRect(); const button = [...document.querySelectorAll("[data-report-chart=diagnoses] button")].find(button => button.textContent.trim() === "Apply").getBoundingClientRect(); return Math.abs(input.top - button.top) <= 1 && Math.abs(input.height - button.height) <= 1; })()', 'Apply must align with the date fields');
+        await reply('resetChart', '[...document.querySelectorAll("[data-report-chart=diagnoses] button")].find(button => button.textContent.trim() === "Use page dates").click();');
+        await wait('ReportChart.getChart(document.querySelector("[data-report-chart=diagnoses] canvas"))?.data.labels.length === 2', 'Reset restores page dates');
+        await check('Object.keys(ReportChart.instances).length === 8', 'Individual filtering must not duplicate charts');
+    });
+});
 
 async function withBrowser(name, callback, { polling = false } = {}) {
     const fixture = JSON.parse(readFileSync(join(root, 'storage/app/private/form-interaction-' + name + '.json'), 'utf8'));

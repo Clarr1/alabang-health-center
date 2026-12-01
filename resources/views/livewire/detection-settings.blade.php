@@ -38,7 +38,7 @@
             <p class="text-sm text-muted">The system counts qualifying illness episodes in completed, eligible consultations. When the minimum is reached, it compares those cases with reliable historical records.</p>
             <p class="text-sm text-muted">A significant unusual increase below the minimum can still produce a separate signal for review. Missing or unreliable history is reported as insufficient data.</p>
             <p class="text-sm text-muted">Historical comparisons, statistical calculations, and duplicate prevention are managed automatically. Changing a minimum affects subsequent checks; saved alert results and reviews retain their original values.</p>
-            <p class="border-t border-line pt-4 text-xs text-muted">Barangay Alabang only. Alerts remain inside the application. No email or SMS notifications are sent by this engine.</p>
+            <p class="border-t border-line pt-4 text-xs text-muted">Barangay Alabang only. Significant new alerts can queue an SMS when Admin enables and verifies notification settings.</p>
         </section>
     </div>
     <section class="patient-card space-y-4">
@@ -53,5 +53,44 @@
             <div role="status" class="space-y-2 text-sm"><p class="font-semibold">Test completed: {{ $simulation['completed_at'] }}. {{ $simulation['category'] }}: saved minimum {{ $simulation['minimum_cases'] }}; monitoring {{ $simulation['is_active'] ? 'active' : 'disabled' }}.</p><p>{{ $simulation['cases'] }} simulated current cases evaluated; {{ $simulation['historical_cases'] }} simulated historical cases; {{ $simulation['test_alerts'] }} threshold alert previews; {{ $simulation['test_signals'] }} below-minimum signal previews.</p></div>
             <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-blush"><tr><th class="p-3">Simulated scenario</th><th class="p-3">Current cases</th><th class="p-3">Minimum reached?</th><th class="p-3">Historical expected cases</th><th class="p-3">Test result</th></tr></thead><tbody class="divide-y divide-line">@foreach ($simulation['results'] as $result)<tr><td class="p-3">{{ $result['name'] }}</td><td class="p-3">{{ $result['observed'] }}</td><td class="p-3">{{ $result['threshold_reached'] ? 'Yes' : 'No' }}</td><td class="p-3">{{ $result['expected'] !== null ? number_format($result['expected'], 2) : 'Not enough data' }}</td><td class="p-3"><x-surveillance-outcome :outcome="$result['outcome']" :threshold-reached="$result['threshold_reached']" /></td></tr>@endforeach</tbody></table></div>
         @else<p class="text-sm text-muted">No test run yet. Patient classification and alert review remain available through the existing isolated fictional demo.</p>@endif
+    </section>
+    <section class="patient-card space-y-5">
+        <h2 class="text-lg font-semibold">City Health Office SMS notifications</h2>
+        <p class="text-sm text-muted">TextBee sends through the configured Android device. Provider credentials stay in server environment configuration. Test mode sends only to the designated test number. Only new statistically significant alerts qualify, including significant below-minimum signals.</p>
+        <form wire:submit="saveSms" class="space-y-4">
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="smsEnabled" class="rounded">Enable surveillance SMS</label>
+            <div><label for="sms-mode" class="patient-label">Notification mode</label><select id="sms-mode" wire:model="smsMode" class="patient-input"><option>Test</option><option>Operational</option></select></div>
+            <div><label for="cho-mobile" class="patient-label">Official CHO mobile (+639XXXXXXXXX)</label><input id="cho-mobile" type="tel" wire:model="choMobile" class="patient-input" autocomplete="off" placeholder="+639XXXXXXXXX"></div>
+            <div><label for="test-mobile" class="patient-label">Authorized test mobile (must differ from CHO)</label><input id="test-mobile" type="tel" wire:model="testMobile" class="patient-input" autocomplete="off" placeholder="+639XXXXXXXXX"></div>
+            <p class="text-sm text-muted">To enable Operational mode, first confirm a test notification as Sent or Delivered within the last seven days using this provider configuration. Verify the official number with authorized CHO personnel.</p>
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="smsAuthorized" class="mt-1 rounded"><span>I verified the official CHO number and obtained authorization for operational notifications.</span></label>
+            <button type="submit" class="patient-button bg-brand-blue" wire:loading.attr="disabled">Save SMS settings</button>
+        </form>
+        <button type="button" wire:click="checkSmsDevice" wire:loading.attr="disabled" class="patient-button bg-brand-blue">Check provider and device (no SMS)</button>
+        <form wire:submit="queueSmsTest" class="space-y-3 border-t border-line pt-4">
+            <label for="sms-test-alert" class="patient-label">Controlled test using an existing significant alert</label>
+            <select id="sms-test-alert" wire:model="smsTestAlertId" class="patient-input"><option value="">Select an alert with no previous SMS</option>@foreach ($smsTestAlerts as $alert)<option value="{{ $alert->id }}">{{ $alert->reference }} - {{ $alert->syndrome }}</option>@endforeach</select>
+            <button type="submit" class="patient-button bg-brand-blue" wire:loading.attr="disabled" @disabled($smsTestAlerts->isEmpty())>Queue SMS to test recipient</button>
+            <p class="text-sm text-muted">Requires saved enabled Test mode. Uses this alert's actual aggregate values and consumes its initial notification. Previously failed notifications can be retried below. If no alerts exist, await a qualifying detection; the simulated preview above never sends SMS.</p>
+        </form>
+        @if ($smsDeviceStatus)<p role="status" class="text-sm">{{ $smsDeviceStatus }}</p>@endif
+    </section>
+    <section class="patient-card space-y-4">
+        <h2 class="text-lg font-semibold">SMS notification history</h2>
+        <p class="text-sm text-muted">Times are Asia/Manila. Submitted means accepted by the API; Sent means reported sent by the phone; Delivered requires carrier confirmation. Uncertain means a send may have occurred and cannot be retried automatically.</p>
+        <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+            <thead><tr><th class="p-3">Alert / syndrome</th><th class="p-3">Recipient / mode</th><th class="p-3">Message / result</th><th class="p-3">Times (PHT)</th><th class="p-3">Status / action</th></tr></thead>
+            <tbody class="divide-y divide-line">@forelse ($smsHistory as $alert)
+                @php($sms = $alert->sms_notification)
+                <tr wire:key="sms-{{ $alert->id }}">
+                    <td class="p-3"><a class="underline" href="{{ route('surveillance.investigation', ['alertId' => $alert->id]) }}">{{ $alert->reference }}</a><p>{{ $alert->syndrome }}</p></td>
+                    <td class="p-3">{{ \App\Services\SurveillanceSms::mask($sms['recipient']) }}<p>{{ $sms['mode'] }}</p></td>
+                    <td class="max-w-md whitespace-pre-line p-3">{{ $sms['body'] }}<p class="mt-3 font-semibold">{{ $sms['outcome'] }}</p><details class="mt-2"><summary>Attempt history</summary>@foreach ($sms['history'] as $attempt)<p>{{ \Carbon\CarbonImmutable::parse($attempt['at'])->setTimezone('Asia/Manila')->format('d M Y H:i') }}: {{ $attempt['status'] }}: {{ $attempt['outcome'] }}</p>@endforeach</details></td>
+                    <td class="p-3">Queued: {{ \Carbon\CarbonImmutable::parse($sms['queued_at'])->setTimezone('Asia/Manila')->format('d M Y H:i') }}<p>Sent: {{ isset($sms['sent_at']) ? \Carbon\CarbonImmutable::parse($sms['sent_at'])->setTimezone('Asia/Manila')->format('d M Y H:i') : 'Not confirmed' }}</p><p>Delivered: {{ isset($sms['delivered_at']) ? \Carbon\CarbonImmutable::parse($sms['delivered_at'])->setTimezone('Asia/Manila')->format('d M Y H:i') : 'Not confirmed' }}</p></td>
+                    <td class="p-3">{{ $alert->sms_status }}@if ($alert->sms_status === 'Failed' && empty($sms['sent_at']))<button type="button" wire:click="retrySms({{ $alert->id }})" wire:loading.attr="disabled" class="mt-3 underline">Retry failed SMS</button>@endif</td>
+                </tr>
+            @empty<tr><td colspan="5" class="p-3 text-muted">No SMS notifications recorded.</td></tr>@endforelse</tbody>
+        </table></div>
+        {{ $smsHistory->links() }}
     </section>
 </div>
