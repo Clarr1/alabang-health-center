@@ -138,7 +138,7 @@ class MedicalRecordDetails extends Component
         } else {
             $this->validate([
                 'correctedField' => ['required', 'string', Rule::in(array_keys($this->correctionFieldOptions()))],
-                'correctedValue' => ['required', 'string', 'max:10000'],
+                'correctedValue' => [Rule::requiredIf($this->correctedField !== 'symptoms'), 'nullable', 'string', 'max:10000'],
                 'correctionReason' => ['required', 'string', 'min:3', 'max:1000'],
                 'supervisingPhysicianId' => ['nullable', 'integer', 'exists:users,user_id'],
             ]);

@@ -56,7 +56,7 @@
     @endif
     @if ($section === 'history')
     <section class="patient-card space-y-4">
-        <h2 class="text-lg font-semibold">Current and expected case trends</h2><p class="text-sm text-muted">Blue: current cases · Dashed gray: expected cases · Pink: alert · Amber: watch or below-minimum signal. Each point is a saved detection result. Rolling windows overlap; counts should not be added together.</p>
+        <h2 class="text-lg font-semibold">Current and expected case trends</h2><p class="text-sm text-muted">Blue: current cases · Dashed gray: expected cases · Pink: alert · Amber: watch or below-minimum signal. Each point is a saved change; consecutive unchanged results are omitted. Points are spaced by changes, not elapsed time. All checks remain in Recent detection checks. Rolling windows overlap; counts should not be added together.</p>
         <div class="grid gap-5 lg:grid-cols-2">
             @forelse ($trends as $name => $points)
                 @php

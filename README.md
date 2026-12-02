@@ -115,3 +115,130 @@ php artisan test --compact tests/Feature/SyndromicSurveillanceTest.php tests/Uni
 ```
 
 Tests use the existing in-memory SQLite configuration and factories with explicit **SIMULATED** labels. They never seed simulated patients into the application database. Coverage includes historical backfill, immutable classification versions, scope and encounter validity, exact window boundaries, repeat illness visits, coverage and zero baselines, normal/watch/alert outcomes, multiplicity, stable Poisson and overdispersed negative-binomial tails, duplicate/overlap prevention, review permissions/history, scheduling, transactional failures, and absence of mail/notifications/HTTP calls. Database migrations and locking should also be exercised against the deployment's MySQL and shared cache before operational rollout.
+
+### Restoration to scheduled detection — 2 December 2026
+
+Git inspection identified `8f9ac91` as the last committed pre-real-time implementation. Its earlier monitoring-state, correction, chart, RBAC, and SMS changes were already committed and were retained. The Reverb extension was an uncommitted working-tree change. Before restoring it, the full changed/untracked source files, binary Git patch, HEAD, status, and private environment file were saved under `storage/app/private/pre-realtime-restore-20261202-152848/`.
+
+Current behavior:
+
+- Completed consultations are classified synchronously through `QueueWorkflow`; saving a consultation does not start detection or enqueue a detection job.
+- The existing scheduler invokes `surveillance:detect --scheduled` every minute. That command and the engine honor the saved detection frequency (currently five minutes). The rolling window remains 48 hours, with the original minute-aligned timestamps, classification, baseline, statistical calculation, and overlap handling.
+- The dashboard uses its original `wire:poll.60s` refresh. Chart.js, the Case pattern over time chart, chart payloads, filters, review drafts, and alert investigations remain available. Polling reads saved results without performing detection or reloading the whole page.
+- Original incident and SMS eligibility is restored: statistically significant below-minimum `Signal` outcomes may create internal incidents and qualify for the existing initial-notification safeguard. Watch/Normal/Insufficient Data and reaching a case count alone do not qualify. See `SMS_NOTIFICATIONS.md` for the retained SMS workflow.
+- Original medical-record/addendum behavior remains. The later correction-form improvement allowing an empty replacement symptom list is retained; the next scheduled calculation applies approved corrections without overwriting original clinical evidence.
+
+Restored files: `app/Services/QueueWorkflow.php`, `SurveillanceEngine.php`, `SurveillanceReview.php`, `SurveillanceSms.php`, `app/Models/MedicalRecordAddendum.php`, `app/Livewire/SyndromicSurveillance.php`, `resources/views/livewire/syndromic-surveillance.blade.php`, `resources/js/app.js`, `bootstrap/app.php`, `config/queue.php`, `config/surveillance.php`, dependency manifests/locks, `.env.example`, SMS documentation, and the original affected syndrome/SMS tests. Only the real-time correction hook was removed from `MedicalRecordDetails.php`; its separate symptom-removal validation and view hint remain.
+
+Removed runtime files: `app/Services/SurveillanceUpdates.php`, `app/Jobs/ProcessSurveillanceConsultation.php`, `app/Events/SurveillanceUpdated.php`, `resources/js/surveillance-realtime.js`, `routes/channels.php`, `config/broadcasting.php`, and `config/reverb.php`. The Reverb server and detection/broadcast workers are stopped. Reverb, Echo, pusher-js, pusher-php-server, and their real-time-only transitive packages are no longer installed or declared. No broadcasting auth route is registered. The local `.env` uses `BROADCAST_CONNECTION=log`; Reverb/Vite-Reverb credentials and settings were removed. Database queue retry defaults are back to the original 90 seconds.
+
+**Database protection:** no migration rollback, table truncation, fixture cleanup, patient deletion, or historical-alert deletion was performed. The already-applied additive migration `2026_12_02_031440_add_trigger_key_to_surveillance_runs_table.php` and its nullable unique `trigger_key` column remain to preserve historical run metadata. Runtime detection no longer uses the column. The saved detection frequency, thresholds, syndrome definitions, mappings, baseline settings, SMS recipient configuration, users, and permissions were not reset. SMS's provider switch remains `TEXTBEE_ENABLED=false`, preserving the notification protection established for the synthetic test batch; restoring this workflow does not authorize sending synthetic alerts to official recipients.
+
+The Composer optimized-autoload scan stalled locally after package removal. A standard nonoptimized autoloader was generated successfully with optional hooks disabled, package discovery and Laravel caches were refreshed, and the original `optimize-autoloader` configuration was retained. No package versions were upgraded. Production frontend assets were rebuilt.
+
+#### Running the restored workflow
+
+Herd serves the website. The only surveillance processes required now are the scheduler and the existing SMS worker:
+
+```powershell
+php -d memory_limit=512M artisan schedule:work
+php artisan queue:work database --queue=surveillance-sms --sleep=3 --tries=3 --timeout=60
+```
+
+Run them in separate terminals if they are not already running. In production, keep the existing scheduler/cron and worker supervisor. The scheduler still invokes follow-up dispatch and SMS reconciliation; other pre-existing queues, such as AI explanations and follow-ups, retain their own workers. Reverb, a `surveillance` detection worker, and a `broadcasts` worker are no longer needed.
+
+For a manual administrative detection check, the existing command remains:
+
+```powershell
+php -d memory_limit=512M artisan surveillance:detect --no-interaction
+```
+
+#### Preserved synthetic test data
+
+At the restoration checkpoint, batch `sewrt-01m8tjzr9fzv28x99hmvkr0dp7` was retained. It has since been explicitly replaced by fresh scheduled-workflow batch `sewrt-01m8tvzmz1gz31w9c96w4agft3`; see the fresh-data verification report below. Earlier real-time evidence is historical and does not describe the current execution mechanism.
+
+The batch manifest, private credentials, screenshots, before/after evidence, earlier legacy-test row backup, seeders, and safe cleanup mechanism were retained. `SurveillanceTestDataset` now calls the original engine without trigger keys and reports `detection_workflow: scheduled`. Its `live` command saves and classifies a synthetic consultation, then waits for scheduled detection. Its `stage` command still stages a patient for the normal Doctor UI. Neither starts event-driven processing.
+
+```powershell
+php -d memory_limit=512M artisan surveillance:fixture verify --batch=sewrt-01m8tvzmz1gz31w9c96w4agft3 --no-interaction
+php -d memory_limit=512M artisan surveillance:fixture stage --batch=sewrt-01m8tvzmz1gz31w9c96w4agft3 --category=53 --no-interaction
+```
+
+The second command intentionally adds a marked synthetic patient and queue; run it only when another test consultation is wanted. Use the returned queue in the Doctor consultation workspace, select Fever and Rash, add fictional diagnosis wording and the exact batch marker in Chief Complaint, then complete it. Wait for the next configured scheduled detection and the next dashboard poll; a consultation save no longer updates the statistical result immediately. Existing temporary Admin/Doctor credentials remain in ignored private storage; no users were disabled or passwords changed during restoration.
+
+Cleanup remains an explicit separate choice and was **not executed**:
+
+```powershell
+# Preview only; deletes nothing.
+php -d memory_limit=512M artisan surveillance:fixture cleanup --batch=sewrt-01m8tvzmz1gz31w9c96w4agft3 --no-interaction
+# Only when you decide to remove the generated batch:
+php -d memory_limit=512M artisan surveillance:fixture cleanup --batch=sewrt-01m8tvzmz1gz31w9c96w4agft3 --execute --no-interaction
+```
+
+Keep SMS blocked during any synthetic-data cleanup and reconcile saved counts afterward. Cleanup checks exact patient markers, backs up scoped rows, preserves mixed historical snapshots/configuration, and deactivates only that batch's temporary accounts. None of these cleanup actions form part of the workflow restoration.
+
+#### Restoration verification
+
+`tests/Feature/ScheduledSurveillanceTest.php` covers classification without event-driven detection, transaction rollback, the configured scheduler interval, the 48-hour window, Livewire polling without navigation, retained chart markup/review state, symptom-removal corrections, absence of the broadcasting route, and active Admin/Doctor access with staff/inactive denial. The retained fixture tests cover the synthetic-data helper under scheduled processing. Original syndrome/SMS/medical-record/addendum/statistical tests validate the restored behavior. Real-time-only tests are retained as explicitly skipped historical coverage rather than deleted.
+
+The opt-in `tests/Unit/ScheduledSurveillanceBrowser.test.js` opens two authorized independent Chrome contexts, waits for actual one-minute Livewire POSTs, verifies two rendered Chart.js canvases in each, checks zero page navigations during polling, zero Reverb connections/channel-auth requests, no browser JavaScript errors, and HTTP 200 for existing incident 15. Its report and screenshots are in `storage/app/private/scheduled-surveillance-browser.json` and `scheduled-surveillance-{admin,doctor}.png`. Existing private test credentials were reused; this test creates no consultations, alerts, categories, or accounts.
+
+Before/after database inventories, table counts, and configuration comparisons are saved with the restoration backup. Automated PHP tests use isolated in-memory SQLite and fake HTTP; no SMS is sent by verification. The complete PHP suite remains a separate check:
+
+Restoration checks passed: **151 PHP tests with 926 assertions**, with 21 retired real-time PHP cases explicitly skipped; the real two-session polling browser test passed. Six historical real-time Node cases were retained and skipped. Pint, Composer validation, the production frontend build, and `git diff --check` passed. Before restarting the scheduler, patient/consultation/run/result/alert/classification counts matched exactly: **797 / 807 / 138 / 397 / 2 / 4,469**. All six user/configuration fingerprints matched, including the original users and the retained temporary test accounts. Scheduling resumes normal append-only detection history after this preservation checkpoint.
+
+The restarted scheduler completed its actual 15:45 Manila-time cycle successfully: follow-up dispatch, `surveillance:detect --scheduled` (five seconds), and SMS reconciliation all finished without errors. Only the original scheduler and SMS worker remain running; provider delivery is still disabled.
+
+```powershell
+php artisan test --compact
+```
+
+### Fresh test-data reset and scheduled-workflow verification — 2 December 2026
+
+Current batch: **`sewrt-01m8tvzmz1gz31w9c96w4agft3`**. The existing scheduled/manual detection and one-minute Livewire polling remain in use. No real-time functionality, dependencies, syndrome categories, mappings, thresholds, statistical changes, or schema changes were introduced.
+
+**Removed old test data:** 766 marked synthetic patients, 766 consultations, four wholly test incidents/notification records, and 108 wholly test result rows from the previous exact batch. Dependent test classifications, result-case links, clinical rows, and scoped queued notification/explanation jobs were cleaned transactionally. A private row backup was written first: `storage/app/private/surveillance-fixture-backup-sewrt-01m8tjzr9fzv28x99hmvkr0dp7-01M8TVZHH6530EDY9679CCCV38.json`. Cleanup retained 189 mixed result snapshots because they also contain unrelated encounters; historical chart points therefore remain where deleting them would discard other evidence. Current counts come from the new completed run.
+
+**Created fresh data:** 766 distinct synthetic patients and 766 completed consultations: 720 historical baseline consultations, 45 initial recent consultations, and one separate new consultation completed through the Doctor UI. All qualifying patients have verified Barangay Alabang residence, valid linked queues/vitals, approved structured symptoms, fictional diagnosis wording, no telephone number, and no SMS consent. Twelve comparable historical periods supply the unchanged baseline; none of those 720 visits contributes to current observed cases.
+
+| Existing syndrome category | Generated qualifying episodes after the extra consultation | Actual saved count | Result |
+|---|---:|---:|---|
+| SEW TEST Dengue-like | 9 | 9 | Pass |
+| SEW TEST Chickenpox-like | 9 | 9 | Pass |
+| SEW TEST Malaria-like | 10 | 10 | Pass |
+| SEW TEST No-outbreak respiratory control | 9 | 9 | Pass |
+| SEW TEST Background headache | 18 | 18 | Pass |
+
+Each category initially received nine separate patient encounters. Background headache also matches the nine Dengue-like encounters under its existing approved rule, so its correct total is 18. Syndrome totals overlap and should not be added as a unique-patient total. All selected current cases belong to the new batch. The existing broad Respiratory Syndrome also legitimately classifies the nine sore-throat respiratory-control encounters; it has insufficient approved historical coverage, which was not changed to force a result.
+
+**Normal consultation proof:** initial run 189 showed Malaria-like at nine. The Doctor UI completed staged queue 4540 for patient 4477 using Fever, Chills, and Sweating. Saving classified the encounter while the dashboard still showed the preceding saved count. An Admin used the normal **Check for case increases** action in a separate tab. Both open Admin and Doctor dashboards subsequently showed **9 → 10 through actual Livewire polling**, with zero additional page navigations. A second normal detection check retained 10, without duplicating the incident. The other four selected category counts stayed unchanged. The existing regression tests additionally cover repeated visits within an illness episode, corrected consultations, and exact rolling-window boundaries.
+
+Final verification snapshot: **run 191**, source `manual`, completed at **15:57:39 Manila time**. Its monitoring period was **30 November 15:57 through 2 December 15:57**, a 48-hour interval with the end excluded. The saved-case checks found **zero historical baseline cases in current counts, zero cases outside that window, and zero duplicate patient/syndrome episodes**. Malaria-like's latest statistical outcome was `Alert`; the other low-baseline nine-case categories were `Signal`, and Background headache was `Normal`. Original Signal incident/notification handling remains intact; each incident's initial evidence is retained even when subsequent monitoring changes its statistical outcome.
+
+**Preservation and notification checks:** all 31 patients and 41 consultations outside the batch were retained. Their patient/consultation/queue/vital row fingerprints matched before and after. All existing users, syndrome categories, approved rules, symptom mappings/catalog, and surveillance settings also matched. Other records were not assumed synthetic merely because a category or chart had a test-like name. The cleanup used `--keep-accounts`, preserving the existing approved temporary accounts and avoiding new privileged accounts. Four fresh incidents each recorded zero SMS attempts and “No send attempted”; provider delivery remains disabled with `TEXTBEE_ENABLED=false`. Repeated calculations retained one incident per applicable cluster. No actual SMS or external notification was sent. The scheduler and original SMS worker were restarted after verification.
+
+**Files changed for this reset:** `app/Console/Commands/SurveillanceFixture.php` adds `--keep-accounts`; `app/Services/SurveillanceTestDataset.php` adds account-preserving cleanup and read-only preservation/window/deduplication evidence; `tests/Feature/SurveillanceTestDatasetTest.php` covers those safeguards; `tests/Unit/ScheduledConsultationBrowser.test.js` provides the opt-in normal-form/manual-detection/polling test; and this README records the outcome. The statistical engine, classifier, scheduler configuration, dashboard/chart implementation, dependencies, and `.env` were not changed by this task.
+
+Validation passed: **110 PHP tests, 668 assertions**, covering fixtures, safe cleanup, scheduling, eligibility, repeat visits/corrections, statistics, alerts, and fake SMS. The real browser consultation/polling test passed. Pint and `git diff --check` passed. The whole suite remains a separate check: `php artisan test --compact`.
+
+Private evidence in `storage/app/private/`: `fresh-scheduled-reset-before.json`, `fresh-scheduled-reset-cleanup.json`, `fresh-scheduled-reset-prepared.json`, `fresh-scheduled-reset-verified.json`, `fresh-scheduled-reset-after.json`, and `fresh-scheduled-reset-preservation.json`. Browser evidence is `sewrt-01m8tvzmz1gz31w9c96w4agft3-scheduled-consultation-browser.json`, with matching `-admin-consultation-after.png` and `-doctor-consultation-after.png` screenshots. No classification, eligibility, count, browser, or preservation check failed in the completed verification. The retained mixed historical snapshots are intentional, rather than evidence of a failed reset.
+
+#### Repeat using the current fresh batch
+
+Open the surveillance dashboard and keep it open. For a normal UI test, stage one new Chickenpox-like encounter (currently nine cases):
+
+```powershell
+php -d memory_limit=512M artisan surveillance:fixture stage --batch=sewrt-01m8tvzmz1gz31w9c96w4agft3 --category=53 --no-interaction
+```
+
+In a Doctor tab, open `/doctors-consultation`, start the returned queue, select **Fever and Rash**, enter fictional diagnosis wording, and put `SYNTHETIC SURVEILLANCE BATCH sewrt-01m8tvzmz1gz31w9c96w4agft3` in Chief Complaint. Save and complete the consultation. Wait for the configured five-minute scheduled check, or use the Admin's **Check for case increases** action. The open dashboard picks up the saved result on its next one-minute poll; Chickenpox-like should move from nine to ten while these cases remain within 48 hours. This adds another patient rather than modifying an existing result count.
+
+For a CLI save through the existing `QueueWorkflow` instead of the Doctor form, use `live` in place of `stage`, then invoke the existing manual detection command or wait for the scheduler:
+
+```powershell
+php -d memory_limit=512M artisan surveillance:fixture live --batch=sewrt-01m8tvzmz1gz31w9c96w4agft3 --category=53 --no-interaction
+php -d memory_limit=512M artisan surveillance:detect --no-interaction
+php -d memory_limit=512M artisan surveillance:fixture verify --batch=sewrt-01m8tvzmz1gz31w9c96w4agft3 --no-interaction
+```
+
+Choose either the staged UI procedure or the CLI procedure for a single additional case. To create another entirely fresh batch later, preview and explicitly execute cleanup for this exact batch with `--keep-accounts`, then run `surveillance:fixture prepare`. Keep SMS delivery disabled while synthetic data remains. **The new batch has not been cleaned up automatically.**

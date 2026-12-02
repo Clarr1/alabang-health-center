@@ -212,7 +212,19 @@ class SyndromicSurveillance extends Component
             ->when(in_array($this->statusFilter, SurveillanceAlert::STATUSES, true), fn (Builder $query): Builder => $query->where('status', $this->statusFilter));
         $selected = $this->selectedAlertId !== null && Gate::allows('surveillance-review')
             ? SurveillanceAlert::with('result.run', 'result.cases.record.patient', 'reviews.user', 'reviewer')->findOrFail($this->selectedAlertId) : null;
-        $trends = SurveillanceResult::select($summaryColumns)->with('run')->whereHas('run', fn (Builder $query): Builder => $this->dateFilters($query->where('status', 'Completed'), 'window_end'))
+        $trendSnapshots = $this->dateFilters(SurveillanceResult::query()
+            ->join('surveillance_runs', 'surveillance_runs.id', '=', 'surveillance_results.surveillance_run_id')
+            ->where('surveillance_runs.status', 'Completed'), 'surveillance_runs.window_end')
+            ->select('surveillance_results.id', 'syndrome_category_id', 'surveillance_runs.window_end')
+            ->selectRaw("json_object('observed', observed, 'expected', expected, 'outcome', outcome,
+                'minimum', json_extract(calculation, '$.minimum_case_threshold'),
+                'threshold_reached', json_extract(calculation, '$.threshold_reached'),
+                'rule', syndrome_rule_version_id, 'name', syndrome_name) as chart_state");
+        $trendChanges = DB::query()->fromSub($trendSnapshots, 'snapshots')->select('id', 'chart_state')
+            ->selectRaw('lag(chart_state) over (partition by syndrome_category_id order by window_end, id) as previous_chart_state');
+        $changedResultIds = DB::query()->fromSub($trendChanges, 'changes')->select('id')
+            ->where(fn ($query) => $query->whereNull('previous_chart_state')->orWhereColumn('chart_state', '<>', 'previous_chart_state'));
+        $trends = SurveillanceResult::select($summaryColumns)->with('run')->whereIn('id', $changedResultIds)
             ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter))
             ->latest('id')->limit(120)->get()->reverse()->groupBy('syndrome_name');
         $runs = SurveillanceRun::with(['results' => function (HasMany $results) use ($summaryColumns): void {

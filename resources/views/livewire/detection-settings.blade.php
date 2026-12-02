@@ -11,7 +11,7 @@
     <form wire:submit="saveFrequency" class="patient-card space-y-4">
         <h2 class="text-lg font-semibold">Automatic detection interval</h2>
         <p class="text-sm text-muted">The scheduler checks every minute and recalculates the rolling 48-hour window at this interval, including when no new consultations are recorded.</p>
-        <div><label for="detection-frequency" class="patient-label">Detection interval</label><select id="detection-frequency" wire:model="frequencyMinutes" class="patient-input">@foreach ([5, 15, 30, 60, 120, 360, 720, 1440] as $minutes)<option value="{{ $minutes }}">Every {{ $minutes }} minutes</option>@endforeach</select></div>
+        <div><label for="detection-frequency" class="patient-label">Detection interval</label><select id="detection-frequency" wire:model="frequencyMinutes" class="patient-input">@foreach ([1, 5, 15, 30, 60, 120, 360, 720, 1440] as $minutes)<option value="{{ $minutes }}">Every {{ $minutes }} {{ $minutes === 1 ? 'minute' : 'minutes' }}</option>@endforeach</select></div>
         <button type="submit" wire:loading.attr="disabled" class="patient-button bg-brand-blue">Save detection interval</button>
     </form>
     <section class="patient-card space-y-4">
@@ -75,9 +75,10 @@
         <button type="button" wire:click="checkSmsDevice" wire:loading.attr="disabled" class="patient-button bg-brand-blue">Check provider and device (no SMS)</button>
         <form wire:submit="queueSmsTest" class="space-y-3 border-t border-line pt-4">
             <label for="sms-test-alert" class="patient-label">Controlled test using an existing significant alert</label>
-            <select id="sms-test-alert" wire:model="smsTestAlertId" class="patient-input"><option value="">Select an alert with no previous SMS</option>@foreach ($smsTestAlerts as $alert)<option value="{{ $alert->id }}">{{ $alert->reference }} - {{ $alert->syndrome }}</option>@endforeach</select>
+            <select id="sms-test-alert" wire:model="smsTestAlertId" class="patient-input"><option value="">Select an alert to test</option>@foreach ($smsTestAlerts as $alert)<option value="{{ $alert->id }}">{{ $alert->reference }} - {{ $alert->syndrome }}{{ $alert->sms_status === 'Failed' ? ' (retry failed SMS)' : '' }}</option>@endforeach</select>
             <button type="submit" class="patient-button bg-brand-blue" wire:loading.attr="disabled" @disabled($smsTestAlerts->isEmpty())>Queue SMS to test recipient</button>
-            <p class="text-sm text-muted">Requires saved enabled Test mode. Uses this alert's actual aggregate values and consumes its initial notification. Previously failed notifications can be retried below. If no alerts exist, await a qualifying detection; the simulated preview above never sends SMS.</p>
+            <p class="text-sm text-muted">Requires saved enabled Test mode. Uses the alert's actual aggregate values for its initial notification or retries a failed, never-sent SMS with the saved test recipient. Previous attempts remain in notification history. The simulated preview above never sends SMS.</p>
+            @if ($smsTestAlerts->isEmpty())<p class="text-sm text-muted">No eligible alerts for a controlled test. Check SMS notification history below: queued, sent, or uncertain notifications cannot be tested again. Only significant, non-replay alerts with no previous SMS or a failed, never-sent notification can be selected.</p>@endif
         </form>
         @if ($smsDeviceStatus)<p role="status" class="text-sm">{{ $smsDeviceStatus }}</p>@endif
     </section>

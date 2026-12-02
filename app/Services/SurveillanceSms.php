@@ -83,10 +83,7 @@ class SurveillanceSms
     {
         DB::transaction(function () use ($alertId): void {
             $alert = SurveillanceAlert::with('result.run')->lockForUpdate()->findOrFail($alertId);
-            if ($alert->result?->run?->is_replay || $alert->sms_status !== null || ! in_array($alert->result?->outcome, ['Alert', 'Signal'], true)
-                || $alert->result->expected === null || $alert->result->adjusted_probability === null
-                || $alert->result->adjusted_probability > ($alert->result->run->settings['alpha'] ?? 0)
-                || $alert->result->observed <= $alert->result->expected) {
+            if ($alert->sms_status !== null || ! $this->isSignificant($alert)) {
                 return;
             }
             $settings = $this->settings();
@@ -135,9 +132,35 @@ class SurveillanceSms
         if (! $settings['enabled'] || $settings['mode'] !== 'Test') {
             throw ValidationException::withMessages(['sms' => 'Save enabled Test mode and an authorized test recipient first.']);
         }
-        $alert = SurveillanceAlert::whereNull('sms_status')->findOrFail($alertId);
-        $this->enqueue($alert->id);
-        $this->audit('SMS controlled test queued', ['alert_id' => $alertId, 'recipient' => self::mask($settings['test'])]);
+        DB::transaction(function () use ($alertId, $settings): void {
+            $alert = SurveillanceAlert::with('result.run')->lockForUpdate()->findOrFail($alertId);
+            if (! $this->canTest($alert)) {
+                throw ValidationException::withMessages(['smsTestAlertId' => 'Select a significant, non-replay alert with no previous SMS or a failed, never-sent notification.']);
+            }
+            if ($alert->sms_status === 'Failed') {
+                $this->retry($alert->id);
+            } else {
+                $this->enqueue($alert->id);
+            }
+            $this->audit('SMS controlled test queued', ['alert_id' => $alertId, 'recipient' => self::mask($settings['test'])]);
+        });
+    }
+
+    public function canTest(SurveillanceAlert $alert): bool
+    {
+        return ($alert->sms_status === null || ($alert->sms_status === 'Failed' && empty($alert->sms_notification['sent_at'])))
+            && $this->isSignificant($alert);
+    }
+
+    private function isSignificant(SurveillanceAlert $alert): bool
+    {
+        $result = $alert->result;
+
+        return $result?->run !== null && ! $result->run->is_replay
+            && in_array($result->outcome, ['Alert', 'Signal'], true)
+            && $result->expected !== null && $result->adjusted_probability !== null
+            && $result->adjusted_probability <= ($result->run->settings['alpha'] ?? 0)
+            && $result->observed > $result->expected;
     }
 
     public function retry(int $alertId): void
@@ -151,8 +174,17 @@ class SurveillanceSms
             }
             $settings = $this->settings();
             $recipient = $settings['mode'] === 'Test' ? $settings['test'] : $settings['cho'];
-            if (! $settings['enabled'] || ! app(TextBee::class)->configured() || ! $recipient) {
-                throw ValidationException::withMessages(['sms' => 'Enable and verify SMS configuration before retrying.']);
+            if (! $settings['enabled']) {
+                throw ValidationException::withMessages(['sms' => 'Enable surveillance SMS and save SMS settings before retrying.']);
+            }
+            if (! config('textbee.enabled')) {
+                throw ValidationException::withMessages(['sms' => 'TextBee is disabled on the server. Set TEXTBEE_ENABLED=true in .env and clear cached configuration before retrying.']);
+            }
+            if (! app(TextBee::class)->configured()) {
+                throw ValidationException::withMessages(['sms' => 'TextBee credentials are incomplete. Configure TEXTBEE_API_KEY and TEXTBEE_DEVICE_ID on the server before retrying.']);
+            }
+            if (! $recipient) {
+                throw ValidationException::withMessages(['sms' => 'Save a recipient for the selected SMS notification mode before retrying.']);
             }
             $history = $sms['history'] ?? [];
             $history[] = ['at' => now('UTC')->toIso8601String(), 'status' => 'Failed', 'outcome' => $sms['outcome'], 'recipient' => $sms['recipient'], 'body' => $sms['body']];

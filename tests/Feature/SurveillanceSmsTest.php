@@ -214,6 +214,88 @@ it('queues controlled tests only to the saved test recipient and logs the Admin 
     Http::assertNothingSent();
 });
 
+it('offers failed never-sent alerts for a controlled test and preserves their history', function () {
+    $this->sms->saveSettings(['enabled' => false, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false]);
+    $alert = smsAlert();
+    $original = $alert->sms_notification;
+    expect($alert->sms_status)->toBe('Failed');
+    $this->sms->saveSettings(['enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639191234567', 'authorized' => false]);
+
+    $component = Livewire::test(DetectionSettings::class)
+        ->assertViewHas('smsTestAlerts', fn ($alerts) => $alerts->modelKeys() === [$alert->id])
+        ->set('smsTestAlertId', (string) $alert->id)
+        ->call('queueSmsTest')->assertHasNoErrors()
+        ->assertViewHas('smsTestAlerts', fn ($alerts) => $alerts->isEmpty());
+
+    $notification = $alert->fresh()->sms_notification;
+    expect($alert->fresh()->sms_status)->toBe('Pending')
+        ->and($notification['recipient'])->toBe('+639191234567')
+        ->and($notification['mode'])->toBe('Test')
+        ->and($notification['body'])->toStartWith('TEST ONLY')
+        ->and($notification['history'][0]['outcome'])->toBe($original['outcome'])
+        ->and($notification['history'][0]['recipient'])->toBe($original['recipient'])
+        ->and(AuditLog::where('record_description', 'SMS controlled test queued')->count())->toBe(1);
+    $component->call('queueSmsTest')->assertHasErrors('smsTestAlertId');
+    Queue::assertPushed(SendSurveillanceSms::class, 1);
+    Http::assertNothingSent();
+});
+
+it('excludes active uncertain and previously sent notifications from controlled testing', function (string $status, bool $sent) {
+    $alert = smsAlert();
+    $notification = $alert->sms_notification;
+    if ($sent) {
+        $notification['sent_at'] = now()->toIso8601String();
+    }
+    $alert->update(['sms_status' => $status, 'sms_notification' => $notification]);
+    Queue::fake();
+
+    Livewire::test(DetectionSettings::class)
+        ->assertViewHas('smsTestAlerts', fn ($alerts) => $alerts->isEmpty())
+        ->set('smsTestAlertId', (string) $alert->id)
+        ->call('queueSmsTest')->assertHasErrors('smsTestAlertId');
+
+    expect($alert->fresh()->sms_status)->toBe($status);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with([['Pending', false], ['Processing', false], ['Submitted', false], ['Uncertain', false], ['Sent', true], ['Delivered', true], ['Failed', true]]);
+
+it('rejects replay and statistically ineligible alerts rather than reporting a queued test', function (string $invalidReason) {
+    $alert = SurveillanceAlert::withoutEvents(fn () => smsAlert());
+    match ($invalidReason) {
+        'replay' => $alert->result->run->update(['is_replay' => true]),
+        'probability' => $alert->result->update(['adjusted_probability' => 0.5]),
+        'baseline' => $alert->result->update(['expected' => null]),
+        'no increase' => $alert->result->update(['observed' => 1]),
+        'outcome' => $alert->result->update(['outcome' => 'Watch']),
+    };
+
+    Livewire::test(DetectionSettings::class)
+        ->assertViewHas('smsTestAlerts', fn ($alerts) => $alerts->isEmpty())
+        ->set('smsTestAlertId', (string) $alert->id)
+        ->call('queueSmsTest')->assertHasErrors('smsTestAlertId');
+
+    expect($alert->fresh()->sms_status)->toBeNull()
+        ->and(AuditLog::where('record_description', 'SMS controlled test queued')->count())->toBe(0);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with(['replay', 'probability', 'baseline', 'no increase', 'outcome']);
+
+it('identifies disabled server configuration when retrying a failed test', function () {
+    $alert = smsAlert();
+    $alert->update(['sms_status' => 'Failed']);
+    config(['textbee.enabled' => false]);
+    Queue::fake();
+
+    Livewire::test(DetectionSettings::class)
+        ->set('smsTestAlertId', (string) $alert->id)
+        ->call('queueSmsTest')->assertHasErrors('sms')
+        ->assertSee('TEXTBEE_ENABLED=true');
+
+    expect($alert->fresh()->sms_status)->toBe('Failed');
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+});
+
 it('temporarily defers offline devices without attempting a send', function () {
     $alert = smsAlert();
     Http::fake(['*/gateway/devices/test-device' => Http::response(['data' => ['enabled' => true, 'lastHeartbeat' => now()->subHours(3)->toIso8601String()]])]);

@@ -447,6 +447,7 @@
                                                 <div>
                                                     <label for="corrected-value" class="patient-label">Corrected Value</label>
                                                     <textarea id="corrected-value" wire:model="correctedValue" rows="4" maxlength="10000" class="patient-input w-full" placeholder="Enter the corrected information"></textarea>
+                                                    @if ($correctedField === 'symptoms')<p class="mt-1 text-xs text-muted">Enter the complete replacement symptom list, separated by commas. Leave blank to remove all symptoms. Only recognized structured symptoms affect surveillance.</p>@endif
                                                     @error('correctedValue')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
                                                 </div>
                                                 <div>

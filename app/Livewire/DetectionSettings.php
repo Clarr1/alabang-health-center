@@ -137,7 +137,11 @@ class DetectionSettings extends Component
 
         return view('livewire.detection-settings', [
             'settings' => SurveillanceSetting::current(),
-            'smsTestAlerts' => SurveillanceAlert::whereNull('sms_status')->whereHas('result', fn ($query) => $query->whereIn('outcome', ['Alert', 'Signal']))->latest('id')->limit(50)->get(),
+            'smsTestAlerts' => SurveillanceAlert::with('result.run')
+                ->where(fn ($query) => $query->whereNull('sms_status')->orWhere('sms_status', 'Failed'))
+                ->whereHas('result', fn ($query) => $query->whereIn('outcome', ['Alert', 'Signal']))
+                ->latest('id')->limit(50)->get()
+                ->filter(fn (SurveillanceAlert $alert): bool => app(SurveillanceSms::class)->canTest($alert)),
             'smsHistory' => SurveillanceAlert::whereNotNull('sms_status')->latest('id')->paginate(15, pageName: 'smsPage'),
             'categories' => SyndromeCategory::orderBy('name')->get(),
         ]);

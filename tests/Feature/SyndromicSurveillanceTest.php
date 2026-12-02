@@ -917,7 +917,24 @@ it('supports five minute automatic detection and preserves an explicitly configu
     $this->travel(5)->minutes();
     $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
     expect(SurveillanceRun::count())->toBe(2);
-    expect(fn () => app(SurveillanceAdministration::class)->saveFrequency(1))->toThrow(ValidationException::class);
+    expect(fn () => app(SurveillanceAdministration::class)->saveFrequency(2))->toThrow(ValidationException::class);
+});
+
+it('supports one minute automatic detection and preserves it when reviewing sensitivity', function () {
+    QueueFacade::fake();
+    simulatedSurveillanceBaseline();
+    Livewire::test(DetectionSettings::class)->assertSee('Every 1 minute')
+        ->set('frequencyMinutes', '1')->call('saveFrequency')->assertHasNoErrors();
+    app(SurveillanceAdministration::class)->saveSensitivity('balanced', true);
+    expect(SurveillanceSetting::current()['frequency_minutes'])->toBe(1);
+
+    $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
+    $this->travel(59)->seconds();
+    $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
+    expect(SurveillanceRun::count())->toBe(1);
+    $this->travel(1)->seconds();
+    $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
+    expect(SurveillanceRun::count())->toBe(2);
 });
 
 it('reports live freshness independently of filters and polling never runs detection', function () {
