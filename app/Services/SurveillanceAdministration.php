@@ -120,6 +120,22 @@ class SurveillanceAdministration
         });
     }
 
+    public function saveFrequency(int $minutes): void
+    {
+        Gate::authorize('surveillance-manage');
+        Validator::make(['frequency_minutes' => $minutes], [
+            'frequency_minutes' => ['required', 'integer', Rule::in([5, 15, 30, 60, 120, 360, 720, 1440])],
+        ])->validate();
+        DB::transaction(function () use ($minutes): void {
+            $setting = SurveillanceSetting::lockForUpdate()->findOrFail(1);
+            $values = SurveillanceSetting::current();
+            $previous = $values['frequency_minutes'];
+            $values['frequency_minutes'] = $minutes;
+            $setting->update(['values' => $values, 'updated_by' => auth()->id()]);
+            $this->audit('Automatic detection interval changed', ['before' => $previous, 'after' => $minutes]);
+        });
+    }
+
     /** @param array<string, mixed> $values */
     public function saveSettings(array $values): void
     {
@@ -134,7 +150,7 @@ class SurveillanceAdministration
             'alpha' => ['required', 'numeric', 'between:0.000001,0.05'],
             'watch_alpha' => ['required', 'numeric', 'gte:alpha', 'max:0.2'],
             'overdispersion_ratio' => ['required', 'numeric', 'between:1.1,3'],
-            'frequency_minutes' => ['required', 'integer', Rule::in([15, 30, 60, 120, 360, 720, 1440])],
+            'frequency_minutes' => ['required', 'integer', Rule::in([5, 15, 30, 60, 120, 360, 720, 1440])],
             'settings_reviewed' => ['accepted'],
             'category_thresholds' => ['sometimes', 'array'],
             'category_thresholds.*' => ['required', 'integer', 'min:1', 'max:10000'],

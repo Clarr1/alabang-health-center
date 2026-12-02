@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\SendSurveillanceSms;
 use App\Livewire\SyndromicSurveillance;
 use App\Models\MedicalRecord;
 use App\Models\PatientInformation;
@@ -76,7 +77,7 @@ it('seeds rerunnable historical workflows and calculates alerts through the real
         unset($result, $run);
         gc_collect_cycles();
     }
-    expect(SurveillanceAlert::count())->toBe(6);
+    expect(SurveillanceAlert::count())->toBe(0);
     $run = SurveillanceRun::latest('id')->firstOrFail();
     $result = $run->results->firstWhere('syndrome_name', 'SEW TEST Dengue-like');
     expect($result->observed)->toBe(43)->and($run->eligible_cases)->toBe(161);
@@ -87,7 +88,7 @@ it('seeds rerunnable historical workflows and calculates alerts through the real
     $repeat = MedicalRecord::where('encounter_at', $end->subHour())->sole();
     expect($result->cases->pluck('medical_record_id')->all())->not->toContain($repeat->getKey());
     $this->artisan('surveillance:detect')->assertSuccessful();
-    expect(SurveillanceAlert::count())->toBe(6);
+    expect(SurveillanceAlert::count())->toBe(3);
     foreach (['surveillance.index', 'surveillance.alerts', 'surveillance.history'] as $route) {
         $this->actingAs($admin)->get(route($route))->assertOk()->assertSee('SEW TEST Dengue-like')->assertSee('SEW TEST Chickenpox-like')->assertSee('SEW TEST Malaria-like');
     }
@@ -98,7 +99,7 @@ it('seeds rerunnable historical workflows and calculates alerts through the real
     Mail::assertNothingQueued();
     Notification::assertNothingSent();
     Http::assertNothingSent();
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(SendSurveillanceSms::class);
 });
 
 it('rolls back the whole fixture when an existing catalog entry is inactive', function () {

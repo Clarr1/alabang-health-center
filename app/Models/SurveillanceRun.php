@@ -11,7 +11,7 @@ class SurveillanceRun extends Model
 
     protected function casts(): array
     {
-        return ['settings' => 'array', 'window_start' => 'immutable_datetime', 'window_end' => 'immutable_datetime', 'finished_at' => 'immutable_datetime'];
+        return ['is_replay' => 'boolean', 'settings' => 'array', 'window_start' => 'immutable_datetime', 'window_end' => 'immutable_datetime', 'finished_at' => 'immutable_datetime'];
     }
 
     public function results(): HasMany

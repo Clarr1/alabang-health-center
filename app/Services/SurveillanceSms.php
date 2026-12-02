@@ -83,7 +83,7 @@ class SurveillanceSms
     {
         DB::transaction(function () use ($alertId): void {
             $alert = SurveillanceAlert::with('result.run')->lockForUpdate()->findOrFail($alertId);
-            if ($alert->sms_status !== null || ! in_array($alert->result?->outcome, ['Alert', 'Signal'], true)
+            if ($alert->result?->run?->is_replay || $alert->sms_status !== null || ! in_array($alert->result?->outcome, ['Alert', 'Signal'], true)
                 || $alert->result->expected === null || $alert->result->adjusted_probability === null
                 || $alert->result->adjusted_probability > ($alert->result->run->settings['alpha'] ?? 0)
                 || $alert->result->observed <= $alert->result->expected) {

@@ -94,14 +94,14 @@ class SurveillanceDemoSeeder extends Seeder
                 foreach ([3, 2, 1] as $weeksAgo) {
                     $engine->run('console', $end->subWeeks($weeksAgo));
                 }
-                $run = $engine->run('console', $end);
+                $run = $engine->run('console');
                 $outcomes = $run->results->pluck('outcome', 'syndrome_name')->all();
                 foreach (['SIMULATED Febrile' => 'Alert', 'SIMULATED Respiratory' => 'Watch', 'SIMULATED Gastrointestinal' => 'Normal', 'SIMULATED Rash - Unreviewed' => 'Insufficient Data'] as $name => $expected) {
                     if (($outcomes[$name] ?? null) !== $expected) {
                         throw new RuntimeException('The fictional scenario did not produce its expected detection outcome: '.$name);
                     }
                 }
-                $engine->run('console', $end);
+                $engine->run('console');
                 if (SurveillanceAlert::count() !== 1 || SurveillanceRun::where('status', 'Failed')->exists()) {
                     throw new RuntimeException('Fictional alert generation or duplicate prevention failed.');
                 }

@@ -2,10 +2,12 @@
 
 use App\Jobs\GenerateAlertExplanation;
 use App\Jobs\SendSurveillanceSms;
+use App\Livewire\DetectionSettings;
 use App\Livewire\MedicalRecordsForm;
 use App\Livewire\SyndromeManagement;
 use App\Livewire\SyndromicSurveillance;
 use App\Models\MedicalRecord;
+use App\Models\MedicalRecordAddendum;
 use App\Models\Queue;
 use App\Models\SurveillanceAlert;
 use App\Models\SurveillanceClassification;
@@ -495,13 +497,14 @@ it('retains prior alert evidence settings and reviews when a changed minimum aff
     $alert = SurveillanceAlert::sole();
     app(SurveillanceReview::class)->record($alert->id, 1, 'Under Review', 'SIMULATED investigation preserved after settings change', null, auth()->id());
     $savedResult = $alert->result->toArray();
-    $savedAlert = $alert->fresh()->toArray();
+    $savedAlert = collect($alert->fresh()->toArray())->except(['latest_monitoring', 'updated_at'])->all();
 
     $administration->saveThreshold(['category_id' => $rule->syndrome_category_id, 'minimum_cases' => 20, 'is_active' => true]);
     $laterResult = $engine->run()->results()->sole();
 
     expect($laterResult->outcome)->toBe('Signal')->and($laterResult->calculation['minimum_case_threshold'])->toBe(20)
-        ->and($alert->fresh()->toArray())->toBe($savedAlert)->and($alert->result->fresh()->toArray())->toBe($savedResult)
+        ->and(collect($alert->fresh()->toArray())->except(['latest_monitoring', 'updated_at'])->all())->toBe($savedAlert)->and($alert->result->fresh()->toArray())->toBe($savedResult)
+        ->and($alert->fresh()->latest_monitoring['outcome'])->toBe('Signal')
         ->and($originalRun->fresh()->settings['category_thresholds'][$rule->syndrome_category_id])->toBe(10);
     $this->assertDatabaseCount('surveillance_alerts', 1);
     $this->assertDatabaseCount('surveillance_alert_reviews', 1);
@@ -819,3 +822,216 @@ it('queues SMS from actual scheduled detection only for a new statistically sign
     QueueFacade::assertPushed(SendSurveillanceSms::class, $expectedMessages);
     Http::assertNothingSent();
 })->with(['ordinary monitoring' => [1, 0], 'significant increase' => [10, 1]]);
+
+function simulatedSymptomCorrection(MedicalRecord $record, string $value, string $status = 'approved', string $type = 'correction'): MedicalRecordAddendum
+{
+    return MedicalRecordAddendum::create([
+        'medical_record_id' => $record->getKey(), 'patient_id' => $record->patient_id, 'user_id' => auth()->id(),
+        'addendum_type' => $type, 'reason' => 'SIMULATED symptom correction', 'content' => 'SIMULATED corrected symptom list',
+        'corrected_field' => 'symptoms', 'corrected_value' => $value, 'status' => $status,
+        'approved_by' => $status === 'approved' ? auth()->id() : null, 'approved_at' => $status === 'approved' ? now() : null,
+    ]);
+}
+
+it('expires rolling cases without new consultations and retains the investigation and original snapshot', function () {
+    QueueFacade::fake();
+    simulatedSurveillanceBaseline();
+    $engine = app(SurveillanceEngine::class);
+    $original = $engine->run()->results()->sole();
+    $alert = SurveillanceAlert::sole();
+    app(SurveillanceReview::class)->record($alert->id, 1, 'Under Review', 'SIMULATED investigation remains open', null, auth()->id());
+    $snapshot = $alert->snapshot;
+    $recordCount = MedicalRecord::count();
+    $this->travel(46)->hours();
+    $this->travel(5)->minutes();
+    $latest = $engine->run()->results()->sole();
+    expect($latest->observed)->toBe(0)->and(MedicalRecord::count())->toBe($recordCount)
+        ->and($alert->fresh()->latest_monitoring['observed'])->toBe(0)
+        ->and($alert->fresh()->latest_monitoring['latest_case_at'])->toBeNull()
+        ->and($alert->fresh()->snapshot)->toBe($snapshot)->and($original->fresh()->observed)->toBe(10)
+        ->and($alert->fresh()->surveillance_result_id)->toBe($original->id)
+        ->and($alert->fresh()->status)->toBe('Under Review')->and($alert->fresh()->reviews()->count())->toBe(1)
+        ->and($alert->fresh()->peak_count)->toBe(10)->and(SurveillanceAlert::count())->toBe(1);
+});
+
+it('updates ongoing monitoring and peak counts without another initial SMS and remembers overlapping case chains', function () {
+    QueueFacade::fake();
+    Http::preventStrayRequests();
+    simulatedSurveillanceBaseline();
+    config(['textbee.enabled' => true, 'textbee.api_key' => 'test-key', 'textbee.device_id' => 'test-device']);
+    app(SurveillanceSms::class)->saveSettings(['enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false]);
+    $engine = app(SurveillanceEngine::class);
+    $engine->run();
+    $alert = SurveillanceAlert::sole();
+    $snapshot = $alert->snapshot;
+    $sms = $alert->sms_notification;
+    $this->travel(45)->hours();
+    for ($index = 0; $index < 12; $index++) {
+        simulatedSurveillanceRecord(CarbonImmutable::now('UTC')->subMinutes(10 + $index));
+    }
+    $engine->run();
+    expect($alert->fresh()->latest_monitoring['observed'])->toBe(22)->and($alert->fresh()->peak_count)->toBe(22);
+    $this->travel(2)->hours();
+    $engine->run();
+    expect($alert->fresh()->latest_monitoring['observed'])->toBe(12)
+        ->and($alert->fresh()->snapshot)->toBe($snapshot)->and($alert->fresh()->sms_notification)->toBe($sms)
+        ->and(SurveillanceAlert::count())->toBe(1);
+    QueueFacade::assertPushed(SendSurveillanceSms::class, 1);
+    Http::assertNothingSent();
+});
+
+it('allows a disjoint new incident and its initial SMS while the old investigation remains open', function () {
+    QueueFacade::fake();
+    Http::preventStrayRequests();
+    simulatedSurveillanceBaseline();
+    config(['textbee.enabled' => true, 'textbee.api_key' => 'test-key', 'textbee.device_id' => 'test-device']);
+    app(SurveillanceSms::class)->saveSettings(['enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false]);
+    $engine = app(SurveillanceEngine::class);
+    $engine->run();
+    $old = SurveillanceAlert::sole();
+    $this->travel(7)->days();
+    for ($index = 0; $index < 15; $index++) {
+        simulatedSurveillanceRecord(CarbonImmutable::now('UTC')->subHours(2)->subMinutes($index));
+    }
+    $engine->run();
+    expect(SurveillanceAlert::count())->toBe(2)->and($old->fresh()->latest_monitoring['observed'])->toBe(0)
+        ->and($old->fresh()->status)->toBe('New');
+    QueueFacade::assertPushed(SendSurveillanceSms::class, 2);
+    Http::assertNothingSent();
+});
+
+it('supports five minute automatic detection and preserves an explicitly configured interval', function () {
+    QueueFacade::fake();
+    simulatedSurveillanceBaseline();
+    expect(SurveillanceSetting::current()['frequency_minutes'])->toBe(5);
+    Livewire::test(DetectionSettings::class)->set('frequencyMinutes', '5')->call('saveFrequency')->assertHasNoErrors();
+    $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
+    $this->travel(4)->minutes();
+    $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
+    expect(SurveillanceRun::count())->toBe(1);
+    $this->travel(1)->minutes();
+    $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
+    expect(SurveillanceRun::count())->toBe(2);
+    Livewire::test(DetectionSettings::class)->set('frequencyMinutes', '60')->call('saveFrequency')->assertHasNoErrors();
+    expect(SurveillanceSetting::current()['frequency_minutes'])->toBe(60);
+    $this->travel(5)->minutes();
+    $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
+    expect(SurveillanceRun::count())->toBe(2);
+    expect(fn () => app(SurveillanceAdministration::class)->saveFrequency(1))->toThrow(ValidationException::class);
+});
+
+it('reports live freshness independently of filters and polling never runs detection', function () {
+    QueueFacade::fake();
+    simulatedSurveillanceBaseline();
+    $run = app(SurveillanceEngine::class)->run();
+    $component = Livewire::test(SyndromicSurveillance::class)->assertViewHas('detectionStatus', 'Completed')
+        ->assertSee($run->finished_at->setTimezone('Asia/Manila')->format('d M Y, H:i'))
+        ->assertSee('Every 5 minutes')->assertSee('Last successful detection')
+        ->set('from', '2020-01-01')->set('to', '2020-01-02')->assertViewHas('successfulDetection', fn ($saved) => $saved->id === $run->id);
+    $this->travel(7)->minutes();
+    $component->call('$refresh')->assertViewHas('detectionStatus', 'Overdue')->assertSee('Surveillance detection is overdue.');
+    expect(SurveillanceRun::count())->toBe(1);
+    $failed = SurveillanceRun::create(['source' => 'scheduled', 'window_start' => now()->subHours(48), 'window_end' => now(), 'settings' => [], 'status' => 'Failed']);
+    $component->call('$refresh')->assertViewHas('detectionStatus', 'Failed');
+    $failed->update(['status' => 'Running']);
+    $component->call('$refresh')->assertViewHas('detectionStatus', 'Running');
+});
+
+it('recovers an interrupted run after lock expiry without allowing overlapping aggregation', function () {
+    QueueFacade::fake();
+    simulatedSurveillanceBaseline();
+    $stale = SurveillanceRun::create(['source' => 'scheduled', 'window_start' => now()->subHours(48), 'window_end' => now(), 'settings' => [], 'status' => 'Running']);
+    $lock = Cache::lock('syndromic-surveillance-detection', 3600);
+    expect($lock->get())->toBeTrue();
+    try {
+        expect(app(SurveillanceEngine::class)->run('scheduled')->status)->toBe('Skipped');
+        expect(SurveillanceResult::count())->toBe(0)->and(Cache::lock('syndromic-surveillance-detection', 3600)->get())->toBeFalse();
+    } finally {
+        $lock->release();
+    }
+    $this->artisan('surveillance:detect --scheduled')->assertSuccessful();
+    expect($stale->fresh()->status)->toBe('Failed')->and(SurveillanceResult::count())->toBe(1);
+});
+
+it('replaces approved effective symptoms and freezes original and baseline evidence before corrections', function () {
+    QueueFacade::fake();
+    simulatedSurveillanceBaseline();
+    $engine = app(SurveillanceEngine::class);
+    $original = $engine->run()->results()->sole();
+    $alert = SurveillanceAlert::sole();
+    $calculation = $original->calculation;
+    $snapshot = $alert->snapshot;
+    $record = $original->cases->first()->record;
+    $baselineId = $calculation['baseline_periods'][0]['episode_classification_ids'][0];
+    $baselineRecord = SurveillanceClassification::findOrFail($baselineId)->record;
+    simulatedSymptomCorrection($record, 'Cough');
+    simulatedSymptomCorrection($baselineRecord, 'Cough');
+    $latest = $engine->run()->results()->sole();
+    expect($latest->observed)->toBe(9)->and($record->fresh()->symptoms->pluck('name')->all())->toBe(['Fever'])
+        ->and($record->classifications()->sole()->matches)->toBeFalse()
+        ->and($original->fresh()->calculation)->toBe($calculation)
+        ->and($alert->fresh()->snapshot)->toBe($snapshot)->and($alert->fresh()->latest_monitoring['observed'])->toBe(9)
+        ->and($latest->calculation['classification_evidence'][$record->classifications()->sole()->id]['evidence']['symptom_correction_id'])->not->toBeNull();
+    Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)->assertSee('SIMULATED clinician wording')->assertSee('Original detected cases');
+});
+
+it('uses corrected symptoms without original structured symptoms and respects the latest approved correction', function () {
+    simulatedSurveillanceRule();
+    $record = simulatedSurveillanceRecord(CarbonImmutable::now('UTC')->subHour(), 'Cough');
+    $record->symptoms()->detach();
+    simulatedSymptomCorrection($record, 'Fever');
+    expect(app(SyndromeClassifier::class)->classify($record->fresh())->sole()->matches)->toBeTrue();
+    simulatedSymptomCorrection($record, 'Cough');
+    expect(app(SyndromeClassifier::class)->classify($record->fresh())->sole()->matches)->toBeFalse();
+    expect($record->classifications()->count())->toBe(1)->and($record->addendums()->count())->toBe(2);
+});
+
+it('ignores pending corrections and supplementary symptom addendums', function (string $status, string $type) {
+    simulatedSurveillanceRule();
+    $record = simulatedSurveillanceRecord(CarbonImmutable::now('UTC')->subHour());
+    simulatedSymptomCorrection($record, 'Cough', $status, $type);
+    expect(app(SyndromeClassifier::class)->classify($record->fresh())->sole()->matches)->toBeTrue();
+})->with([['pending', 'correction'], ['approved', 'supplementary']]);
+
+it('stores historical replay results without changing live incidents freshness or sending notifications', function () {
+    QueueFacade::fake();
+    Http::preventStrayRequests();
+    simulatedSurveillanceBaseline();
+    config(['textbee.enabled' => true, 'textbee.api_key' => 'test-key', 'textbee.device_id' => 'test-device']);
+    app(SurveillanceSms::class)->saveSettings(['enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false]);
+    $this->artisan('surveillance:detect', ['--at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z')])->assertSuccessful();
+    $replay = SurveillanceRun::sole();
+    expect($replay->is_replay)->toBeTrue()->and($replay->results()->sole()->outcome)->toBe('Alert')->and(SurveillanceAlert::count())->toBe(0);
+    QueueFacade::assertNothingPushed();
+    $live = app(SurveillanceEngine::class)->run('scheduled');
+    $alert = SurveillanceAlert::sole();
+    $monitoring = $alert->latest_monitoring;
+    app(SurveillanceEngine::class)->run('console', CarbonImmutable::now('UTC')->subMinute());
+    expect($alert->fresh()->latest_monitoring)->toBe($monitoring);
+    Livewire::test(SyndromicSurveillance::class)->assertViewHas('successfulDetection', fn ($saved) => $saved->id === $live->id);
+    QueueFacade::assertPushed(SendSurveillanceSms::class, 1);
+    Http::assertNothingSent();
+});
+
+it('backfills legacy result evidence without changing counts references settings or original alerts', function () {
+    QueueFacade::fake();
+    simulatedSurveillanceBaseline();
+    app(SurveillanceAdministration::class)->saveFrequency(60);
+    $original = app(SurveillanceEngine::class)->run()->results()->sole();
+    $alert = SurveillanceAlert::sole();
+    $snapshot = $alert->snapshot;
+    $calculation = $original->calculation;
+    unset($calculation['classification_evidence']);
+    $original->update(['calculation' => $calculation]);
+    $migration = require database_path('migrations/2026_12_01_143012_add_monitoring_state_to_surveillance_tables.php');
+    $migration->down();
+    $migration->up();
+    $preserved = $original->fresh()->calculation;
+    expect($preserved['classification_evidence'])->toHaveCount(18)
+        ->and($preserved['baseline_periods'])->toBe($calculation['baseline_periods'])
+        ->and($original->fresh()->observed)->toBe(10)->and($original->fresh()->cases()->count())->toBe(10)
+        ->and($alert->fresh()->snapshot)->toBe($snapshot)->and(SurveillanceSetting::current()['frequency_minutes'])->toBe(60);
+    simulatedSymptomCorrection($original->cases->first()->record, 'Cough');
+    app(SurveillanceEngine::class)->run();
+    expect($original->fresh()->calculation)->toBe($preserved);
+});

@@ -6,6 +6,7 @@ use App\Models\MedicalRecord;
 use App\Models\SurveillanceAlert;
 use App\Models\SurveillanceResult;
 use App\Models\SurveillanceRun;
+use App\Models\SurveillanceSetting;
 use App\Models\SyndromeCategory;
 use App\Models\User;
 use App\Services\AlertExplanation;
@@ -200,7 +201,7 @@ class SyndromicSurveillance extends Component
         $summaryColumns = ['id', 'surveillance_run_id', 'syndrome_category_id', 'syndrome_name', 'observed', 'expected', 'outcome',
             DB::raw("json_object('minimum_case_threshold', json_extract(calculation, '$.minimum_case_threshold'), 'threshold_reached', json_extract(calculation, '$.threshold_reached')) as calculation"),
         ];
-        $latestQuery = SurveillanceRun::where('status', 'Completed');
+        $latestQuery = SurveillanceRun::where('status', 'Completed')->where('is_replay', false);
         if ($this->section === 'overview') {
             $latestQuery = $this->dateFilters($latestQuery, 'window_end');
         }
@@ -244,7 +245,21 @@ class SyndromicSurveillance extends Component
             ],
         ];
 
+        $frequency = (int) SurveillanceSetting::current()['frequency_minutes'];
+        $successfulDetection = SurveillanceRun::where('is_replay', false)->where('status', 'Completed')->latest('id')->first();
+        $attempt = SurveillanceRun::where('is_replay', false)->whereIn('status', ['Running', 'Completed', 'Failed'])->latest('id')->first();
+        $nextDetection = $successfulDetection?->created_at->toImmutable()->addMinutes($frequency);
+        $isOverdue = $nextDetection === null || now()->gt($nextDetection->addMinute());
+        $detectionStatus = match (true) {
+            $attempt?->status === 'Running' && $attempt->created_at->gt(now()->subHour()) => 'Running',
+            in_array($attempt?->status, ['Failed', 'Running'], true) => 'Failed',
+            $isOverdue => 'Overdue',
+            default => 'Completed',
+        };
+
         return view('livewire.syndromic-surveillance', [
+            'successfulDetection' => $successfulDetection, 'detectionFrequency' => $frequency, 'nextDetection' => $nextDetection,
+            'detectionStatus' => $detectionStatus, 'isDetectionOverdue' => $isOverdue,
             'latest' => $latest,
             'hasPendingConsultations' => $this->section === 'overview' && MedicalRecord::query()
                 ->whereHas('queue', fn (Builder $query): Builder => $query->where('status', 'Completed'))

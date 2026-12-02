@@ -42,7 +42,7 @@ class SurveillanceAlert extends Model
 
     protected function casts(): array
     {
-        return ['sms_notification' => 'encrypted:array', 'sms_due_at' => 'immutable_datetime', 'detected_at' => 'immutable_datetime', 'first_detected_at' => 'immutable_datetime', 'snapshot' => 'array', 'ai_explanation' => 'array', 'ai_generated_at' => 'immutable_datetime'];
+        return ['latest_monitoring' => 'array', 'last_qualifying_at' => 'immutable_datetime', 'sms_notification' => 'encrypted:array', 'sms_due_at' => 'immutable_datetime', 'detected_at' => 'immutable_datetime', 'first_detected_at' => 'immutable_datetime', 'snapshot' => 'array', 'ai_explanation' => 'array', 'ai_generated_at' => 'immutable_datetime'];
     }
 
     public function result(): BelongsTo

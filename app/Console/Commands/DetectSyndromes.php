@@ -32,7 +32,7 @@ class DetectSyndromes extends Command
             }
         }
         if ($this->option('scheduled')) {
-            $last = SurveillanceRun::whereIn('status', ['Running', 'Completed'])->latest('id')->first();
+            $last = SurveillanceRun::where('is_replay', false)->where('status', 'Completed')->latest('id')->first();
             if ($last && $last->created_at->gt(now()->subMinutes((int) SurveillanceSetting::current()['frequency_minutes']))) {
                 return self::SUCCESS;
             }

@@ -25,6 +25,6 @@ return [
         'alpha' => 0.01,
         'watch_alpha' => 0.05,
         'overdispersion_ratio' => 1.5,
-        'frequency_minutes' => 60,
+        'frequency_minutes' => 5,
     ],
 ];

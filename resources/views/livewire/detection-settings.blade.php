@@ -8,6 +8,12 @@
     @if (session('surveillance-status'))<p role="status" class="patient-card text-sm">{{ session('surveillance-status') }}</p>@endif
     @if ($errors->any())<div role="alert" class="rounded-lg bg-red-50 p-4 text-sm text-red-700"><ul class="list-inside list-disc">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <p class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Development settings: the initial minimum of {{ config('surveillance.minimum_case_threshold') }} cases is for software testing and is not a medically approved threshold. Local clinical validation is required.</p>
+    <form wire:submit="saveFrequency" class="patient-card space-y-4">
+        <h2 class="text-lg font-semibold">Automatic detection interval</h2>
+        <p class="text-sm text-muted">The scheduler checks every minute and recalculates the rolling 48-hour window at this interval, including when no new consultations are recorded.</p>
+        <div><label for="detection-frequency" class="patient-label">Detection interval</label><select id="detection-frequency" wire:model="frequencyMinutes" class="patient-input">@foreach ([5, 15, 30, 60, 120, 360, 720, 1440] as $minutes)<option value="{{ $minutes }}">Every {{ $minutes }} minutes</option>@endforeach</select></div>
+        <button type="submit" wire:loading.attr="disabled" class="patient-button bg-brand-blue">Save detection interval</button>
+    </form>
     <section class="patient-card space-y-4">
         <h2 class="text-lg font-semibold">Category monitoring settings</h2>
         <div class="overflow-x-auto"><table class="w-full text-left text-sm">

@@ -25,6 +25,8 @@ class DetectionSettings extends Component
 
     public string $smsTestAlertId = '';
 
+    public string $frequencyMinutes = '5';
+
     public bool $smsEnabled = false;
 
     public string $smsMode = 'Test';
@@ -51,6 +53,7 @@ class DetectionSettings extends Component
     public function mount(): void
     {
         Gate::authorize('surveillance-manage');
+        $this->frequencyMinutes = (string) SurveillanceSetting::current()['frequency_minutes'];
         $sms = app(SurveillanceSms::class)->settings();
         $this->smsEnabled = $sms['enabled'];
         $this->smsMode = $sms['mode'];
@@ -87,6 +90,14 @@ class DetectionSettings extends Component
         Gate::authorize('surveillance-manage');
         $this->validate(['categoryId' => ['required', 'integer', 'exists:syndrome_categories,id']]);
         $this->simulation = app(SurveillanceSimulation::class)->run((int) $this->categoryId);
+    }
+
+    public function saveFrequency(): void
+    {
+        Gate::authorize('surveillance-manage');
+        $this->validate(['frequencyMinutes' => ['required', 'integer']]);
+        app(SurveillanceAdministration::class)->saveFrequency((int) $this->frequencyMinutes);
+        session()->flash('surveillance-status', 'Automatic detection interval saved.');
     }
 
     public function saveSms(): void

@@ -32,12 +32,14 @@ class SyndromeClassifier
     /** @return Collection<int, SurveillanceClassification> */
     public function classify(MedicalRecord $record, ?Collection $categories = null): Collection
     {
-        $record->loadMissing('symptoms', 'queue', 'vitalSign');
+        $record->loadMissing('symptoms', 'queue', 'vitalSign', 'addendums');
         if (! $this->isValid($record)) {
             return collect();
         }
         $occurredAt = $this->encounterTime($record);
-        if ($occurredAt->isFuture() || $record->symptoms->isEmpty()) {
+        $symptomCorrection = $record->addendums->where('addendum_type', 'correction')->where('status', 'approved')
+            ->where('corrected_field', 'symptoms')->sortByDesc('id')->sortByDesc('created_at')->first();
+        if ($occurredAt->isFuture() || ($record->symptoms->isEmpty() && $symptomCorrection === null)) {
             return collect();
         }
         $classifications = collect();
@@ -62,11 +64,11 @@ class SyndromeClassifier
                 continue;
             }
             $matched = $record->symptoms->modelKeys();
-            $correctedSymptoms = $record->effectiveValue('symptoms');
-            if (filled($correctedSymptoms) && is_string($correctedSymptoms)) {
-                $names = array_filter(array_map('trim', preg_split('/[,;\n]+/', $correctedSymptoms)));
-                $correctedIds = $names === [] ? [] : Symptom::whereIn('name', $names)->pluck('id')->all();
-                $matched = array_values(array_unique(array_merge($matched, $correctedIds)));
+            $effectiveSymptoms = $record->symptoms->mapWithKeys(fn ($symptom): array => [$symptom->id => $symptom->pivot->symptom_name])->all();
+            if ($symptomCorrection !== null) {
+                $names = array_filter(array_map('trim', preg_split('/[,;\r\n]+/', (string) $symptomCorrection->corrected_value)));
+                $effectiveSymptoms = $names === [] ? [] : Symptom::whereIn('name', $names)->pluck('name', 'id')->all();
+                $matched = array_keys($effectiveSymptoms);
             }
             $required = $rule->symptoms->modelKeys();
             $intersection = array_values(array_intersect($matched, $required));
@@ -79,7 +81,10 @@ class SyndromeClassifier
                 'classification_basis' => 'Approved structured-symptom mapping; approved correction addendums applied for reclassification',
                 'minimum_matches' => $rule->minimum_matches, 'mapped_symptom_ids' => $required,
                 'matched_symptom_ids' => $intersection,
-                'structured_symptoms' => $record->symptoms->mapWithKeys(fn ($symptom): array => [$symptom->id => $symptom->pivot->symptom_name])->all(),
+                'structured_symptoms' => $effectiveSymptoms,
+                'original_structured_symptoms' => $record->symptoms->mapWithKeys(fn ($symptom): array => [$symptom->id => $symptom->pivot->symptom_name])->all(),
+                'approved_correction_ids' => $record->addendums->where('addendum_type', 'correction')->where('status', 'approved')->whereIn('corrected_field', $correctionFields)->pluck('id')->all(),
+                'symptom_correction_id' => $symptomCorrection?->id,
                 'approved_by' => $rule->approved_by, 'approved_at' => $rule->approved_at->toIso8601String(),
                 'residence_at_classification' => $record->patient?->surveillance_residence,
             ];

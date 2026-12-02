@@ -28,11 +28,12 @@ class SurveillanceEngine
             Gate::authorize('surveillance-manage');
         }
         abort_unless(in_array($source, ['manual', 'scheduled', 'console'], true), 422);
+        $isReplay = $end !== null;
         $settings = SurveillanceSetting::current();
         $end = ($end ?? CarbonImmutable::now('UTC'))->utc()->startOfMinute();
         $start = $end->subHours((int) $settings['window_hours']);
         $run = SurveillanceRun::create([
-            'source' => $source, 'triggered_by' => $source === 'manual' ? auth()->id() : null,
+            'source' => $source, 'is_replay' => $isReplay, 'triggered_by' => $source === 'manual' ? auth()->id() : null,
             'window_start' => $start, 'window_end' => $end, 'settings' => $settings,
         ]);
         $lock = null;
@@ -44,6 +45,16 @@ class SurveillanceEngine
                 return $run;
             }
             DB::transaction(function () use ($run, $settings, $start, $end): void {
+                SurveillanceSetting::whereKey(1)->lockForUpdate()->firstOrFail();
+                SurveillanceRun::where('id', '!=', $run->id)->where('status', 'Running')->update([
+                    'status' => 'Failed', 'error' => 'Previous detection was interrupted. A subsequent run recovered the lock.', 'finished_at' => now(),
+                ]);
+                if ($run->source === 'scheduled' && SurveillanceRun::where('is_replay', false)->where('status', 'Completed')
+                    ->where('created_at', '>', now()->subMinutes((int) $settings['frequency_minutes']))->exists()) {
+                    $run->update(['status' => 'Skipped', 'error' => 'Configured interval has not elapsed.', 'finished_at' => now()]);
+
+                    return;
+                }
                 $categories = SyndromeCategory::where('is_active', true)->with(['rules' => fn ($query) => $query->whereNotNull('approved_at')->where('approved_at', '<=', now())->where('applies_from', '<=', $end)->latest('version')->with('symptoms')])->get();
                 $earliestRule = $categories->flatMap->rules->min('applies_from') ?? $start->subWeeks((int) $settings['baseline_weeks']);
                 if ($earliestRule > $start) {
@@ -110,7 +121,23 @@ class SurveillanceEngine
                         ];
                     }
                     $currentCoverage = $snapshots->filter(fn ($case): bool => $caseTimes[$case->id] >= $start && $caseTimes[$case->id] < $end)->count() / max(1, $currentAttendance);
+                    $evidenceSnapshots = $snapshots->filter(function (SurveillanceClassification $case) use ($start, $end, $periods): bool {
+                        if ($case->occurred_at >= $start && $case->occurred_at < $end) {
+                            return true;
+                        }
+                        foreach ($periods as $period) {
+                            if ($case->occurred_at >= CarbonImmutable::parse($period['start']) && $case->occurred_at < CarbonImmutable::parse($period['end'])) {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    });
                     $calculation = [
+                        'classification_evidence' => $evidenceSnapshots->mapWithKeys(fn (SurveillanceClassification $case): array => [$case->id => [
+                            'medical_record_id' => $case->medical_record_id, 'syndrome_rule_version_id' => $case->syndrome_rule_version_id,
+                            'occurred_at' => $case->occurred_at->toIso8601String(), 'matches' => $case->matches, 'evidence' => $case->evidence,
+                        ]])->all(),
                         'baseline_periods' => $periods, 'rejected_periods' => $rejected,
                         'current_attendance' => $currentAttendance, 'current_coverage' => $currentCoverage,
                         'current_attendance_record_ids' => $this->inWindow($records, $encounterTimes, $start, $end)->keys()->all(),
@@ -154,8 +181,8 @@ class SurveillanceEngine
                     }
                     $result = $run->results()->create($resultData + ['calculation' => $calculation]);
                     $result->cases()->attach($currentCases->pluck('id')->all());
-                    if (in_array($result->outcome, ['Alert', 'Signal'], true)) {
-                        $this->alert($result, $currentCases);
+                    if (! $run->is_replay) {
+                        $this->monitorAlerts($result, $currentCases);
                     }
                 }
                 $run->update(['status' => 'Completed', 'finished_at' => now()]);
@@ -209,6 +236,70 @@ class SurveillanceEngine
     }
 
     /** @param Collection<int, SurveillanceClassification> $cases */
+    private function monitorAlerts(SurveillanceResult $result, Collection $cases): void
+    {
+        $previousAlerts = SurveillanceAlert::where('syndrome_category_id', $result->syndrome_category_id)
+            ->whereHas('result', fn ($query) => $query->where('syndrome_rule_version_id', $result->syndrome_rule_version_id))
+            ->with(['result' => fn ($query) => $query->select('id', 'syndrome_rule_version_id')
+                ->with(['cases' => fn ($query) => $query->select('surveillance_classifications.id')])])->lockForUpdate()->get();
+        $keys = $cases->pluck('id')->all();
+        $knownKeys = $previousAlerts->mapWithKeys(fn (SurveillanceAlert $alert): array => [
+            $alert->id => array_values(array_unique(array_merge($alert->result->cases->modelKeys(), $alert->latest_monitoring['incident_case_ids'] ?? []))),
+        ]);
+        $ongoing = $previousAlerts->whereNotIn('status', ['Dismissed', 'Resolved']);
+        $overlapping = $ongoing->filter(fn (SurveillanceAlert $alert): bool => array_intersect($keys, $knownKeys[$alert->id]) !== []);
+        $unassigned = array_diff($keys, $knownKeys->flatten()->all());
+        foreach ($ongoing as $alert) {
+            $incidentKeys = array_intersect($keys, $knownKeys[$alert->id]);
+            if ($overlapping->count() === 1 && $overlapping->first()->id === $alert->id) {
+                $incidentKeys = array_merge($incidentKeys, $unassigned);
+            }
+            $incidentCases = $cases->whereIn('id', $incidentKeys);
+            $alert->update([
+                'latest_monitoring' => $this->monitoring($result, $incidentCases) + [
+                    'incident_case_ids' => array_values(array_unique(array_merge($knownKeys[$alert->id], $incidentKeys))),
+                ],
+                'peak_count' => max($alert->peak_count, $incidentCases->count()),
+                'last_qualifying_at' => $incidentCases->max('occurred_at') ?? $alert->last_qualifying_at,
+            ]);
+        }
+        if ($overlapping->isNotEmpty() || ! in_array($result->outcome, ['Alert', 'Signal'], true)) {
+            return;
+        }
+        foreach ($previousAlerts as $alert) {
+            if (array_diff($keys, $knownKeys[$alert->id]) === []) {
+                return;
+            }
+        }
+        $this->alert($result, $cases);
+    }
+
+    /**
+     * @param  Collection<int, SurveillanceClassification>  $cases
+     * @return array<string, mixed>
+     */
+    private function monitoring(SurveillanceResult $result, Collection $cases): array
+    {
+        $data = $result->only(['expected', 'probability', 'adjusted_probability', 'model', 'outcome', 'reason']);
+        if ($result->expected !== null && $cases->count() !== $result->observed) {
+            $settings = $result->run->settings;
+            $stats = $this->statistics->evaluate($cases->count(), $result->calculation['current_attendance'], $result->calculation['baseline_periods'], (float) $settings['overdispersion_ratio']);
+            $adjusted = min(1.0, $stats['probability'] * $result->calculation['family_size']);
+            $data = [
+                'expected' => $stats['expected'], 'probability' => $stats['probability'], 'adjusted_probability' => $adjusted, 'model' => $stats['model'],
+                'outcome' => $this->statistics->outcome($cases->count(), $stats['expected'], $adjusted, (float) $settings['alpha'], (float) $settings['watch_alpha'], $result->calculation['minimum_case_threshold']),
+                'reason' => 'Investigation case references evaluated against the saved syndrome baseline.',
+            ];
+        }
+
+        return $data + [
+            'result_id' => $result->id, 'observed' => $cases->count(), 'case_ids' => $cases->pluck('id')->values()->all(),
+            'window_start' => $result->run->window_start->toIso8601String(), 'window_end' => $result->run->window_end->toIso8601String(),
+            'latest_case_at' => $cases->max('occurred_at')?->toIso8601String(), 'updated_at' => now('UTC')->toIso8601String(),
+        ];
+    }
+
+    /** @param Collection<int, SurveillanceClassification> $cases */
     private function alert(SurveillanceResult $result, Collection $cases): void
     {
         $keys = $cases->pluck('id')->all();
@@ -216,15 +307,6 @@ class SurveillanceEngine
         $fingerprint = hash('sha256', $result->syndrome_rule_version_id.':'.implode(',', $keys));
         if (SurveillanceAlert::where('fingerprint', $fingerprint)->exists()) {
             return;
-        }
-        $previousAlerts = SurveillanceAlert::where('syndrome_category_id', $result->syndrome_category_id)
-            ->whereHas('result', fn ($query) => $query->where('syndrome_rule_version_id', $result->syndrome_rule_version_id))
-            ->with('result.cases')->get();
-        foreach ($previousAlerts as $previousAlert) {
-            $previousKeys = $previousAlert->result->cases->pluck('id')->all();
-            if (array_diff($keys, $previousKeys) === [] || (in_array($previousAlert->status, ['New', 'Under Review', 'Escalated'], true) && array_intersect($keys, $previousKeys) !== [])) {
-                return;
-            }
         }
         SurveillanceAlert::create([
             'reference' => 'SUR-'.now('Asia/Manila')->format('Ymd').'-'.Str::upper((string) Str::ulid()),
@@ -234,8 +316,13 @@ class SurveillanceEngine
                 'result_id' => $result->id, 'engine' => 'structured-statistical-v1',
                 'signal_type' => $result->calculation['evaluation_path'],
                 'minimum_case_threshold' => $result->calculation['minimum_case_threshold'],
+                'observed' => $result->observed, 'detected_at' => now('UTC')->toIso8601String(),
+                'window_start' => $result->run->window_start->toIso8601String(), 'window_end' => $result->run->window_end->toIso8601String(),
+                'expected' => $result->expected, 'probability' => $result->probability, 'adjusted_probability' => $result->adjusted_probability,
+                'model' => $result->model, 'outcome' => $result->outcome, 'case_ids' => $keys,
             ],
-            'peak_count' => $result->observed, 'first_detected_at' => now('UTC'), 'last_qualifying_at' => now('UTC'),
+            'latest_monitoring' => $this->monitoring($result, $cases) + ['incident_case_ids' => $keys],
+            'peak_count' => $result->observed, 'first_detected_at' => now('UTC'), 'last_qualifying_at' => $cases->max('occurred_at') ?? now('UTC'),
         ]);
     }
 }
