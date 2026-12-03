@@ -199,7 +199,7 @@ class SyndromicSurveillance extends Component
             abort_if($this->selectedAlertId === null, 404);
         }
         $summaryColumns = ['id', 'surveillance_run_id', 'syndrome_category_id', 'syndrome_name', 'observed', 'expected', 'outcome',
-            DB::raw("json_object('minimum_case_threshold', json_extract(calculation, '$.minimum_case_threshold'), 'threshold_reached', json_extract(calculation, '$.threshold_reached')) as calculation"),
+            DB::raw("json_object('minimum_case_threshold', json_extract(chart_summary, '$.minimum'), 'threshold_reached', json_extract(chart_summary, '$.threshold_reached')) as calculation"),
         ];
         $latestQuery = SurveillanceRun::where('status', 'Completed')->where('is_replay', false);
         if ($this->section === 'overview') {
@@ -214,18 +214,16 @@ class SyndromicSurveillance extends Component
             ? SurveillanceAlert::with('result.run', 'result.cases.record.patient', 'reviews.user', 'reviewer')->findOrFail($this->selectedAlertId) : null;
         $trendSnapshots = $this->dateFilters(SurveillanceResult::query()
             ->join('surveillance_runs', 'surveillance_runs.id', '=', 'surveillance_results.surveillance_run_id')
+            ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter))
             ->where('surveillance_runs.status', 'Completed'), 'surveillance_runs.window_end')
             ->select('surveillance_results.id', 'syndrome_category_id', 'surveillance_runs.window_end')
-            ->selectRaw("json_object('observed', observed, 'expected', expected, 'outcome', outcome,
-                'minimum', json_extract(calculation, '$.minimum_case_threshold'),
-                'threshold_reached', json_extract(calculation, '$.threshold_reached'),
-                'rule', syndrome_rule_version_id, 'name', syndrome_name) as chart_state");
+            ->selectRaw('chart_summary as chart_state');
         $trendChanges = DB::query()->fromSub($trendSnapshots, 'snapshots')->select('id', 'chart_state')
             ->selectRaw('lag(chart_state) over (partition by syndrome_category_id order by window_end, id) as previous_chart_state');
         $changedResultIds = DB::query()->fromSub($trendChanges, 'changes')->select('id')
-            ->where(fn ($query) => $query->whereNull('previous_chart_state')->orWhereColumn('chart_state', '<>', 'previous_chart_state'));
+            ->where(fn ($query) => $query->whereNull('previous_chart_state')->orWhereColumn('chart_state', '<>', 'previous_chart_state'))
+            ->orderByDesc('id')->limit(120)->pluck('id');
         $trends = SurveillanceResult::select($summaryColumns)->with('run')->whereIn('id', $changedResultIds)
-            ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter))
             ->latest('id')->limit(120)->get()->reverse()->groupBy('syndrome_name');
         $runs = SurveillanceRun::with(['results' => function (HasMany $results) use ($summaryColumns): void {
             $results->select($summaryColumns);

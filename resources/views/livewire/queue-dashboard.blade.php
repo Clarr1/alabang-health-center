@@ -106,14 +106,29 @@
         </section>
     </div>
 
-    <section class="mt-5" aria-labelledby="daily-queue-totals-title">
-        <h2 id="daily-queue-totals-title" class="mb-2 text-xs font-medium">Daily queue totals</h2>
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <section class="mt-7" aria-labelledby="daily-queue-totals-title">
+        <h2 id="daily-queue-totals-title" class="text-xl font-semibold text-ink">Daily queue totals</h2>
+        <p class="mt-1 text-sm text-muted">Track today's arrivals and progress through each stage of care.</p>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
             @foreach ($cards as [$label, $count, $description])
-                <article @class(['flex min-w-0 items-center gap-4 rounded-lg border px-4 py-4', 'border-pink-100 bg-[#fff3f8]' => $label === 'Waiting', 'border-line bg-white' => $label !== 'Waiting'])>
-                    <p @class(['text-2xl font-semibold leading-none tabular-nums', 'text-[#a33864]' => $label === 'Waiting'])>{{ number_format($count) }}</p>
-                    <h3 class="text-[10px] text-muted">{{ $label === "Today's arrivals" ? 'Arrivals' : $label }}</h3>
-                    <span class="sr-only">{{ $description }}</span>
+                @php
+                    $icon = match ($label) {
+                        "Today's arrivals" => 'M8 6h12M8 12h12M8 18h12M3 6h.01M3 12h.01M3 18h.01',
+                        'Waiting' => 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+                        'In assessment' => 'M9 3h6v4H9V3M9 5H5v16h14V5h-4M8 13h8m-4-4v8',
+                        'In consultation' => 'M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 21v-3a6 6 0 0 1 9-5m6-1v8m-4-4h8',
+                        default => 'm8 12 3 3 5-6M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+                    };
+                @endphp
+                <article @class(['flex min-w-0 flex-col rounded-xl border p-[18px]', 'border-[#f1cee0] bg-[#fffafd]' => $label === 'Waiting', 'border-line bg-white' => $label !== 'Waiting'])>
+                    <div class="flex items-center gap-3">
+                        <span @class(['flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', 'bg-[#fff0f6] text-[#a33864]' => $label === 'Waiting', 'bg-[#eaf5fb] text-[#326c88]' => $label !== 'Waiting'])>
+                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $icon }}"/></svg>
+                        </span>
+                        <h3 class="text-lg font-semibold text-ink">{{ $label === "Today's arrivals" ? 'Arrivals' : $label }}</h3>
+                    </div>
+                    <p class="mb-4 mt-2.5 text-sm leading-relaxed text-muted">{{ $description }}</p>
+                    <p @class(['mt-auto text-4xl font-semibold tabular-nums', 'text-[#a33864]' => $label === 'Waiting', 'text-ink' => $label !== 'Waiting'])>{{ number_format($count) }}</p>
                 </article>
             @endforeach
         </div>
