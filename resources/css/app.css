@@ -110,6 +110,20 @@
     .consultation-progress .form-progress-item:not(:last-child)::after { @apply hidden; }
     .consultation-progress .form-progress-step { @apply flex w-full items-start gap-2 text-[11px] leading-4; }
     .consultation-progress .form-progress-number { @apply -mt-0.5; }
+    .service-progress { @apply rounded-xl border border-line bg-white p-4 sm:p-5; }
+    .service-progress .form-progress-list { @apply grid grid-cols-1 gap-x-4 gap-y-4 overflow-visible sm:grid-cols-2 xl:grid-cols-4; }
+    .service-progress .form-progress-item { @apply flex items-center gap-3; }
+    .service-progress .form-progress-step { @apply min-w-0 shrink-0 items-center text-[11px] leading-4; max-width: calc(100% - 1.5rem); }
+    .service-progress .form-progress-step > span:last-child { @apply min-w-0 break-words; }
+    .service-progress .form-progress-number { @apply h-6 w-6 text-[11px]; }
+    .service-progress .form-progress-item:not(:last-child)::after { @apply hidden min-w-3 bg-line sm:block; }
+    .service-progress .form-progress-step[aria-current="step"] { @apply text-ink; }
+}
+@media (min-width: 640px) and (max-width: 1279px) {
+    .service-progress .form-progress-item:nth-child(2n)::after { display: none; }
+}
+@media (min-width: 1280px) {
+    .service-progress .form-progress-item:nth-child(4n)::after { display: none; }
 }
 @media (max-width: 639px) {
     .form-progress-list { @apply gap-3; }

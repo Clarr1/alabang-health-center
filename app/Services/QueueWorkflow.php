@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class QueueWorkflow
@@ -21,6 +22,7 @@ class QueueWorkflow
     {
         return [
             'selectedPatientId' => ['required', 'integer', 'exists:patient_information,patient_id'],
+            'selectedService' => ['required', Rule::in(Queue::SERVICES)],
         ];
     }
 
@@ -32,18 +34,18 @@ class QueueWorkflow
         ];
     }
 
-    public function addPatient(int $patientId): Queue
+    public function addPatient(int $patientId, string $service = Queue::CONSULTATION_SERVICE): Queue
     {
         Gate::authorize('queue-register');
         $date = now('Asia/Manila')->toDateString();
 
         try {
-            return DB::transaction(function () use ($patientId, $date): Queue {
+            return DB::transaction(function () use ($patientId, $date, $service): Queue {
                 DB::table('queue_days')->upsert([['queue_date' => $date, 'last_number' => 0]], ['queue_date'], ['queue_date']);
                 $queueDay = DB::table('queue_days')->where('queue_date', $date)->lockForUpdate()->first();
 
                 Validator::make(
-                    ['selectedPatientId' => $patientId],
+                    ['selectedPatientId' => $patientId, 'selectedService' => $service],
                     $this->assignmentRules(),
                     $this->assignmentMessages(),
                 )->validate();
@@ -62,6 +64,7 @@ class QueueWorkflow
 
                 return Queue::create([
                     'patient_id' => $patientId,
+                    'service' => $service,
                     'queue_date' => $date,
                     'queue_number' => $queueNumber,
                     'assigned_by' => Auth::id(),
@@ -93,13 +96,21 @@ class QueueWorkflow
                 throw ValidationException::withMessages(['queue' => 'Save vital signs before marking the patient ready for consultation.']);
             }
 
-            if ($nextStatus === 'Completed' && ! $queue->medicalRecord()->where('patient_id', $queue->patient_id)
+            if ($nextStatus === 'Completed' && $queue->service === Queue::CONSULTATION_SERVICE && ! $queue->medicalRecord()->where('patient_id', $queue->patient_id)
                 ->whereIn('vital_signs_id', $queue->vitalSign()->where('patient_id', $queue->patient_id)->select('vital_id'))->exists()) {
                 throw ValidationException::withMessages(['queue' => 'Save the medical record before completing this visit.']);
             }
 
+            if ($nextStatus === 'Completed' && $queue->service !== Queue::CONSULTATION_SERVICE) {
+                $record = $queue->service === 'Pre-Natal' ? $queue->prenatalRecord() : $queue->vaccineRecord();
+                if (! $record->where('patient_id', $queue->patient_id)->where('handled_by', Auth::id())->exists()) {
+                    throw ValidationException::withMessages(['queue' => 'Save the '.$queue->service.' form before completing this visit.']);
+                }
+            }
+
             if ($nextStatus === 'In Consultation') {
-                if ($queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString() || ! $queue->vitalSign()->where('patient_id', $queue->patient_id)->exists()) {
+                if ($queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString()
+                    || ($queue->service === Queue::CONSULTATION_SERVICE && ! $queue->vitalSign()->where('patient_id', $queue->patient_id)->exists())) {
                     throw ValidationException::withMessages(['queue' => 'Select a current visit with recorded vital signs.']);
                 }
                 $queue->consulting_doctor_id = Auth::id();
@@ -152,6 +163,7 @@ class QueueWorkflow
             $queue = Queue::query()->lockForUpdate()->findOrFail($queueId);
             $this->assertPatient($queue, $patientId);
             $this->assertStatus($queue, 'In Consultation');
+            $this->assertConsultationService($queue);
             $this->assertConsultingDoctor($queue);
             if ($queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString() || $queue->medicalRecord()->exists()) {
                 throw ValidationException::withMessages(['queue' => 'Select the current unsaved consultation visit.']);
@@ -206,6 +218,7 @@ class QueueWorkflow
         return DB::transaction(function () use ($queueId): Queue {
             $queue = Queue::query()->lockForUpdate()->findOrFail($queueId);
             $this->assertStatus($queue, 'In Consultation');
+            $this->assertConsultationService($queue);
             $this->assertConsultingDoctor($queue);
             if ($queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString()) {
                 throw ValidationException::withMessages(['queue' => 'Select a consultation from today.']);
@@ -213,6 +226,13 @@ class QueueWorkflow
 
             return $queue;
         }, 5);
+    }
+
+    private function assertConsultationService(Queue $queue): void
+    {
+        if ($queue->service !== Queue::CONSULTATION_SERVICE) {
+            throw ValidationException::withMessages(['queue' => 'Open this visit in its selected service page.']);
+        }
     }
 
     private function assertConsultingDoctor(Queue $queue): void

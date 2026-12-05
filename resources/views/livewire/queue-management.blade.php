@@ -4,7 +4,7 @@
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">Queue management</h1>
-            <p class="mt-2 text-sm text-muted">Coordinate assessment and consultation without losing a patient's place.</p>
+            <p class="mt-2 text-sm text-muted">Coordinate Pre-Natal, Vaccine, and Doctor's Consultation visits.</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('queues.display') }}" target="_blank" rel="noopener noreferrer" class="patient-button bg-white text-xs">Open Queue Display</a>
@@ -121,6 +121,14 @@
                                 <p class="mt-1 flex flex-wrap items-baseline gap-x-5 gap-y-1"><span class="text-4xl font-semibold tabular-nums text-[#a33864]" data-queue-number-preview>{{ $this->nextQueueNumber }}</span><span class="text-[10px] text-muted">Assigned when added</span></p>
                             </div>
                             <p class="mt-4 text-[11px] leading-relaxed text-muted">The next queue number is assigned automatically when the patient is added. Numbering starts at 001 each day.</p>
+                            <div class="mt-4">
+                                <label for="queue-selected-service" class="patient-label">Patient service</label>
+                                <select id="queue-selected-service" wire:model="selectedService" class="patient-input w-full" required>
+                                    @foreach (\App\Models\Queue::SERVICES as $serviceName)<option value="{{ $serviceName }}">{{ $serviceName }}</option>@endforeach
+                                </select>
+                                @error('selectedService')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                <p class="mt-2 text-[11px] text-muted">The selected service is saved with this patient's queue visit.</p>
+                            </div>
                             <div class="mt-5 border-t border-line pt-4">
                                 <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-xs font-semibold">Today's assigned queue numbers</h4><span class="rounded-full bg-[#f6f7fa] px-3 py-1 text-[10px] text-muted">{{ $this->assignedNumbers->count() }} assigned</span></div>
                                 <div class="mt-4 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
@@ -163,7 +171,7 @@
                 <label for="queue-status" class="patient-label">Stage / Status</label>
                 <select id="queue-status" wire:model.live="status" class="patient-input w-full">
                     <option value="">All statuses</option>
-                    @foreach (\App\Models\Queue::STATUSES as $queueStatus)<option value="{{ $queueStatus }}">{{ $queueStatus }}</option>@endforeach
+                    @foreach (\App\Models\Queue::STATUSES as $queueStatus)<option value="{{ $queueStatus }}">{{ $queueStatus === 'In Consultation' ? 'In Consultation / Service' : $queueStatus }}</option>@endforeach
                 </select>
             </div>
             <div>
@@ -171,11 +179,11 @@
                 <input id="queue-date" type="date" wire:model.live="queueDate" class="patient-input w-full">
             </div>
             <div>
-                <label for="queue-priority" class="patient-label">Priority</label>
-                <select id="queue-priority" disabled aria-describedby="queue-priority-help" class="patient-input w-full cursor-not-allowed bg-gray-50 text-muted">
-                    <option>Not available</option>
+                <label for="queue-service" class="patient-label">Service</label>
+                <select id="queue-service" wire:model.live="service" class="patient-input w-full">
+                    <option value="">All Services</option>
+                    @foreach (\App\Models\Queue::SERVICES as $serviceName)<option value="{{ $serviceName }}">{{ $serviceName }}</option>@endforeach
                 </select>
-                <span id="queue-priority-help" class="sr-only">Priority tagging has not been implemented.</span>
             </div>
             <div>
                 <label for="queue-search" class="patient-label">Search queue / patient</label>
@@ -190,7 +198,7 @@
                             <th scope="col" class="px-3 py-3 font-semibold">Queue</th>
                             <th scope="col" class="px-3 py-3 font-semibold">Patient</th>
                             <th scope="col" class="px-3 py-3 font-semibold">Check-in</th>
-                            <th scope="col" class="px-3 py-3 font-semibold">Priority</th>
+                            <th scope="col" class="px-3 py-3 font-semibold">Service</th>
                             <th scope="col" class="px-3 py-3 font-semibold">Stage / Status</th>
                             <th scope="col" class="px-3 py-3 font-semibold">Actions</th>
                         </tr>
@@ -203,24 +211,29 @@
                                     <span class="block font-medium">{{ trim(implode(' ', array_filter([$queue->patient?->first_name, $queue->patient?->middle_name, $queue->patient?->last_name]))) ?: 'Patient unavailable' }}</span>
                                     <span class="mt-1 block text-[11px] text-muted">Patient #{{ $queue->patient_id }}</span>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-4">{{ $queue->created_at->timezone('Asia/Manila')->format('h:i A') }}</td>
-                                <td class="px-3 py-4 text-[11px] text-muted">Not recorded</td>
+                                <td class="whitespace-nowrap px-3 py-4">{{ $queue->queue_date->format('M j, Y') }}<span class="mt-1 block text-muted">{{ $queue->created_at->timezone('Asia/Manila')->format('h:i A') }}</span></td>
+                                <td class="px-3 py-4"><span class="rounded-full bg-blush px-3 py-1 text-xs font-medium">{{ $queue->service }}</span></td>
                                 <td class="px-3 py-4">
                                     <span @class(['inline-block min-w-20 whitespace-nowrap rounded-full px-3 py-1.5 text-center text-[10px] font-medium',
                                         'bg-[#fff2f7] text-[#a33864]' => $queue->status === 'In Consultation',
                                         'bg-[#edf6fb] text-[#315b74]' => in_array($queue->status, ['Called', 'Vital Signs', 'Ready for Consultation'], true),
                                         'bg-[#fff5e5] text-[#9b620d]' => $queue->status === 'Waiting',
                                         'bg-[#e9ebf0]' => in_array($queue->status, \App\Models\Queue::TERMINAL_STATUSES, true),
-                                    ])>{{ $queue->status }}</span>
+                                    ])>{{ $queue->statusLabel() }}</span>
                                 </td>
                                 <td class="px-3 py-3">
                                     <div class="flex flex-wrap items-center gap-2">
+                                        @if ($queue->service !== \App\Models\Queue::CONSULTATION_SERVICE)
+                                            @can('queue-consult')
+                                                <a href="{{ route($queue->service === 'Pre-Natal' ? 'pre-natal.index' : 'vaccine.index', ['patient' => $queue->patient_id]) }}" wire:navigate class="patient-button px-3 py-2 text-xs">View {{ $queue->service }} queue</a>
+                                            @endcan
+                                        @endif
                                         @foreach ($queue->actions() as $nextStatus => $label)
                                             @can('queue-transition', $nextStatus)
                                                 @if ($nextStatus === 'Ready for Consultation')
                                                     <a href="{{ route('queues.vital-signs', ['patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id]) }}" wire:navigate class="patient-button whitespace-nowrap px-3 py-2 text-xs">Record Vital Signs</a>
                                                 @elseif ($nextStatus === 'Completed')
-                                                    <a href="{{ route('queues.consultation', ['patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id]) }}" wire:navigate class="patient-button whitespace-nowrap px-3 py-2 text-xs">Complete Consultation</a>
+                                                    <a href="{{ $queue->service === \App\Models\Queue::CONSULTATION_SERVICE ? route('queues.consultation', ['patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id]) : route($queue->service === 'Pre-Natal' ? 'pre-natal.index' : 'vaccine.index', ['queue' => $queue->queue_id]) }}" wire:navigate class="patient-button whitespace-nowrap px-3 py-2 text-xs">Complete {{ $queue->service === \App\Models\Queue::CONSULTATION_SERVICE ? 'Consultation' : $queue->service }}</a>
                                                 @else
                                                     <button type="button" wire:click="changeStatus({{ $queue->queue_id }}, '{{ $queue->status }}', '{{ $nextStatus }}')" wire:confirm="{{ $label }} for queue #{{ $queue->formattedQueueNumber() }}?" wire:loading.attr="disabled" @class(['patient-button whitespace-nowrap px-4 py-2 text-xs', 'border-transparent bg-brand-pink hover:bg-pink-200' => $nextStatus === 'Called', 'bg-white text-[#a33864]' => $nextStatus === 'Cancelled'])>{{ $label }}</button>
                                                 @endif

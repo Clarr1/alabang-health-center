@@ -90,6 +90,16 @@ class PatientInformation extends Model
         return $this->hasMany(FollowUp::class, 'patient_id', 'patient_id');
     }
 
+    public function prenatalRecords(): HasMany
+    {
+        return $this->hasMany(PrenatalRecord::class, 'patient_id', 'patient_id');
+    }
+
+    public function vaccineRecords(): HasMany
+    {
+        return $this->hasMany(VaccineRecord::class, 'patient_id', 'patient_id');
+    }
+
     public function household(): BelongsTo
     {
         return $this->belongsTo(Household::class);

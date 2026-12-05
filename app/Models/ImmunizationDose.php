@@ -17,6 +17,11 @@ class ImmunizationDose extends Model
         return $this->belongsTo(PatientInformation::class, 'patient_id', 'patient_id');
     }
 
+    public function vaccineRecord(): BelongsTo
+    {
+        return $this->belongsTo(VaccineRecord::class);
+    }
+
     protected function casts(): array
     {
         return ['administered_at' => 'immutable_date'];

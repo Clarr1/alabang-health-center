@@ -1,4 +1,15 @@
 <section wire:poll.10s aria-label="Today's queue statistics">
+    <div class="mb-5 grid gap-3 sm:grid-cols-3">
+        @foreach (\App\Models\Queue::SERVICES as $serviceName)
+            @php
+                $countsForService = $serviceCounts->where('service', $serviceName);
+            @endphp
+            <div class="rounded-xl border border-line bg-white p-4">
+                <h2 class="text-sm font-semibold">{{ $serviceName }}</h2>
+                <p class="mt-2 text-xs text-muted">{{ $countsForService->whereIn('status', ['Waiting', 'Ready for Consultation'])->sum('total') }} waiting &middot; {{ $countsForService->whereIn('status', ['Called', 'Vital Signs', 'In Consultation'])->sum('total') }} processing</p>
+            </div>
+        @endforeach
+    </div>
     @php
         $waitingForAssessment = $statistics['Waiting Patients'] + $statistics['Patients Called'];
         $readyForConsultation = $statistics['Patients Ready for Consultation'];
@@ -7,6 +18,7 @@
             ['Waiting', $statistics['Waiting Patients'] + $statistics['Patients Called'] + $readyForConsultation, $statistics['Waiting Patients'].' assessment · '.$readyForConsultation.' ready'],
             ['In assessment', $statistics['Patients Undergoing Vital Signs'], 'Nursing stations'],
             ['In consultation', $statistics['Patients In Consultation'], 'Consultations in progress'],
+            ['In service', $statistics['Patients In Service'], 'Pre-Natal and Vaccine visits in progress'],
             ['Completed', $statistics['Completed Patients'], 'Visits completed today'],
         ];
     @endphp
@@ -31,12 +43,21 @@
             <p class="mt-1 text-[11px] text-muted">Assessment and consultation stations</p>
             <div class="mt-3 grid grid-cols-2 gap-3">
                 <div class="min-w-0 rounded-lg bg-[#f6f7fa] px-3 py-3">
-                    <p class="text-[10px] text-muted">Assessment - Station 1</p>
-                    <p class="mt-1 text-lg font-semibold tracking-wide text-ink">{{ $assessmentQueues->first()?->formattedQueueNumber() ?? '—' }}</p>
+                    <p class="text-[10px] text-muted">Consultation assessment</p>
+                    <p class="mt-1 text-[10px] text-muted">{{ $assessmentQueues->count() }} patients called or in assessment today</p>
+                    @forelse ($assessmentQueues as $queue)
+                        <p class="mt-2 text-sm font-semibold">{{ $queue->formattedQueueNumber() }} &middot; {{ $queue->patient?->first_name }} {{ $queue->patient?->last_name }}</p>
+                    @empty
+                        <p class="mt-2 text-xs text-muted">No active assessments.</p>
+                    @endforelse
                 </div>
                 <div class="min-w-0 rounded-lg bg-[#f6f7fa] px-3 py-3">
-                    <p class="text-[10px] text-muted">Consultation - Room 1</p>
-                    <p class="mt-1 text-lg font-semibold tracking-wide text-ink">{{ $consultationQueues->first()?->formattedQueueNumber() ?? '—' }}</p>
+                    <p class="text-[10px] text-muted">Doctor's Consultation</p>
+                    @forelse ($consultationQueues as $queue)
+                        <p class="mt-2 text-sm font-semibold">{{ $queue->formattedQueueNumber() }} &middot; {{ $queue->patient?->first_name }} {{ $queue->patient?->last_name }}</p>
+                    @empty
+                        <p class="mt-2 text-xs text-muted">Active consultations will appear here.</p>
+                    @endforelse
                 </div>
             </div>
         </section>
@@ -58,7 +79,8 @@
                     @php
                         $patientName = trim(implode(' ', array_filter([$queue->patient?->first_name, $queue->patient?->middle_name, $queue->patient?->last_name])));
                         $stage = match ($queue->status) {
-                            'Waiting', 'Called' => 'Consulting',
+                            'Waiting' => 'Waiting',
+                            'Called' => 'Called',
                             'Vital Signs' => 'Assessment',
                             'Ready for Consultation' => 'Ready for consultation',
                             default => $queue->status,
@@ -71,7 +93,7 @@
                     @endphp
                     <div class="grid min-w-[320px] grid-cols-[80px_minmax(0,1fr)_120px] items-center gap-3 border-t border-line py-3 text-[11px]">
                         <span class="w-fit rounded-md bg-[#f6f7fa] px-4 py-1.5 font-medium text-ink">A-{{ $queue->formattedQueueNumber() }}</span>
-                        <span class="break-words text-ink">{{ $patientName ?: 'Patient unavailable' }}</span>
+                        <span class="break-words text-ink">{{ $patientName ?: 'Patient unavailable' }}<span class="mt-1 block text-[10px] text-muted">{{ $queue->service }}</span></span>
                         <span><span class="{{ $stageClass }} inline-flex rounded-full px-4 py-1.5 text-[9px] font-medium">{{ $stage }}</span></span>
                     </div>
                 @empty

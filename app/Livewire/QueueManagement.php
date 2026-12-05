@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -31,6 +32,10 @@ class QueueManagement extends Component
     public string $patientSearch = '';
 
     public string $status = '';
+
+    public string $service = '';
+
+    public string $selectedService = Queue::CONSULTATION_SERVICE;
 
     public string $queueDate = '';
 
@@ -52,7 +57,7 @@ class QueueManagement extends Component
 
     public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'status', 'queueDate'], true)) {
+        if (in_array($property, ['search', 'status', 'service', 'queueDate'], true)) {
             $this->resetPage();
             $this->resetErrorBag($property);
         }
@@ -84,7 +89,7 @@ class QueueManagement extends Component
         try {
             $workflow = app(QueueWorkflow::class);
             $this->validate($workflow->assignmentRules(), $workflow->assignmentMessages());
-            $queue = $workflow->addPatient($this->selectedPatientId);
+            $queue = $workflow->addPatient($this->selectedPatientId, $this->selectedService);
         } catch (ValidationException $exception) {
             $this->setErrorBag($exception->validator->errors());
 
@@ -97,10 +102,10 @@ class QueueManagement extends Component
         }
 
         $this->queueDate = $queue->queue_date->toDateString();
-        $this->reset('selectedPatientId', 'patientSearch', 'search', 'status');
+        $this->reset('selectedPatientId', 'patientSearch', 'search', 'status', 'service', 'selectedService');
         $this->resetPage();
         unset($this->queues, $this->patientResults, $this->selectedPatient, $this->assignedNumbers, $this->nextQueueNumber);
-        session()->flash('success', "Patient added successfully. Assigned queue number: {$queue->formattedQueueNumber()}.");
+        session()->flash('success', "Patient added successfully. Assigned queue number: {$queue->formattedQueueNumber()}. Service: {$queue->service}.");
     }
 
     #[Computed]
@@ -142,12 +147,14 @@ class QueueManagement extends Component
         }
 
         unset($this->queues);
-        session()->flash('success', "Queue #{$queue->formattedQueueNumber()}: {$queue->status}.");
+        session()->flash('success', "Queue #{$queue->formattedQueueNumber()}: {$queue->statusLabel()}.");
 
         if ($nextStatus === 'Vital Signs') {
             $this->redirect(route('queues.vital-signs', ['patient_id' => $queue->patient_id, 'queue_id' => $queueId]), navigate: true);
         } elseif ($nextStatus === 'In Consultation') {
-            $this->redirect(route('queues.consultation', ['patient_id' => $queue->patient_id, 'queue_id' => $queueId]), navigate: true);
+            $this->redirect($queue->service === Queue::CONSULTATION_SERVICE
+                ? route('queues.consultation', ['patient_id' => $queue->patient_id, 'queue_id' => $queueId])
+                : route($queue->service === 'Pre-Natal' ? 'pre-natal.index' : 'vaccine.index', ['queue' => $queueId]), navigate: true);
         }
     }
 
@@ -202,10 +209,11 @@ class QueueManagement extends Component
     public function queues(): LengthAwarePaginator
     {
         Gate::authorize('queue-view');
-        $validator = Validator::make(['queueDate' => $this->queueDate, 'status' => $this->status, 'search' => $this->search], [
+        $validator = Validator::make(['queueDate' => $this->queueDate, 'status' => $this->status, 'service' => $this->service, 'search' => $this->search], [
             'queueDate' => ['required', 'date_format:Y-m-d'],
             'status' => ['nullable', 'in:'.implode(',', Queue::STATUSES)],
             'search' => ['string', 'max:255'],
+            'service' => ['nullable', Rule::in(Queue::SERVICES)],
         ]);
         if ($validator->fails()) {
             $this->setErrorBag($validator->errors());
@@ -216,6 +224,7 @@ class QueueManagement extends Component
 
         return Queue::query()->with(['patient', 'medicalRecord'])
             ->whereDate('queue_date', $this->queueDate)
+            ->when($this->service !== '', fn (Builder $query): Builder => $query->where('service', $this->service))
             ->when($this->status !== '', fn (Builder $query): Builder => $query->where('status', $this->status))
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(function (Builder $query) use ($search): void {

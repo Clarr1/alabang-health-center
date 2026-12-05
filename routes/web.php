@@ -16,6 +16,7 @@ use App\Livewire\MedicalRecordDetails;
 use App\Livewire\MedicalRecordsForm;
 use App\Livewire\MedicalRecordsTable;
 use App\Livewire\PatientInformationForm;
+use App\Livewire\PatientServiceQueue;
 use App\Livewire\PatientTable;
 use App\Livewire\QueueDisplay;
 use App\Livewire\QueueManagement;
@@ -45,6 +46,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/users-roles', UsersRoles::class)->middleware('can:manage-accounts')->name('users-roles.index');
     Route::get('/audit-logs', AuditLogs::class)->middleware('can:audit-log-view')->name('audit-logs.index');
     Route::get('/queues', QueueManagement::class)->middleware('can:queue-view')->name('queues.index');
+    Route::get('/pre-natal', PatientServiceQueue::class)->defaults('service', 'Pre-Natal')->middleware('can:queue-consult')->name('pre-natal.index');
+    Route::get('/vaccine', PatientServiceQueue::class)->defaults('service', 'Vaccine')->middleware('can:queue-consult')->name('vaccine.index');
     Route::get('/queues/display', QueueDisplay::class)->middleware('can:queue-view')->name('queues.display');
     Route::get('/queues/{queue_id}/vital-signs/{patient_id}', VitalSignsForm::class)->middleware('can:queue-register')->name('queues.vital-signs');
     Route::get('/queues/{queue_id}/consultation/{patient_id}', MedicalRecordsForm::class)->middleware('can:queue-consult')->name('queues.consultation');

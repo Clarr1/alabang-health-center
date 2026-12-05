@@ -1,0 +1,231 @@
+<?php
+
+use App\Livewire\PatientServiceQueue;
+use App\Livewire\QueueDashboard;
+use App\Livewire\QueueDisplay;
+use App\Models\ImmunizationDose;
+use App\Models\PatientInformation;
+use App\Models\PrenatalRecord;
+use App\Models\Queue;
+use App\Models\User;
+use App\Models\VaccineRecord;
+use App\Services\PatientServiceForms;
+use App\Services\PatientServiceVisits;
+use App\Services\QueueWorkflow;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+
+it('completes prenatal visits with the reference fields and retains a separate record for every visit', function () {
+    $staff = User::factory()->create();
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $patient = PatientInformation::factory()->create();
+    $this->actingAs($staff);
+    $workflow = app(QueueWorkflow::class);
+    $first = $workflow->addPatient($patient->patient_id, 'Pre-Natal');
+    $workflow->transition($first->queue_id, 'Waiting', 'Called');
+    $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Pre-Natal'])
+        ->call('openVisit', $first->queue_id)->assertHasNoErrors()->assertSee('Pre-Natal Record')
+        ->set('data.lmp', now()->subMonths(4)->toDateString())->set('data.blood_pressure', '110/70')
+        ->set('data.nutritional_status', 'NORMAL')->set('data.hgb', '12.4')->set('data.hiv', 'Non-reactive')
+        ->set('data.husband', 'Jose Example')->set('data.tt_td1', now()->subYear()->toDateString())
+        ->call('addRow', 'pregnancies')->set('data.pregnancies.0.pregnancy_number', 1)
+        ->set('data.pregnancies.0.year_detected', '2022')->set('data.pregnancies.0.outcome', 'Live birth')
+        ->call('addRow', 'postpartum')->set('data.postpartum.0.birth_weight', 3.2)
+        ->set('data.remarks', 'First visit')->call('saveVisit')->assertHasNoErrors()->assertSet('readOnly', true)
+        ->assertSee('record saved and queue visit completed');
+    $record = $patient->prenatalRecords()->sole();
+    expect($record->form_data['hiv'])->toBe('Non-reactive')->and($record->queue_id)->toBe($first->queue_id)
+        ->and($record->handled_by)->toBe($doctor->user_id)->and($record->patient_snapshot['name'])->toContain($patient->first_name)
+        ->and($first->fresh()->status)->toBe('Completed')->and($first->fresh()->completed_at)->not->toBeNull();
+    $component->call('saveVisit')->assertHasErrors('queue');
+    $this->actingAs($staff);
+    $second = $workflow->addPatient($patient->patient_id, 'Pre-Natal');
+    $workflow->transition($second->queue_id, 'Waiting', 'Called');
+    $next = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Pre-Natal'])
+        ->call('openVisit', $second->queue_id)->assertSet('data.husband', 'Jose Example')
+        ->assertSet('data.hgb', '')->assertSet('data.hiv', '')->assertSet('data.blood_pressure', '')
+        ->assertSee('First visit')->set('data.remarks', 'Second visit')->call('saveVisit')->assertHasNoErrors();
+    expect($patient->prenatalRecords()->count())->toBe(2)->and($record->fresh()->form_data['remarks'])->toBe('First visit')
+        ->and($next->viewData('previousRecords')->count())->toBe(1)->and($patient->vaccineRecords()->count())->toBe(0)
+        ->and($patient->medicalRecords()->count())->toBe(0);
+});
+
+it('saves multiple vaccine doses and visits in the existing vaccination history without overwriting earlier doses', function () {
+    $staff = User::factory()->create();
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $patient = PatientInformation::factory()->create(['birthdate' => now()->subMonths(6)->toDateString()]);
+    $legacy = ImmunizationDose::factory()->create(['patient_id' => $patient->patient_id, 'vaccine_name' => 'BCG']);
+    foreach ([1, 2] as $doseNumber) {
+        $this->actingAs($staff);
+        $queue = app(QueueWorkflow::class)->addPatient($patient->patient_id, 'Vaccine');
+        app(QueueWorkflow::class)->transition($queue->queue_id, 'Waiting', 'Called');
+        $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Vaccine'])
+            ->call('openVisit', $queue->queue_id)->assertSet('data.immunizations', [])
+            ->set('data.mother_name', 'Maria Example')->set('data.feeding_type', ['BF', 'MF'])
+            ->set('data.newborn_screening', 'Y')->set('data.nutritional_status', 'Normal')
+            ->call('addRow', 'immunizations')->set('data.immunizations.0.antigen', 'OPV')
+            ->set('data.immunizations.0.dose', (string) $doseNumber)->set('data.immunizations.0.date', now('Asia/Manila')->toDateString())
+            ->call('addRow', 'immunizations')->set('data.immunizations.1.antigen', 'PentaHib')
+            ->set('data.immunizations.1.dose', (string) $doseNumber)->set('data.immunizations.1.date', now('Asia/Manila')->toDateString())
+            ->call('saveVisit')->assertHasNoErrors()->assertSee('Vaccination history');
+        expect($queue->fresh()->vaccineRecord->doses()->count())->toBe(2)->and($queue->fresh()->status)->toBe('Completed');
+    }
+    expect($patient->vaccineRecords()->count())->toBe(2)->and($patient->immunizationDoses()->count())->toBe(5)
+        ->and($patient->immunizationDoses()->where('vaccine_name', 'OPV')->pluck('dose')->all())->toBe(['1', '2'])
+        ->and($legacy->fresh()->status)->toBe('Pending')->and($legacy->fresh()->vaccine_record_id)->toBeNull()
+        ->and($component->viewData('previousRecords')->count())->toBe(1);
+});
+
+it('allows only the owning clinician to resume or save a current visit', function (string $service) {
+    $owner = User::factory()->create(['role' => 'Doctor']);
+    $queue = Queue::factory()->create(['service' => $service, 'status' => 'Called']);
+    $this->actingAs($owner);
+    app(PatientServiceVisits::class)->open($queue->queue_id, $service);
+    $other = User::factory()->create(['role' => 'Doctor']);
+    Livewire::actingAs($other)->test(PatientServiceQueue::class, ['service' => $service])
+        ->call('openVisit', $queue->queue_id)->assertHasErrors('queue')->assertSet('queueId', null);
+    expect(fn () => app(PatientServiceVisits::class)->save($queue->queue_id, $queue->patient_id, $service, PatientServiceForms::emptyData($service)))
+        ->toThrow(ValidationException::class);
+    $component = Livewire::actingAs($owner)->test(PatientServiceQueue::class, ['service' => $service])
+        ->call('openVisit', $queue->queue_id)->assertHasNoErrors()->call('closeVisit')->call('openVisit', $queue->queue_id)->assertHasNoErrors();
+    expect($queue->fresh()->consulting_doctor_id)->toBe($owner->user_id);
+})->with(['Pre-Natal', 'Vaccine']);
+
+it('denies clinical commands after the account is deactivated or changed to staff', function (string $role, bool $active) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id);
+    $doctor->forceFill(['role' => $role, 'is_active' => $active])->save();
+    $this->actingAs($doctor->fresh());
+    $component->call('saveVisit')->assertForbidden();
+    expect(VaccineRecord::count())->toBe(0)->and($queue->fresh()->status)->toBe('In Consultation');
+})->with([['Local Health Unit Staff', true], ['Doctor', false]]);
+
+it('rejects visits from another service and mismatched patient ids', function () {
+    $this->actingAs(User::factory()->create(['role' => 'Doctor']));
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $this->get(route('pre-natal.index', ['queue' => $queue->queue_id]))->assertNotFound();
+    app(PatientServiceVisits::class)->open($queue->queue_id, 'Vaccine');
+    expect(fn () => app(PatientServiceVisits::class)->save($queue->queue_id, PatientInformation::factory()->create()->patient_id, 'Vaccine', PatientServiceForms::emptyData('Vaccine')))
+        ->toThrow(ValidationException::class);
+    expect(VaccineRecord::count())->toBe(0);
+});
+
+it('rejects waiting stale cancelled and already completed visits', function (string $status, bool $yesterday) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $this->actingAs($doctor);
+    $queue = Queue::factory()->create(['service' => 'Pre-Natal', 'status' => $status, 'consulting_doctor_id' => $doctor->user_id]);
+    if ($yesterday) {
+        $date = now('Asia/Manila')->subDay()->toDateString();
+        DB::table('queue_days')->insertOrIgnore(['queue_date' => $date, 'last_number' => 0]);
+        $queue->update(['queue_date' => $date]);
+    }
+    expect(fn () => app(PatientServiceVisits::class)->save($queue->queue_id, $queue->patient_id, 'Pre-Natal', PatientServiceForms::emptyData('Pre-Natal')))
+        ->toThrow(ValidationException::class);
+    expect(PrenatalRecord::count())->toBe(0)->and($queue->fresh()->status)->toBe($status);
+})->with([['Waiting', false], ['Cancelled', false], ['Completed', false], ['In Consultation', true]]);
+
+it('requires a service record before direct completion', function (string $service) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $this->actingAs($doctor);
+    $queue = Queue::factory()->create(['service' => $service, 'status' => 'Called']);
+    app(PatientServiceVisits::class)->open($queue->queue_id, $service);
+    expect(fn () => app(QueueWorkflow::class)->transition($queue->queue_id, 'In Consultation', 'Completed'))->toThrow(ValidationException::class);
+    expect($queue->fresh()->status)->toBe('In Consultation');
+})->with(['Pre-Natal', 'Vaccine']);
+
+it('validates dose information and form choices without completing or saving the visit', function (string $field, mixed $value, string $error) {
+    $this->actingAs(User::factory()->create(['role' => 'Doctor']));
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $component = Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id)
+        ->call('addRow', 'immunizations')->set('data.immunizations.0.antigen', 'OPV')->set('data.immunizations.0.dose', '1')
+        ->set('data.immunizations.0.date', now('Asia/Manila')->toDateString())
+        ->set($field, $value)->call('saveVisit')->assertHasErrors($error);
+    expect(VaccineRecord::count())->toBe(0)->and(ImmunizationDose::count())->toBe(0)->and($queue->fresh()->status)->toBe('In Consultation');
+})->with([
+    ['data.immunizations.0.antigen', 'Invented antigen', 'data.immunizations.0.antigen'],
+    ['data.immunizations.0.dose', '', 'data.immunizations.0.dose'],
+    ['data.immunizations.0.date', '1900-01-01', 'data.immunizations.0.date'],
+    ['data.immunizations.0.date', '2999-01-01', 'data.immunizations.0.date'],
+    ['data.nutritional_status', 'Unknown', 'data.nutritional_status'],
+    ['data.weight', -5, 'data.weight'],
+    ['data.feeding_type', ['Unknown'], 'data.feeding_type.0'],
+    ['data.unsupported_clinical_field', 'Injected', 'data'],
+]);
+
+it('rejects duplicate antigen and dose rows within one visit', function () {
+    $this->actingAs(User::factory()->create(['role' => 'Doctor']));
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $row = ['antigen' => 'OPV', 'dose' => '1', 'date' => now('Asia/Manila')->toDateString()];
+    Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id)
+        ->set('data.immunizations', [$row, $row])->call('saveVisit')->assertHasErrors('data.immunizations.1.dose');
+    expect(VaccineRecord::count())->toBe(0);
+});
+
+it('rolls back clinical records doses and audit entries when queue completion fails', function () {
+    $this->actingAs(User::factory()->create(['role' => 'Doctor']));
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $visits = app(PatientServiceVisits::class);
+    $visits->open($queue->queue_id, 'Vaccine');
+    $data = PatientServiceForms::emptyData('Vaccine');
+    $data['immunizations'] = [['antigen' => 'OPV', 'dose' => '1', 'date' => now('Asia/Manila')->toDateString()]];
+    $workflow = Mockery::mock(QueueWorkflow::class);
+    $workflow->shouldReceive('transition')->once()->with($queue->queue_id, 'In Consultation', 'Completed')->andThrow(new RuntimeException('Simulated completion failure'));
+    $this->app->instance(QueueWorkflow::class, $workflow);
+    expect(fn () => $visits->save($queue->queue_id, $queue->patient_id, 'Vaccine', $data))->toThrow(RuntimeException::class);
+    expect(VaccineRecord::count())->toBe(0)->and(ImmunizationDose::count())->toBe(0)
+        ->and(DB::table('clinical_record_audits')->where('queue_id', $queue->queue_id)->count())->toBe(0)
+        ->and($queue->fresh()->status)->toBe('In Consultation');
+});
+
+it('opens saved history read only with the original patient snapshot and protects it from repeated saves', function (string $service) {
+    $recordClass = PatientServiceVisits::recordClass($service);
+    $record = $recordClass::factory()->create();
+    $originalName = $record->patient_snapshot['name'];
+    $record->patient->update(['first_name' => 'ChangedName']);
+    $this->actingAs(User::factory()->create(['role' => 'Admin']));
+    $component = Livewire::test(PatientServiceQueue::class, ['service' => $service])->set('showHistory', true)
+        ->call('openVisit', $record->queue_id)->assertSet('readOnly', true)->assertSet('snapshot.name', $originalName)
+        ->call('saveVisit')->assertHasErrors('queue');
+    expect($recordClass::count())->toBe(1)->and($record->fresh()->patient_snapshot['name'])->toBe($originalName);
+})->with(['Pre-Natal', 'Vaccine']);
+
+it('routes the service workspace directly to a called queue and removes completion from active displays', function () {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $this->actingAs($doctor)->get(route('vaccine.index', ['queue' => $queue->queue_id]))->assertOk()->assertSee('EPI-ITR Form');
+    $component = Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id)->call('saveVisit')->assertHasNoErrors();
+    expect($component->viewData('queues')->total())->toBe(0);
+    $component->call('closeVisit')->set('showHistory', true);
+    expect($component->viewData('queues')->total())->toBe(1);
+    Livewire::actingAs(User::factory()->create())->test(QueueDisplay::class)
+        ->assertViewHas('stages', fn (array $stages): bool => $stages['vaccine']['waiting'] === [] && $stages['vaccine']['serving'] === []);
+});
+
+it('distinguishes general consultations from other clinical services in dashboard counts', function () {
+    $this->actingAs(User::factory()->create(['role' => 'Admin']));
+    Queue::factory()->create(['service' => 'Pre-Natal', 'status' => 'In Consultation']);
+    Queue::factory()->create(['service' => 'Vaccine', 'status' => 'In Consultation']);
+    Queue::factory()->create(['service' => Queue::CONSULTATION_SERVICE, 'status' => 'In Consultation']);
+    $statistics = Livewire::test(QueueDashboard::class)->viewData('statistics');
+    expect($statistics['Patients In Consultation'])->toBe(1)->and($statistics['Patients In Service'])->toBe(2);
+});
+
+it('saves new vaccine visits without the removed maternal fields while preserving older records', function () {
+    $this->actingAs(User::factory()->create(['role' => 'Doctor']));
+    $legacyData = array_replace(PatientServiceForms::emptyData('Vaccine'), [
+        'gravida' => 2, 'para' => 1, 'vitamin_a' => 'Recorded previously',
+        'tt1' => '2025-01-01', 'tt2' => '', 'tt3' => '', 'tt4' => '', 'tt5' => '',
+    ]);
+    $previous = VaccineRecord::factory()->create(['form_data' => $legacyData]);
+    $queue = Queue::factory()->create(['patient_id' => $previous->patient_id, 'service' => 'Vaccine', 'status' => 'Called']);
+    $component = Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id);
+    foreach (['gravida', 'para', 'vitamin_a', 'tt1', 'tt2', 'tt3', 'tt4', 'tt5'] as $field) {
+        $component->assertDontSee('wire:model="data.'.$field.'"', false);
+        expect(array_key_exists($field, $component->get('data')))->toBeFalse();
+    }
+    $component->call('saveVisit')->assertHasNoErrors();
+    expect($previous->fresh()->form_data)->toBe($legacyData)
+        ->and($queue->vaccineRecord->form_data)->not->toHaveKey('gravida');
+});

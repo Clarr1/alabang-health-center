@@ -19,7 +19,10 @@ class QueueDisplay extends Component
             ->whereDate('queue_date', $today->toDateString())
             ->whereNotIn('status', Queue::TERMINAL_STATUSES)
             ->orderBy('queue_number')
-            ->get(['queue_number', 'status', 'called_at', 'updated_at']);
+            ->get(['queue_number', 'service', 'status', 'called_at', 'updated_at']);
+
+        $serviceQueues = $queues;
+        $queues = $queues->where('service', Queue::CONSULTATION_SERVICE);
 
         $stages = [
             'vital-signs' => [
@@ -39,6 +42,18 @@ class QueueDisplay extends Component
                 'waiting' => $queues->where('status', 'Ready for Consultation')->pluck('queue_number')->map(fn (mixed $number): int => (int) $number)->values()->all(),
             ],
         ];
+
+        foreach (['pre-natal' => 'Pre-Natal', 'vaccine' => 'Vaccine'] as $key => $service) {
+            $entries = $serviceQueues->where('service', $service);
+            $stages[$key] = [
+                'name' => $service,
+                'serving' => $entries->whereIn('status', ['Called', 'Vital Signs', 'In Consultation'])->map(fn (Queue $queue): array => [
+                    'number' => (int) $queue->queue_number,
+                    'highlighted' => $queue->called_at !== null && $queue->called_at->gte($today->copy()->subSeconds(15)),
+                ])->values()->all(),
+                'waiting' => $entries->whereIn('status', ['Waiting', 'Ready for Consultation'])->pluck('queue_number')->map(fn (mixed $number): int => (int) $number)->values()->all(),
+            ];
+        }
 
         return view('livewire.queue-display', [
             'stages' => $stages,

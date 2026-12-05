@@ -16,11 +16,17 @@ class Queue extends Model
 
     public const TERMINAL_STATUSES = ['Completed', 'Cancelled', 'No Show'];
 
+    public const SERVICES = ['Pre-Natal', 'Vaccine', "Doctor's Consultation"];
+
+    public const CONSULTATION_SERVICE = "Doctor's Consultation";
+
+    protected $attributes = ['service' => self::CONSULTATION_SERVICE];
+
     protected $primaryKey = 'queue_id';
 
     protected $hidden = ['consultation_draft'];
 
-    protected $fillable = ['patient_id', 'queue_number', 'queue_date', 'status', 'called_at', 'completed_at', 'assigned_by', 'consulting_doctor_id'];
+    protected $fillable = ['patient_id', 'queue_number', 'queue_date', 'service', 'status', 'called_at', 'completed_at', 'assigned_by', 'consulting_doctor_id'];
 
     protected function casts(): array
     {
@@ -57,9 +63,34 @@ class Queue extends Model
         return $this->hasOne(MedicalRecord::class, 'queue_id', 'queue_id');
     }
 
+    public function prenatalRecord(): HasOne
+    {
+        return $this->hasOne(PrenatalRecord::class, 'queue_id', 'queue_id');
+    }
+
+    public function vaccineRecord(): HasOne
+    {
+        return $this->hasOne(VaccineRecord::class, 'queue_id', 'queue_id');
+    }
+
+    public function statusLabel(): string
+    {
+        return $this->status === 'In Consultation' && $this->service !== self::CONSULTATION_SERVICE
+            ? 'In '.$this->service : $this->status;
+    }
+
     /** @return array<string, string> */
     public function actions(): array
     {
+        if ($this->service !== self::CONSULTATION_SERVICE) {
+            return match ($this->status) {
+                'Waiting' => ['Called' => 'Call Patient', 'Cancelled' => 'Cancel'],
+                'Called' => ['In Consultation' => 'Start '.$this->service, 'No Show' => 'Mark No Show', 'Cancelled' => 'Cancel'],
+                'In Consultation' => ['Completed' => 'Complete '.$this->service, 'Cancelled' => 'Cancel'],
+                default => [],
+            };
+        }
+
         return match ($this->status) {
             'Waiting' => ['Called' => 'Call Patient', 'Cancelled' => 'Cancel'],
             'Called' => ['Vital Signs' => 'Start Vital Signs', 'No Show' => 'Mark No Show', 'Cancelled' => 'Cancel'],

@@ -19,7 +19,8 @@ it('runs registration through vital signs consultation and completed medical rec
     $staff = User::factory()->create();
     $doctor = User::factory()->create(['role' => 'Doctor']);
     Livewire::actingAs($staff)->test(PatientInformationForm::class)
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Maria')->set('last_name', 'Santos')
         ->set('birthdate', '1990-01-01')->set('sex', 'Female')
         ->set('address', 'Alabang')->call('savePatient')->assertHasNoErrors()
@@ -50,7 +51,7 @@ it('runs registration through vital signs consultation and completed medical rec
     $workflow->transition($queue->queue_id, 'Ready for Consultation', 'In Consultation');
     $medical = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class, [
         'patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id,
-    ])->assertSee('Queue 001')->assertSet('vital_signs_id', $queue->vitalSign->vital_id)->assertSee('120/80')
+    ])->assertSet('queueId', $queue->queue_id)->assertSet('vital_signs_id', $queue->vitalSign->vital_id)->assertSee('120/80')
         ->set('diagnosis', 'Seasonal allergies')->set('prescription', 'Cetirizine')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
         ->call('saveMedicalRecord')->assertHasNoErrors()->assertNoRedirect()->assertDispatched('medical-record-saved');
     expect($queue->fresh()->status)->toBe('Completed')

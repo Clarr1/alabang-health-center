@@ -188,7 +188,7 @@ class MedicalRecordsForm extends Component
         $this->patient_id = null;
 
         if ($queue_id !== null) {
-            $queue = Queue::findOrFail($queue_id);
+            $queue = Queue::where('service', Queue::CONSULTATION_SERVICE)->findOrFail($queue_id);
             abort_unless((int) $queue->patient_id === $patient_id, 404);
             abort_unless($queue->status === 'In Consultation' && $queue->queue_date->toDateString() === now('Asia/Manila')->toDateString(), 409);
             abort_unless($queue->consulting_doctor_id === null || (int) $queue->consulting_doctor_id === (int) Auth::id(), 403);
@@ -201,7 +201,7 @@ class MedicalRecordsForm extends Component
     {
         Gate::authorize('queue-consult');
 
-        return $this->queueId === null ? null : Queue::where('patient_id', $this->patient_id)->find($this->queueId);
+        return $this->queueId === null ? null : Queue::where('service', Queue::CONSULTATION_SERVICE)->where('patient_id', $this->patient_id)->find($this->queueId);
     }
 
     #[Computed]
@@ -210,6 +210,7 @@ class MedicalRecordsForm extends Component
         Gate::authorize('queue-consult');
 
         return Queue::with('patient')->whereDate('queue_date', now('Asia/Manila')->toDateString())
+            ->where('service', Queue::CONSULTATION_SERVICE)
             ->where('status', 'Ready for Consultation')
             ->whereHas('vitalSign', fn (Builder $query): Builder => $query->whereColumn('vital_signs.patient_id', 'queues.patient_id'))
             ->doesntHave('medicalRecord')->orderBy('queue_number')->get();
@@ -221,6 +222,7 @@ class MedicalRecordsForm extends Component
         Gate::authorize('queue-consult');
 
         return Queue::with('patient')->whereDate('queue_date', now('Asia/Manila')->toDateString())
+            ->where('service', Queue::CONSULTATION_SERVICE)
             ->where('status', 'In Consultation')->where('consulting_doctor_id', Auth::id())
             ->orderBy('queue_number')->get();
     }

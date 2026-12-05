@@ -85,6 +85,7 @@ class VitalSignsForm extends Component
         Gate::authorize('queue-register');
 
         return Queue::with('patient')->whereDate('queue_date', now('Asia/Manila')->toDateString())
+            ->where('service', Queue::CONSULTATION_SERVICE)
             ->whereIn('status', ['Waiting', 'Called', 'Vital Signs'])->orderBy('queue_number')->get();
     }
 

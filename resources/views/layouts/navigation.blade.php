@@ -56,7 +56,7 @@
             </x-sidebar-group>
         @endcan
         @canany(['medical-records-view', 'queue-consult', 'follow-ups-manage'])
-            <x-sidebar-group id="medical" label="Medical" :active="request()->routeIs('medical-records.*', 'doctors-consultation.*', 'queues.consultation', 'follow-ups.*')">
+            <x-sidebar-group id="medical" label="Medical" :active="request()->routeIs('medical-records.*', 'doctors-consultation.*', 'queues.consultation', 'follow-ups.*', 'pre-natal.*', 'vaccine.*')">
                 <x-slot:icon><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" /></x-slot:icon>
                 @can('medical-records-view')
                     <x-sidebar-link :href="route('medical-records.index')" :active="request()->routeIs('medical-records.*')" label="Medical Records" :nested="true">
@@ -64,6 +64,12 @@
                     </x-sidebar-link>
                 @endcan
                 @can('queue-consult')
+                    <x-sidebar-link :href="route('pre-natal.index')" :active="request()->routeIs('pre-natal.*')" label="Pre-Natal" :nested="true">
+                        <circle cx="12" cy="8" r="4" /><path d="M5 21v-2a7 7 0 0 1 14 0v2M12 15v6M9 18h6" />
+                    </x-sidebar-link>
+                    <x-sidebar-link :href="route('vaccine.index')" :active="request()->routeIs('vaccine.*')" label="Vaccine" :nested="true">
+                        <path d="m4 20 4-4m0-7 7-7m-4 3 8 8m-9-6-5 5 7 7 5-5M17 3l4 4" />
+                    </x-sidebar-link>
                     <x-sidebar-link :href="route('doctors-consultation.index')" :active="request()->routeIs('doctors-consultation.*', 'queues.consultation')" label="Doctor's Consultation" :nested="true">
                         <rect x="4" y="4" width="16" height="18" rx="2" /><path d="M9 2h6v4H9zM12 10v6M9 13h6" />
                     </x-sidebar-link>
