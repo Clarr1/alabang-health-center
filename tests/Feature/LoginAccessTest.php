@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
 it('labels email authentication accurately without unsupported audit claims', function () {
-    $this->get('/login')->assertOk()->assertSee('A secure workspace for patient care.')
+    $this->get('/login')->assertOk()->assertSee('Alabang Patient Registration and Medical Record System')
         ->assertSee('Staff')->assertSee('Healthcare Personnel')->assertSee('Admin')->assertSee('Email address')
         ->assertDontSee('Username or email')->assertDontSee('Activity is recorded in the audit log');
 });

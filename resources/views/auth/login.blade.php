@@ -15,25 +15,20 @@
         <div role="status" class="border-b border-amber-300 bg-amber-100 px-4 py-3 text-center text-sm font-semibold text-amber-900">FICTIONAL DEMO DATA - Sign in with a demo account. Your original patient database is separate.</div>
     @endif
     <a href="#sign-in" class="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:rounded focus:bg-white focus:p-3">Skip to sign in</a>
-    <header class="relative z-10 grid items-center gap-3 border-b border-line bg-white px-5 py-4 sm:grid-cols-3 sm:px-10 lg:px-12">
+    <header class="relative z-10 grid items-center gap-3 border-b border-line bg-white px-5 py-4 sm:grid-cols-2 sm:px-10 lg:px-12">
         <a href="{{ url('/') }}" class="flex w-fit items-center gap-2 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-blue" aria-label="Alabang Health Center main entry">
             <img src="{{ asset('images/barangay-alabang.png') }}" alt="" class="h-8 w-8 rounded-full object-contain">
             <span class="text-xs font-semibold">Alabang<span class="mt-0.5 block text-[10px] font-normal">Health Center</span></span>
         </a>
-        <div class="flex items-center gap-4 sm:justify-center" aria-label="Official partner logos">
-            <img src="{{ asset('images/barangay-alabang.png') }}" alt="Barangay Alabang" class="h-7 w-7 rounded-full object-contain">
-            <img src="{{ asset('images/department-of-health.png') }}" alt="Department of Health" class="h-7 w-7 rounded-full object-contain">
-            <img src="{{ asset('images/city-of-muntinlupa.png') }}" alt="City of Muntinlupa" class="h-7 w-7 rounded-full object-contain">
-        </div>
         <p class="text-[11px] text-muted sm:text-right">City of Muntinlupa &middot; Barangay Alabang</p>
     </header>
     <main class="relative flex flex-1 items-center overflow-hidden px-5 py-10 sm:px-10 lg:py-10">
         <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-3 top-5 w-[390px] max-w-[80%] rounded-full opacity-[0.035]">
         <div class="relative mx-auto grid w-full max-w-[800px] items-center gap-10 lg:grid-cols-[1fr_345px] lg:gap-[76px]">
             <section aria-labelledby="workspace-heading">
-                <div class="mb-6 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-blue"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="m12 3 7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
-                <h1 id="workspace-heading" class="text-[27px] font-semibold leading-snug tracking-tight">A secure workspace for patient care.</h1>
-                <p class="mt-5 text-sm leading-relaxed text-muted">Sign in with your health center staff account. Select your role, then enter your credentials. Your assigned role determines which records and tools you can access.</p>
+                <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#a33864]">Alabang Health Center</p>
+                <h1 id="workspace-heading" class="mt-3 text-[27px] font-semibold leading-tight tracking-tight">Alabang Patient Registration and Medical Record System</h1>
+                <p class="mt-3 text-sm leading-relaxed text-muted">Sign in with your health center staff account. Select your role, then enter your credentials. Your assigned role determines which records and tools you can access.</p>
                 <aside class="mt-5 flex gap-3 rounded-lg border border-line p-3 text-xs leading-relaxed" aria-label="Authorized personnel notice">
                     <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>
                     <div><p class="font-semibold">Authorized personnel only</p><p class="mt-1 text-[11px] text-muted">Patient information is confidential. Never share your sign-in credentials. Role selection at sign-in must match your assigned account role &mdash; selection does not grant permissions.</p></div>
