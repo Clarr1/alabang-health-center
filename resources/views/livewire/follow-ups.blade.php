@@ -64,11 +64,38 @@
                         <x-disclosure name="follow-up-patient" :open="true" class="patient-card">
                             <summary class="text-sm font-semibold">Patient and doctor</summary>
                             <div class="mt-4 space-y-4">
-                                @if (!$selected)<div><label class="patient-label" for="patient-search">Find patient</label><input id="patient-search" x-on:keydown.enter.prevent wire:model.live.debounce.300ms="patientSearch" class="patient-input w-full" placeholder="Name or patient ID"><p class="mt-1 text-[11px] text-muted">Showing up to 50 matches. Search to find another patient.</p></div>@endif
-                                <div><label class="patient-label" for="follow-patient">Patient *</label><select id="follow-patient" wire:model.live="patient_id" @disabled($selected) class="patient-input w-full" required><option value="">Select patient</option>@foreach ($patients as $patient)<option value="{{ $patient->patient_id }}">{{ $patient->first_name }} {{ $patient->last_name }} · ID {{ $patient->patient_id }}</option>@endforeach</select><x-input-error :messages="$errors->get('patient_id')" /></div>
+                                <div>
+                                    @if (!$selected)
+                                        <label class="patient-label" for="patient-search">Find patient *</label>
+                                        <input id="patient-search" type="search" x-on:keydown.enter.prevent wire:model.live.debounce.300ms="patientSearch" class="patient-input w-full" placeholder="Name, patient ID or family ID" aria-describedby="patient-search-help">
+                                        <p id="patient-search-help" class="mt-1 text-[11px] text-muted">Search and select a patient. Up to eight matches are shown; refine your search if needed.</p>
+                                        <p wire:loading.delay wire:target="patientSearch" role="status" class="mt-2 text-xs text-muted">Searching patients...</p>
+                                        @if (trim($patientSearch) !== '')
+                                            <div class="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line">
+                                                @forelse ($patients as $patient)
+                                                    <button type="button" wire:key="follow-patient-{{ $patient->patient_id }}" wire:click="selectPatient({{ $patient->patient_id }})" wire:loading.attr="disabled" class="block w-full px-3 py-3 text-left hover:bg-blush focus-visible:outline-pink-400">
+                                                        <span class="block text-sm font-semibold">{{ $patient->first_name }} {{ $patient->middle_name }} {{ $patient->last_name }}</span>
+                                                        <span class="mt-1 block text-xs text-muted">Patient ID {{ $patient->patient_id }} &middot; Family ID {{ $patient->household?->family_number ?: 'Not recorded' }}</span>
+                                                        <span class="mt-2 block text-xs font-semibold">Select patient</span>
+                                                    </button>
+                                                @empty
+                                                    <p role="status" class="p-3 text-xs text-muted">No matching patients found.</p>
+                                                @endforelse
+                                            </div>
+                                        @endif
+                                    @endif
+                                    @if ($selectedPatient)
+                                        <div role="status" class="mt-3 rounded-lg border border-line bg-blush p-3">
+                                            <p class="text-[11px] text-muted">Selected patient</p>
+                                            <p class="mt-1 text-sm font-semibold">{{ $selectedPatient->first_name }} {{ $selectedPatient->middle_name }} {{ $selectedPatient->last_name }}</p>
+                                            <p class="mt-1 text-xs text-muted">Patient ID {{ $selectedPatient->patient_id }} &middot; Family ID {{ $selectedPatient->household?->family_number ?: 'Not recorded' }}</p>
+                                        </div>
+                                    @endif
+                                    <x-input-error :messages="$errors->get('patient_id')" />
+                                </div>
                                 <div><label class="patient-label" for="follow-consultation">Consultation (optional)</label><select id="follow-consultation" wire:model.live="medical_record_id" @disabled($selected) class="patient-input w-full"><option value="">No consultation link</option>@foreach($consultations as $consultation)<option value="{{ $consultation->medical_record_id }}">#{{ $consultation->medical_record_id }} · {{ $consultation->consultation_date->format('d M Y') }}{{ $consultation->follow_up_date ? ' · Follow-up '.$consultation->follow_up_date->format('d M Y') : '' }}</option>@endforeach</select><p class="mt-1 text-[11px] text-muted">The consultation's follow-up date is filled in automatically.</p><x-input-error :messages="$errors->get('medical_record_id')" /></div>
                                 <div><label class="patient-label" for="follow-purpose">Purpose *</label><input id="follow-purpose" wire:model="purpose" maxlength="255" required class="patient-input w-full"><x-input-error :messages="$errors->get('purpose')" /></div>
-                                @if (auth()->user()->role === 'Admin')
+                                @if (auth()->user()->role !== 'Doctor')
                                     <div><label class="patient-label" for="follow-doctor">Responsible doctor *</label><select id="follow-doctor" wire:model="responsible_doctor_id" @disabled($selected) class="patient-input w-full" required><option value="">Select doctor</option>@foreach ($doctors as $doctor)<option value="{{ $doctor->user_id }}">{{ $doctor->name }}</option>@endforeach</select><x-input-error :messages="$errors->get('responsible_doctor_id')" /></div>
                                 @endif
                             </div>

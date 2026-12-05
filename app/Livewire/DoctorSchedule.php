@@ -102,7 +102,7 @@ class DoctorSchedule extends Component
             ->where('scheduled_at', '>=', $start->utc())
             ->where('scheduled_at', '<=', $end->utc())
             ->when(auth()->user()->role === 'Doctor', fn ($query) => $query->where('responsible_doctor_id', auth()->id()))
-            ->when(auth()->user()->role === 'Admin' && $this->doctorId !== '', fn ($query) => $query->where('responsible_doctor_id', (int) $this->doctorId))
+            ->when(auth()->user()->role !== 'Doctor' && $this->doctorId !== '', fn ($query) => $query->where('responsible_doctor_id', (int) $this->doctorId))
             ->when($this->status === 'Scheduled', fn ($query) => $query->where('status', 'Scheduled')->where('scheduled_at', '>=', now('UTC')))
             ->when($this->status === 'Completed', fn ($query) => $query->where('status', 'Completed'))
             ->when($this->status === 'Cancelled', fn ($query) => $query->where('status', 'Cancelled'))
@@ -110,10 +110,10 @@ class DoctorSchedule extends Component
 
         $appointments = (clone $query)->orderBy('scheduled_at')->get();
         $selected = $this->selectedId ? FollowUp::with(['patient', 'responsibleDoctor'])->find($this->selectedId) : null;
-        $doctors = auth()->user()->role === 'Admin'
+        $doctors = auth()->user()->role !== 'Doctor'
             ? User::where('role', 'Doctor')->where('is_active', true)->orderBy('last_name')->get()
             : collect();
-        $doctorTotals = auth()->user()->role === 'Admin'
+        $doctorTotals = auth()->user()->role !== 'Doctor'
             ? FollowUp::query()->where('scheduled_at', '>=', $start->utc())->where('scheduled_at', '<=', $end->utc())
                 ->selectRaw('responsible_doctor_id, count(*) as total')->whereNotNull('responsible_doctor_id')
                 ->groupBy('responsible_doctor_id')->pluck('total', 'responsible_doctor_id')

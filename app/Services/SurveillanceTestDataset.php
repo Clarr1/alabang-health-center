@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Models\VitalSign;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,96 @@ class SurveillanceTestDataset
     public const ACTION = 'Realtime surveillance fixture v1';
 
     public const PREFIX = 'SEW REALTIME';
+
+    public const FOUR_SYNDROME_ACTION = 'Four-syndrome nine-case fixture v1';
+
+    /** @return array<string, mixed> */
+    public function addFourSyndromeCases(): array
+    {
+        $this->assertSmsBlocked();
+        $names = ['SEW TEST Malaria-like', 'SEW TEST Chickenpox-like', 'Respiratory Syndrome', 'SEW TEST No-outbreak respiratory control'];
+        $categories = $this->categories()->whereIn('name', $names);
+        if ($categories->count() !== 4 || $categories->contains(fn ($category): bool => $category->rules->first() === null
+            || $category->rules->first()->symptoms->where('is_active', true)->count() < $category->rules->first()->minimum_matches)) {
+            throw new RuntimeException('All four named syndromes require existing active approved symptom rules. No rules will be created or changed.');
+        }
+        $admin = User::where('role', 'Admin')->where('is_active', true)->firstOrFail();
+        $doctor = User::where('role', 'Doctor')->where('is_active', true)->firstOrFail();
+        $previousUser = Auth::user();
+        Auth::setUser($admin);
+        try {
+            return Cache::lock('surveillance-fixture-write', 3600)->block(5, function () use ($categories, $admin, $doctor): array {
+                return DB::transaction(function () use ($categories, $admin, $doctor): array {
+                    $existing = SurveillanceAudit::where('action', self::FOUR_SYNDROME_ACTION)->first();
+                    if ($existing !== null) {
+                        return $existing->details + ['reused_existing_batch' => true];
+                    }
+                    $detect = function (): SurveillanceRun {
+                        if (Artisan::call('surveillance:detect', ['--no-interaction' => true]) !== 0) {
+                            throw new RuntimeException('Detection failed. The synthetic batch transaction was rolled back.');
+                        }
+                        $run = SurveillanceRun::where('is_replay', false)->latest('id')->firstOrFail();
+                        if ($run->status !== 'Completed') {
+                            throw new RuntimeException('Detection is busy. No synthetic cases were committed; retry later.');
+                        }
+
+                        return $run;
+                    };
+                    $before = $detect();
+                    $end = CarbonImmutable::now('UTC')->startOfMinute();
+                    $batch = 'sew-four-'.Str::lower((string) Str::ulid());
+                    $visits = [];
+                    foreach ($categories as $category) {
+                        $rule = $category->rules->first();
+                        $symptoms = $rule->symptoms->where('is_active', true)->take($rule->minimum_matches)->pluck('id')->all();
+                        for ($index = 0; $index < 9; $index++) {
+                            $time = $end->subHours(2)->subMinutes(count($visits));
+                            if ($rule->applies_from > $time) {
+                                throw new RuntimeException('An approved rule does not cover the proposed encounter timestamps. No cases were committed.');
+                            }
+                            $visit = $this->visit($time, $symptoms, $batch, count($visits) + 1, $admin, $doctor);
+                            $record = MedicalRecord::with('patient', 'vitalSign', 'queue', 'symptoms')->findOrFail($visit['record_id']);
+                            $matches = app(SyndromeClassifier::class)->classify($record)->where('matches', true);
+                            if (! $matches->contains('syndrome_category_id', $category->id)
+                                || $record->patient->residence_verified_at === null || $record->patient->residence_verified_by === null) {
+                                throw new RuntimeException('A synthetic consultation did not qualify. The batch was rolled back.');
+                            }
+                            $visits[] = $visit + ['intended_syndrome' => $category->name, 'matched_category_ids' => $matches->pluck('syndrome_category_id')->all()];
+                        }
+                    }
+                    $after = $detect();
+                    $recordIds = collect($visits)->pluck('record_id');
+                    $countedIds = collect();
+                    $summary = $after->results()->whereIn('syndrome_category_id', $categories->modelKeys())->with('cases')->get()->map(function ($result) use ($before, $recordIds, &$countedIds): array {
+                        $cases = $result->cases->whereIn('medical_record_id', $recordIds);
+                        $countedIds = $countedIds->merge($cases->pluck('medical_record_id'));
+                        $prior = $before->results->firstWhere('syndrome_category_id', $result->syndrome_category_id);
+
+                        return [
+                            'syndrome' => $result->syndrome_name, 'category_id' => $result->syndrome_category_id,
+                            'before_observed' => $prior->observed, 'observed' => $result->observed,
+                            'added_case_count' => $cases->count(), 'observed_change' => $result->observed - $prior->observed,
+                            'counted_record_ids' => $cases->pluck('medical_record_id')->values()->all(),
+                            'expected' => $result->expected, 'minimum_cases' => $result->calculation['minimum_case_threshold'],
+                            'adjusted_probability' => $result->adjusted_probability, 'outcome' => $result->outcome,
+                            'reason' => $result->reason, 'baseline_periods' => count($result->calculation['baseline_periods']),
+                        ];
+                    })->all();
+                    if ($recordIds->diff($countedIds)->isNotEmpty()) {
+                        throw new RuntimeException('Detection excluded synthetic consultations. The batch was rolled back.');
+                    }
+                    $report = ['batch' => $batch, 'created_patients' => 36, 'before_run_id' => $before->id, 'run_id' => $after->id,
+                        'window_start' => $after->window_start->toIso8601String(), 'window_end' => $after->window_end->toIso8601String(),
+                        'visits' => $visits, 'summary' => $summary, 'excluded_record_ids' => []];
+                    SurveillanceAudit::create(['actor_id' => $admin->getKey(), 'action' => self::FOUR_SYNDROME_ACTION, 'details' => $report]);
+
+                    return $report;
+                });
+            });
+        } finally {
+            $previousUser === null ? Auth::forgetUser() : Auth::setUser($previousUser);
+        }
+    }
 
     private function assertLocal(): void
     {

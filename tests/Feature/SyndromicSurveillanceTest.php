@@ -4,6 +4,7 @@ use App\Jobs\GenerateAlertExplanation;
 use App\Jobs\SendSurveillanceSms;
 use App\Livewire\DetectionSettings;
 use App\Livewire\MedicalRecordsForm;
+use App\Livewire\SurveillanceWarning;
 use App\Livewire\SyndromeManagement;
 use App\Livewire\SyndromicSurveillance;
 use App\Models\MedicalRecord;
@@ -126,6 +127,7 @@ it('generates explainable internal alerts from historical episodes without exter
     Http::preventStrayRequests();
     Http::fake();
     simulatedSurveillanceBaseline();
+    $warning = Livewire::test(SurveillanceWarning::class)->assertDontSee('Possible outbreak signal');
     $engine = app(SurveillanceEngine::class);
     $run = $engine->run();
     $result = $run->results()->sole();
@@ -135,6 +137,8 @@ it('generates explainable internal alerts from historical episodes without exter
         ->and($result->cases()->count())->toBe(10)->and($result->calculation['baseline_periods'])->toHaveCount(8)
         ->and($result->reason)->toContain('does not confirm an outbreak');
     $alert = SurveillanceAlert::sole();
+    $warning->call('$refresh')->assertViewHas('alert', fn ($row): bool => $row->id === $alert->id)
+        ->assertSee('Possible outbreak signal');
     expect($alert->scope)->toBe('Barangay Alabang, Muntinlupa City')->and($alert->status)->toBe('New');
     $engine->run();
     $this->travel(1)->minutes();

@@ -37,8 +37,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('surveillance-manage', fn (User $user): bool => $user->is_active && $user->role === 'Admin');
         Gate::define('surveillance-approve', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
         Gate::define('diagnoses-manage', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
-        Gate::define('follow-ups-manage', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
-        Gate::define('doctor-schedule-view', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
+        Gate::define('follow-ups-manage', fn (User $user): bool => $user->is_active && $user->hasAuthorizedRole());
+        Gate::define('doctor-schedule-view', fn (User $user): bool => $user->is_active && $user->hasAuthorizedRole());
         Gate::define('manage-accounts', fn (User $user): bool => $user->is_active && $user->role === 'Admin');
         Gate::define('medical-records-view', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
         Gate::define('medical-record-addendum-create', fn (User $user): bool => $user->is_active && $user->role === 'Doctor');
@@ -63,7 +63,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Gate::define('audit-log-view', fn (User $user): bool => $user->is_active && $user->role === 'Admin');
-        Gate::define('reports-view', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
+        Gate::define('reports-view', fn (User $user): bool => $user->is_active && $user->hasAuthorizedRole());
 
         $observer = app(AuditLogObserver::class);
         foreach ([

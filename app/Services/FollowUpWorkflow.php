@@ -47,9 +47,9 @@ class FollowUpWorkflow
             $patient = PatientInformation::whereKey($data['patient_id'])->lockForUpdate()->firstOrFail();
             $appointment = $id ? FollowUp::whereKey($id)->lockForUpdate()->firstOrFail() : new FollowUp;
             if (! $id) {
-                $responsibleDoctorId = auth()->user()->role === 'Admin'
-                    ? (int) ($data['responsible_doctor_id'] ?? 0)
-                    : (int) auth()->id();
+                $responsibleDoctorId = auth()->user()->role === 'Doctor'
+                    ? (int) auth()->id()
+                    : (int) ($data['responsible_doctor_id'] ?? 0);
                 if (! User::whereKey($responsibleDoctorId)->where('role', 'Doctor')->where('is_active', true)->exists()) {
                     throw ValidationException::withMessages(['responsible_doctor_id' => 'Select a valid active doctor.']);
                 }

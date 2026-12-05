@@ -11,6 +11,7 @@ use App\Services\FollowUpWorkflow;
 use App\Services\TextBee;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Layout;
@@ -82,6 +83,20 @@ class FollowUps extends Component
             $this->resetPage();
             $this->resetErrorBag(['search', 'from', 'to', 'status']);
         }
+    }
+
+    public function selectPatient(int $patientId): void
+    {
+        Gate::authorize('follow-ups-manage');
+        if ($this->appointmentId) {
+            return;
+        }
+
+        $patient = PatientInformation::findOrFail($patientId);
+        $this->patient_id = (string) $patient->patient_id;
+        $this->updatedPatientId();
+        $this->patientSearch = '';
+        $this->resetErrorBag('patient_id');
     }
 
     public function updatedPatientId(): void
@@ -218,15 +233,21 @@ class FollowUps extends Component
             ->when($validFilters && $this->from !== '', fn ($query) => $query->where('scheduled_at', '>=', CarbonImmutable::parse($this->from, 'Asia/Manila')->startOfDay()->utc()))
             ->when($validFilters && $this->to !== '', fn ($query) => $query->where('scheduled_at', '<', CarbonImmutable::parse($this->to, 'Asia/Manila')->addDay()->startOfDay()->utc()))
             ->orderBy('scheduled_at')->orderBy('id')->paginate(8);
-        $patients = PatientInformation::where(function ($query): void {
-            $query->where('first_name', 'like', '%'.$this->patientSearch.'%')->orWhere('last_name', 'like', '%'.$this->patientSearch.'%')->orWhere('patient_id', $this->patientSearch);
-        })->orderBy('last_name')->limit(50)->get();
-        if ($this->patient_id && ! $patients->contains('patient_id', $this->patient_id)) {
-            $patient = PatientInformation::find($this->patient_id);
-            if ($patient) {
-                $patients->push($patient);
-            }
-        }
+        $patientSearch = trim($this->patientSearch);
+        $patients = $patientSearch !== '' && ! $this->appointmentId
+            ? PatientInformation::with('household')->where(function (Builder $query) use ($patientSearch): void {
+                $query->where('patient_id', 'like', '%'.$patientSearch.'%')
+                    ->orWhereHas('household', fn (Builder $query): Builder => $query->where('family_number', 'like', '%'.$patientSearch.'%'))
+                    ->orWhere(function (Builder $query) use ($patientSearch): void {
+                        foreach (preg_split('/[\s,]+/u', $patientSearch, -1, PREG_SPLIT_NO_EMPTY) as $namePart) {
+                            $query->where(fn (Builder $query): Builder => $query->where('first_name', 'like', '%'.$namePart.'%')
+                                ->orWhere('middle_name', 'like', '%'.$namePart.'%')
+                                ->orWhere('last_name', 'like', '%'.$namePart.'%'));
+                        }
+                    });
+            })->orderBy('last_name')->orderBy('first_name')->orderBy('patient_id')->limit(8)->get()
+            : collect();
+        $selectedPatient = $this->patient_id ? PatientInformation::with('household')->find($this->patient_id) : null;
         $selected = $this->appointmentId ? FollowUp::with(['messages' => fn ($query) => $query->latest('id'), 'events' => fn ($query) => $query->latest('id')])->find($this->appointmentId) : null;
         if ($selected && auth()->user()->role === 'Doctor' && $selected->responsible_doctor_id !== (int) auth()->id()) {
             abort(403);
@@ -234,7 +255,7 @@ class FollowUps extends Component
         $consultations = MedicalRecord::where('patient_id', $this->patient_id)->latest('consultation_date')->get();
         $attention = FollowUpMessage::with('followUp.patient')->whereIn('status', ['Failed', 'Uncertain'])->latest('id')->limit(5)->get();
         $smsConfigured = app(TextBee::class)->configured();
-        $doctors = auth()->user()->role === 'Admin'
+        $doctors = auth()->user()->role !== 'Doctor'
             ? User::where('role', 'Doctor')->where('is_active', true)->orderBy('last_name')->get()
             : collect();
         $smsPreview = 'Choose a valid date and time to preview the SMS.';
@@ -242,6 +263,6 @@ class FollowUps extends Component
             $smsPreview = TextBee::body($selected ? 'Reschedule' : 'Confirmation', CarbonImmutable::createFromFormat('!Y-m-d H:i', $this->date.' '.$this->time, 'Asia/Manila'));
         }
 
-        return view('livewire.follow-ups', compact('appointments', 'patients', 'consultations', 'selected', 'attention', 'smsPreview', 'smsConfigured', 'doctors'));
+        return view('livewire.follow-ups', compact('appointments', 'patients', 'selectedPatient', 'consultations', 'selected', 'attention', 'smsPreview', 'smsConfigured', 'doctors'));
     }
 }

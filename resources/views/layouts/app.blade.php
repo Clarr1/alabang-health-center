@@ -63,6 +63,11 @@
                 </main>
             </div>
         </div>
+        @can('surveillance-review')
+            @persist('surveillance-warning')
+                <livewire:surveillance-warning />
+            @endpersist
+        @endcan
         @livewireScriptConfig
     </body>
 </html>

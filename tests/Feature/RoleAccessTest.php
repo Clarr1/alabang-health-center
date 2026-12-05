@@ -21,8 +21,8 @@ it('enforces the module matrix on URLs and independent Livewire mounts', functio
         ['queues.index', QueueManagement::class, $staff],
         ['medical-records.index', MedicalRecordsTable::class, $medical],
         ['doctors-consultation.index', MedicalRecordsForm::class, $medical],
-        ['follow-ups.index', FollowUps::class, $medical],
-        ['doctor-schedule.index', DoctorSchedule::class, $medical],
+        ['follow-ups.index', FollowUps::class, true],
+        ['doctor-schedule.index', DoctorSchedule::class, true],
         ['surveillance.index', SyndromicSurveillance::class, $medical],
         ['users-roles.index', UsersRoles::class, $admin],
     ] as [$route, $component, $allowed]) {
@@ -38,7 +38,7 @@ it('enforces the module matrix on URLs and independent Livewire mounts', functio
     if ($role === 'Doctor') {
         $dashboard->assertSee('Clinical dashboard')->assertSee('Next patient')->assertSee('Patient-history retrieval');
     }
-    foreach (['Patient Record' => $staff, 'Queue Management' => $staff, 'Medical Records' => $medical, 'Follow-ups' => $medical, 'Syndromic Surveillance' => $medical, 'Users &amp; Roles' => $admin] as $label => $allowed) {
+    foreach (['Patient Record' => $staff, 'Queue Management' => $staff, 'Medical Records' => $medical, 'Follow-ups' => true, 'Doctor&#039;s Schedule' => true, 'Syndromic Surveillance' => $medical, 'Users &amp; Roles' => $admin] as $label => $allowed) {
         if ($allowed) {
             $dashboard->assertSee('aria-label="'.$label.'"', false);
         } else {
@@ -83,7 +83,7 @@ it('uses the saved role on the next request without requiring logout', function 
 
 it('denies every module ability for inactive accounts', function (string $role) {
     $user = User::factory()->create(['role' => $role, 'is_active' => false]);
-    foreach (['patient-profile-manage', 'patient-records-view', 'queue-view', 'queue-register', 'queue-consult', 'medical-records-view', 'follow-ups-manage', 'surveillance-view', 'manage-accounts'] as $ability) {
+    foreach (['patient-profile-manage', 'patient-records-view', 'queue-view', 'queue-register', 'queue-consult', 'medical-records-view', 'follow-ups-manage', 'doctor-schedule-view', 'surveillance-view', 'manage-accounts'] as $ability) {
         expect(Gate::forUser($user)->allows($ability))->toBeFalse();
     }
 })->with(['Admin', 'Doctor', 'Local Health Unit Staff']);

@@ -48,16 +48,14 @@ it('retains role based navigation and uses the same links for desktop and mobile
             $response->assertSee('aria-label="'.$label.'"', false);
         }
     }
-    foreach (['Medical', 'Medical Records'] as $label) {
-        if ($canConsult) {
-            $response->assertSee('aria-label="'.$label.'"', false);
-        } else {
-            $response->assertDontSee('aria-label="'.$label.'"', false);
-        }
-    }
+    $response->assertSee('aria-label="Medical"', false)
+        ->assertSee('aria-label="Follow-ups"', false)
+        ->assertSee('aria-label="Doctor&#039;s Schedule"', false);
     if ($canConsult) {
+        $response->assertSee('aria-label="Medical Records"', false);
         $response->assertSee('aria-label="Doctor&#039;s Consultation"', false);
     } else {
+        $response->assertDontSee('aria-label="Medical Records"', false);
         $response->assertDontSee('aria-label="Doctor&#039;s Consultation"', false);
         $this->get(route('doctors-consultation.index'))->assertForbidden();
     }

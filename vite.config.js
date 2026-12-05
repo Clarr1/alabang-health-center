@@ -9,6 +9,10 @@ export default defineConfig({
         }),
     ],
 
+    optimizeDeps: {
+        include: ['chart.js/auto'],
+    },
+
     server: {
         host: '127.0.0.1',
         port: 3000,

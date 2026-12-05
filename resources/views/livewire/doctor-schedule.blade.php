@@ -2,7 +2,7 @@
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight">Doctor's Schedule</h1>
-            <p class="mt-2 text-xs text-muted">{{ auth()->user()->role === 'Admin' ? 'Consolidated follow-up schedule across all doctors.' : 'Your assigned follow-up appointments.' }}</p>
+            <p class="mt-2 text-xs text-muted">{{ auth()->user()->role !== 'Doctor' ? 'Consolidated follow-up schedule across all doctors.' : 'Your assigned follow-up appointments.' }}</p>
         </div>
         <a href="{{ route('follow-ups.index') }}" wire:navigate class="patient-button">Manage follow-ups</a>
     </div>
@@ -22,14 +22,14 @@
             </div>
         </div>
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            @if (auth()->user()->role === 'Admin')
+            @if (auth()->user()->role !== 'Doctor')
                 <div><label class="patient-label" for="schedule-doctor">Doctor</label><select id="schedule-doctor" wire:model.live="doctorId" class="patient-input w-full"><option value="">All doctors</option>@foreach ($doctors as $doctor)<option value="{{ $doctor->user_id }}">{{ $doctor->name }}</option>@endforeach</select></div>
                 <div><label class="patient-label" for="schedule-from">From</label><input id="schedule-from" type="date" wire:model.live="from" class="patient-input w-full"></div>
                 <div><label class="patient-label" for="schedule-to">To</label><input id="schedule-to" type="date" wire:model.live="to" class="patient-input w-full"></div>
             @endif
             <div><label class="patient-label" for="schedule-status">Status</label><select id="schedule-status" wire:model.live="status" class="patient-input w-full"><option value="">All statuses</option><option value="Scheduled">Upcoming</option><option value="Completed">Completed</option><option value="Cancelled">Cancelled</option><option value="No Show">Missed</option></select></div>
         </div>
-        @if (auth()->user()->role === 'Admin')
+        @if (auth()->user()->role !== 'Doctor')
             <div class="mt-4 flex flex-wrap gap-2">
                 @foreach ($doctors as $doctor)
                     <span class="rounded-full bg-blush px-3 py-1 text-xs">{{ $doctor->name }}: {{ $doctorTotals->get($doctor->user_id, 0) }}</span>

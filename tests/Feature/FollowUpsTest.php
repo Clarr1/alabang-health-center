@@ -6,6 +6,7 @@ use App\Livewire\DoctorSchedule;
 use App\Livewire\FollowUps;
 use App\Models\FollowUp;
 use App\Models\FollowUpMessage;
+use App\Models\Household;
 use App\Models\PatientInformation;
 use App\Models\User;
 use App\Services\FollowUpWorkflow;
@@ -46,6 +47,54 @@ function fakeAcceptedFollowUpSms(): void
         '*/gateway/send-sms' => Http::response(['data' => ['success' => true, 'smsBatchId' => 'test-batch']]),
     ]);
 }
+
+it('searches follow-up patients by full name patient ID and family ID without a dropdown', function () {
+    $household = Household::factory()->create(['family_number' => 'FN-87654321']);
+    $patient = PatientInformation::factory()->for($household)->create([
+        'first_name' => 'Marisol', 'middle_name' => 'Teresa', 'last_name' => 'Villanueva',
+    ]);
+    $otherPatient = PatientInformation::factory()->create(['first_name' => 'Unrelated', 'last_name' => 'Person']);
+    $form = Livewire::test(FollowUps::class)
+        ->assertDontSeeHtml('<select id="follow-patient"')
+        ->assertViewHas('patients', fn ($patients) => $patients->isEmpty());
+
+    foreach (['Marisol Villanueva', ' Villanueva, Teresa Marisol ', (string) $patient->patient_id, 'FN-87654321'] as $search) {
+        $form->set('patientSearch', $search)
+            ->assertViewHas('patients', fn ($patients) => $patients->contains('patient_id', $patient->patient_id)
+                && ! $patients->contains('patient_id', $otherPatient->patient_id))
+            ->assertSee('FN-87654321');
+    }
+
+    $form->set('patientSearch', 'no matching patient')->assertSee('No matching patients found.')
+        ->assertViewHas('patients', fn ($patients) => $patients->isEmpty())
+        ->set('patientSearch', '   ')->assertViewHas('patients', fn ($patients) => $patients->isEmpty());
+});
+
+it('selects a searched patient and fills contact consent and consultation details', function () {
+    $record = MedicalRecordFactory::new()->create();
+    $patient = PatientInformation::findOrFail($record->patient_id);
+    $patient->update(['contact_number' => '09181234567', 'sms_consent' => true]);
+
+    Livewire::test(FollowUps::class)->set('patientSearch', (string) $patient->patient_id)
+        ->call('selectPatient', $patient->patient_id)->assertHasNoErrors()
+        ->assertSet('patient_id', (string) $patient->patient_id)->assertSet('patientSearch', '')
+        ->assertSet('mobile', '09181234567')->assertSet('sms_consent', true)
+        ->assertSet('medical_record_id', (string) $record->medical_record_id)->assertSet('date', '2026-11-05')
+        ->assertSee('Selected patient')
+        ->call('selectPatient', $this->patient->patient_id)
+        ->assertSet('patient_id', (string) $this->patient->patient_id)
+        ->assertSet('medical_record_id', '')->assertSet('sms_consent', false);
+});
+
+it('keeps the patient unchanged when selecting a patient on an existing follow-up', function () {
+    $appointment = app(FollowUpWorkflow::class)->save($this->data);
+    $otherPatient = PatientInformation::factory()->create();
+
+    Livewire::test(FollowUps::class)->call('edit', $appointment->id)
+        ->call('selectPatient', $otherPatient->patient_id)
+        ->assertSet('patient_id', (string) $this->patient->patient_id)
+        ->assertDontSeeHtml('id="patient-search"');
+});
 
 it('saves a Manila appointment with consent, normalized contact, history and a 24 hour reminder', function () {
     Livewire::test(FollowUps::class)->set('patient_id', (string) $this->patient->patient_id)
@@ -269,9 +318,33 @@ it('protects the route and all mutation actions from unauthorized roles', functi
 it('lets active clinical roles use the page and blocks inactive accounts', function (string $role) {
     $this->actingAs(User::factory()->create(['role' => $role]));
     $this->get(route('follow-ups.index'))->assertOk()->assertSee('Follow-up schedule')->assertSee('No follow-ups match');
+    $this->get(route('doctor-schedule.index'))->assertOk();
     auth()->user()->forceFill(['is_active' => false])->save();
     $this->get(route('follow-ups.index'))->assertForbidden();
-})->with(['Admin', 'Doctor']);
+    $this->get(route('doctor-schedule.index'))->assertForbidden();
+})->with(['Admin', 'Doctor', 'Local Health Unit Staff']);
+
+it('lets staff schedule and update a follow-up assigned to an active doctor', function () {
+    $doctor = auth()->user();
+    $staff = User::factory()->create(['role' => 'Local Health Unit Staff']);
+    $this->actingAs($staff);
+
+    $form = Livewire::test(FollowUps::class)->assertSee('Responsible doctor')
+        ->call('selectPatient', $this->patient->patient_id)
+        ->set('date', '2026-11-05')->set('time', '09:00')->set('purpose', 'Staff scheduled checkup')
+        ->call('save')->assertHasErrors('responsible_doctor_id')
+        ->set('responsible_doctor_id', (string) $staff->user_id)
+        ->call('save')->assertHasErrors('responsible_doctor_id')
+        ->set('responsible_doctor_id', (string) $doctor->user_id)
+        ->call('save')->assertHasNoErrors();
+
+    $appointment = FollowUp::firstOrFail();
+    expect($appointment->responsible_doctor_id)->toBe($doctor->user_id)
+        ->and($appointment->created_by)->toBe($staff->user_id);
+
+    $form->set('date', '2026-11-06')->call('save')->assertHasNoErrors();
+    expect($appointment->fresh()->scheduled_at->setTimezone('Asia/Manila')->toDateString())->toBe('2026-11-06');
+});
 
 it('filters by patient status and Manila calendar dates', function () {
     $appointment = app(FollowUpWorkflow::class)->save([...$this->data, 'time' => '00:30']);
@@ -393,14 +466,14 @@ it('navigates schedule periods for month week and day views', function () {
         ->call('navigate', 'next')->assertSet('date', '2026-11-29');
 });
 
-it('lets admins filter the consolidated doctor schedule', function () {
+it('lets admins and staff filter the consolidated doctor schedule', function (string $role) {
     $firstDoctor = User::factory()->create(['role' => 'Doctor']);
     $secondDoctor = User::factory()->create(['role' => 'Doctor']);
-    $this->actingAs(User::factory()->create(['role' => 'Admin']));
+    $this->actingAs(User::factory()->create(['role' => $role]));
     $first = app(FollowUpWorkflow::class)->save([...$this->data, 'responsible_doctor_id' => $firstDoctor->user_id]);
     $second = app(FollowUpWorkflow::class)->save([...$this->data, 'date' => '2026-11-06', 'purpose' => 'Second doctor visit', 'responsible_doctor_id' => $secondDoctor->user_id]);
 
-    $this->actingAs(User::factory()->create(['role' => 'Admin']));
+    $this->actingAs(User::factory()->create(['role' => $role]));
     Livewire::test(DoctorSchedule::class)
         ->set('doctorId', (string) $firstDoctor->user_id)
         ->assertSee('Routine checkup')
@@ -408,7 +481,7 @@ it('lets admins filter the consolidated doctor schedule', function () {
         ->set('doctorId', (string) $secondDoctor->user_id)
         ->assertSee('Second doctor visit')
         ->assertDontSee('Routine checkup');
-});
+})->with(['Admin', 'Local Health Unit Staff']);
 
 it('keeps notifications pending with clear feedback until configuration is complete', function () {
     app(FollowUpWorkflow::class)->save($this->data);

@@ -78,7 +78,7 @@ it('enforces report page print and PDF permissions using stored account roles', 
     } else {
         $response->assertDontSee('aria-label="Reports &amp; Analytics"', false);
     }
-})->with([['Admin', true, 200], ['Doctor', true, 200], ['Local Health Unit Staff', true, 403], ['Doctor', false, 403], ['Admin', false, 403]]);
+})->with([['Admin', true, 200], ['Doctor', true, 200], ['Local Health Unit Staff', true, 200], ['Local Health Unit Staff', false, 403], ['Doctor', false, 403], ['Admin', false, 403]]);
 
 it('requires authentication for every reporting endpoint', function () {
     foreach (['reports.index', 'reports.print', 'reports.pdf'] as $name) {
@@ -105,9 +105,10 @@ it('calculates actual cohorts clinical corrections visits and surveillance witho
     expect($boundary['summary']['Detected alerts'])->toBe(0)->and($boundary['summary']['Matching syndrome encounters'])->toBe(0);
 });
 
-it('applies presets and validated custom ranges consistently and keeps exports on the applied range', function () {
-    [$admin] = reportingRecords();
-    $form = Livewire::actingAs($admin)->test(ReportsAnalytics::class)->assertSet('appliedFrom', '2026-11-01')
+it('applies presets and validated custom ranges consistently and keeps exports on the applied range', function (string $role) {
+    reportingRecords();
+    $user = User::factory()->create(['role' => $role]);
+    $form = Livewire::actingAs($user)->test(ReportsAnalytics::class)->assertSet('appliedFrom', '2026-11-01')
         ->set('period', 'today')->assertSet('appliedFrom', '2026-11-30')
         ->set('period', 'week')->assertSet('appliedFrom', '2026-11-30')
         ->set('period', 'year')->assertSet('appliedFrom', '2026-01-01')
@@ -115,7 +116,7 @@ it('applies presets and validated custom ranges consistently and keeps exports o
         ->assertSet('appliedFrom', '2026-11-28')->assertSet('appliedTo', '2026-11-29');
     expect($form->get('report')['summary']['Total visits'])->toBe(2);
     $form->set('from', '2026-11-30')->call('generate')->assertHasErrors('from')->assertSet('appliedFrom', '2026-11-28');
-});
+})->with(['Admin', 'Local Health Unit Staff']);
 
 it('rejects invalid report dates in both the UI and exports', function (string $from, string $to) {
     $admin = User::factory()->create(['role' => 'Admin']);
@@ -197,14 +198,14 @@ it('validates chart identifiers and protects individual report exports', functio
     $admin = User::factory()->create(['role' => 'Admin']);
     Livewire::actingAs($admin)->test(ReportsAnalytics::class)->call('applyChartFilter', 'unknown')->assertHasErrors('chart');
     $this->actingAs($admin)->getJson(route('reports.pdf', ['from' => '2026-11-29', 'to' => '2026-11-29', 'chart' => 'unknown']))->assertUnprocessable();
-    $staff = User::factory()->create(['role' => 'Local Health Unit Staff']);
+    $staff = User::factory()->create(['role' => 'Local Health Unit Staff', 'is_active' => false]);
     $this->actingAs($staff)->get(route('reports.pdf', ['from' => '2026-11-29', 'to' => '2026-11-29', 'chart' => 'diagnoses']))->assertForbidden();
 });
 
 it('reauthorizes generation after report access is revoked', function () {
     $user = User::factory()->create(['role' => 'Doctor']);
     $form = Livewire::actingAs($user)->test(ReportsAnalytics::class);
-    $user->forceFill(['role' => 'Local Health Unit Staff'])->save();
+    $user->forceFill(['is_active' => false])->save();
     Livewire::actingAs($user);
     $form->call('generate')->assertForbidden();
 });
