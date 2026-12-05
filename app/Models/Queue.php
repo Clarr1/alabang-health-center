@@ -75,30 +75,41 @@ class Queue extends Model
 
     public function statusLabel(): string
     {
-        return $this->status === 'In Consultation' && $this->service !== self::CONSULTATION_SERVICE
-            ? 'In '.$this->service : $this->status;
+        return match ($this->status) {
+            'Waiting' => 'Waiting for Vital Signs',
+            'Called' => 'Called for Vital Signs',
+            'Vital Signs' => 'Vital Signs in Progress',
+            'Ready for Consultation' => 'Waiting for '.$this->service,
+            'In Consultation' => $this->service === self::CONSULTATION_SERVICE ? 'In Consultation' : 'In '.$this->service,
+            default => $this->status,
+        };
     }
 
     /** @return array<string, string> */
     public function actions(): array
     {
-        if ($this->service !== self::CONSULTATION_SERVICE) {
-            return match ($this->status) {
-                'Waiting' => ['Called' => 'Call Patient', 'Cancelled' => 'Cancel'],
-                'Called' => ['In Consultation' => 'Start '.$this->service, 'No Show' => 'Mark No Show', 'Cancelled' => 'Cancel'],
-                'In Consultation' => ['Completed' => 'Complete '.$this->service, 'Cancelled' => 'Cancel'],
-                default => [],
-            };
+        if ($this->needsVitalSignsRecovery()) {
+            return ['Vital Signs' => 'Record Missing Vital Signs', 'Cancelled' => 'Cancel'];
         }
 
         return match ($this->status) {
             'Waiting' => ['Called' => 'Call Patient', 'Cancelled' => 'Cancel'],
             'Called' => ['Vital Signs' => 'Start Vital Signs', 'No Show' => 'Mark No Show', 'Cancelled' => 'Cancel'],
-            'Vital Signs' => ['Ready for Consultation' => 'Ready for Consultation', 'Cancelled' => 'Cancel'],
-            'Ready for Consultation' => ['In Consultation' => 'Start Consultation', 'Cancelled' => 'Cancel'],
+            'Vital Signs' => ['Ready for Consultation' => 'Waiting for Assigned Service', 'Cancelled' => 'Cancel'],
+            'Ready for Consultation' => ['In Consultation' => 'Start '.($this->service === self::CONSULTATION_SERVICE ? 'Consultation' : $this->service), 'Cancelled' => 'Cancel'],
             'In Consultation' => ['Completed' => 'Complete', 'Cancelled' => 'Cancel'],
             default => [],
         };
+    }
+
+    public function needsVitalSignsRecovery(): bool
+    {
+        return $this->service !== self::CONSULTATION_SERVICE
+            && in_array($this->status, ['Ready for Consultation', 'In Consultation'], true)
+            && ! $this->vitalSign()->exists()
+            && ! $this->prenatalRecord()->exists()
+            && ! $this->vaccineRecord()->exists()
+            && ! $this->medicalRecord()->exists();
     }
 
     public function badgeClasses(): string

@@ -9,6 +9,7 @@ use App\Models\PrenatalRecord;
 use App\Models\Queue;
 use App\Models\User;
 use App\Models\VaccineRecord;
+use App\Models\VitalSign;
 use App\Services\PatientServiceForms;
 use App\Services\PatientServiceVisits;
 use App\Services\QueueWorkflow;
@@ -24,6 +25,8 @@ it('completes prenatal visits with the reference fields and retains a separate r
     $workflow = app(QueueWorkflow::class);
     $first = $workflow->addPatient($patient->patient_id, 'Pre-Natal');
     $workflow->transition($first->queue_id, 'Waiting', 'Called');
+    $workflow->transition($first->queue_id, 'Called', 'Vital Signs');
+    $workflow->saveVitalSigns($first->queue_id, $first->patient_id, fn (Queue $visit): VitalSign => VitalSign::create(['queue_id' => $visit->queue_id, 'patient_id' => $visit->patient_id, 'recorded_by' => auth()->id(), 'recorded_at' => now()]));
     $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Pre-Natal'])
         ->call('openVisit', $first->queue_id)->assertHasNoErrors()->assertSee('Pre-Natal Record')
         ->set('data.lmp', now()->subMonths(4)->toDateString())->set('data.blood_pressure', '110/70')
@@ -42,6 +45,8 @@ it('completes prenatal visits with the reference fields and retains a separate r
     $this->actingAs($staff);
     $second = $workflow->addPatient($patient->patient_id, 'Pre-Natal');
     $workflow->transition($second->queue_id, 'Waiting', 'Called');
+    $workflow->transition($second->queue_id, 'Called', 'Vital Signs');
+    $workflow->saveVitalSigns($second->queue_id, $second->patient_id, fn (Queue $visit): VitalSign => VitalSign::create(['queue_id' => $visit->queue_id, 'patient_id' => $visit->patient_id, 'recorded_by' => auth()->id(), 'recorded_at' => now()]));
     $next = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Pre-Natal'])
         ->call('openVisit', $second->queue_id)->assertSet('data.husband', 'Jose Example')
         ->assertSet('data.hgb', '')->assertSet('data.hiv', '')->assertSet('data.blood_pressure', '')
@@ -60,6 +65,8 @@ it('saves multiple vaccine doses and visits in the existing vaccination history 
         $this->actingAs($staff);
         $queue = app(QueueWorkflow::class)->addPatient($patient->patient_id, 'Vaccine');
         app(QueueWorkflow::class)->transition($queue->queue_id, 'Waiting', 'Called');
+        app(QueueWorkflow::class)->transition($queue->queue_id, 'Called', 'Vital Signs');
+        app(QueueWorkflow::class)->saveVitalSigns($queue->queue_id, $queue->patient_id, fn (Queue $visit): VitalSign => VitalSign::create(['queue_id' => $visit->queue_id, 'patient_id' => $visit->patient_id, 'recorded_by' => auth()->id(), 'recorded_at' => now()]));
         $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Vaccine'])
             ->call('openVisit', $queue->queue_id)->assertSet('data.immunizations', [])
             ->set('data.mother_name', 'Maria Example')->set('data.feeding_type', ['BF', 'MF'])
@@ -79,7 +86,8 @@ it('saves multiple vaccine doses and visits in the existing vaccination history 
 
 it('allows only the owning clinician to resume or save a current visit', function (string $service) {
     $owner = User::factory()->create(['role' => 'Doctor']);
-    $queue = Queue::factory()->create(['service' => $service, 'status' => 'Called']);
+    $queue = Queue::factory()->create(['service' => $service, 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     $this->actingAs($owner);
     app(PatientServiceVisits::class)->open($queue->queue_id, $service);
     $other = User::factory()->create(['role' => 'Doctor']);
@@ -94,7 +102,8 @@ it('allows only the owning clinician to resume or save a current visit', functio
 
 it('denies clinical commands after the account is deactivated or changed to staff', function (string $role, bool $active) {
     $doctor = User::factory()->create(['role' => 'Doctor']);
-    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id);
     $doctor->forceFill(['role' => $role, 'is_active' => $active])->save();
     $this->actingAs($doctor->fresh());
@@ -104,7 +113,8 @@ it('denies clinical commands after the account is deactivated or changed to staf
 
 it('rejects visits from another service and mismatched patient ids', function () {
     $this->actingAs(User::factory()->create(['role' => 'Doctor']));
-    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     $this->get(route('pre-natal.index', ['queue' => $queue->queue_id]))->assertNotFound();
     app(PatientServiceVisits::class)->open($queue->queue_id, 'Vaccine');
     expect(fn () => app(PatientServiceVisits::class)->save($queue->queue_id, PatientInformation::factory()->create()->patient_id, 'Vaccine', PatientServiceForms::emptyData('Vaccine')))
@@ -116,6 +126,7 @@ it('rejects waiting stale cancelled and already completed visits', function (str
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $this->actingAs($doctor);
     $queue = Queue::factory()->create(['service' => 'Pre-Natal', 'status' => $status, 'consulting_doctor_id' => $doctor->user_id]);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     if ($yesterday) {
         $date = now('Asia/Manila')->subDay()->toDateString();
         DB::table('queue_days')->insertOrIgnore(['queue_date' => $date, 'last_number' => 0]);
@@ -129,7 +140,8 @@ it('rejects waiting stale cancelled and already completed visits', function (str
 it('requires a service record before direct completion', function (string $service) {
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $this->actingAs($doctor);
-    $queue = Queue::factory()->create(['service' => $service, 'status' => 'Called']);
+    $queue = Queue::factory()->create(['service' => $service, 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     app(PatientServiceVisits::class)->open($queue->queue_id, $service);
     expect(fn () => app(QueueWorkflow::class)->transition($queue->queue_id, 'In Consultation', 'Completed'))->toThrow(ValidationException::class);
     expect($queue->fresh()->status)->toBe('In Consultation');
@@ -137,7 +149,8 @@ it('requires a service record before direct completion', function (string $servi
 
 it('validates dose information and form choices without completing or saving the visit', function (string $field, mixed $value, string $error) {
     $this->actingAs(User::factory()->create(['role' => 'Doctor']));
-    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     $component = Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id)
         ->call('addRow', 'immunizations')->set('data.immunizations.0.antigen', 'OPV')->set('data.immunizations.0.dose', '1')
         ->set('data.immunizations.0.date', now('Asia/Manila')->toDateString())
@@ -156,7 +169,8 @@ it('validates dose information and form choices without completing or saving the
 
 it('rejects duplicate antigen and dose rows within one visit', function () {
     $this->actingAs(User::factory()->create(['role' => 'Doctor']));
-    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     $row = ['antigen' => 'OPV', 'dose' => '1', 'date' => now('Asia/Manila')->toDateString()];
     Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id)
         ->set('data.immunizations', [$row, $row])->call('saveVisit')->assertHasErrors('data.immunizations.1.dose');
@@ -165,7 +179,8 @@ it('rejects duplicate antigen and dose rows within one visit', function () {
 
 it('rolls back clinical records doses and audit entries when queue completion fails', function () {
     $this->actingAs(User::factory()->create(['role' => 'Doctor']));
-    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     $visits = app(PatientServiceVisits::class);
     $visits->open($queue->queue_id, 'Vaccine');
     $data = PatientServiceForms::emptyData('Vaccine');
@@ -193,7 +208,8 @@ it('opens saved history read only with the original patient snapshot and protect
 
 it('routes the service workspace directly to a called queue and removes completion from active displays', function () {
     $doctor = User::factory()->create(['role' => 'Doctor']);
-    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Called']);
+    $queue = Queue::factory()->create(['service' => 'Vaccine', 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     $this->actingAs($doctor)->get(route('vaccine.index', ['queue' => $queue->queue_id]))->assertOk()->assertSee('EPI-ITR Form');
     $component = Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id)->call('saveVisit')->assertHasNoErrors();
     expect($component->viewData('queues')->total())->toBe(0);
@@ -219,7 +235,8 @@ it('saves new vaccine visits without the removed maternal fields while preservin
         'tt1' => '2025-01-01', 'tt2' => '', 'tt3' => '', 'tt4' => '', 'tt5' => '',
     ]);
     $previous = VaccineRecord::factory()->create(['form_data' => $legacyData]);
-    $queue = Queue::factory()->create(['patient_id' => $previous->patient_id, 'service' => 'Vaccine', 'status' => 'Called']);
+    $queue = Queue::factory()->create(['patient_id' => $previous->patient_id, 'service' => 'Vaccine', 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => auth()->id() ?? User::factory()->create()->user_id, 'recorded_at' => now()]);
     $component = Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id);
     foreach (['gravida', 'para', 'vitamin_a', 'tt1', 'tt2', 'tt3', 'tt4', 'tt5'] as $field) {
         $component->assertDontSee('wire:model="data.'.$field.'"', false);

@@ -1,4 +1,5 @@
 <div class="space-y-4 text-sm">
+    <x-prescription-links :record="$record" />
     <p class="font-medium">{{ $record->patient_snapshot['name'] ?? 'Patient' }} &middot; Patient #{{ $record->patient_id }} &middot; {{ $record->visit_date->format('M j, Y') }}</p>
     <p class="text-xs text-muted">Recorded by {{ $record->clinician?->name ?? 'Former account' }} &middot; Queue visit #{{ $record->queue_id }}</p>
     @foreach ($sections as $sectionLabel => $fields)

@@ -41,10 +41,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('doctor-schedule-view', fn (User $user): bool => $user->is_active && $user->hasAuthorizedRole());
         Gate::define('manage-accounts', fn (User $user): bool => $user->is_active && $user->role === 'Admin');
         Gate::define('medical-records-view', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
+        Gate::define('prescriptions-create', fn (User $user): bool => $user->is_active && $user->role === 'Doctor');
         Gate::define('medical-record-addendum-create', fn (User $user): bool => $user->is_active && $user->role === 'Doctor');
         Gate::define('medical-record-addendum-approve', fn (User $user): bool => $user->is_active && $user->role === 'Doctor');
         Gate::define('queue-view', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Local Health Unit Staff'], true));
         Gate::define('queue-register', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Local Health Unit Staff'], true));
+        Gate::define('queue-vitals', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor', 'Local Health Unit Staff'], true));
         Gate::define('queue-consult', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
         Gate::define('queue-transition', function (User $user, string $status): bool {
             if (! $user->is_active) {
@@ -56,7 +58,8 @@ class AppServiceProvider extends ServiceProvider
             }
 
             return match ($status) {
-                'Called', 'Vital Signs', 'Ready for Consultation', 'No Show', 'Cancelled' => $user->role === 'Local Health Unit Staff',
+                'Called', 'Vital Signs', 'Ready for Consultation' => in_array($user->role, ['Doctor', 'Local Health Unit Staff'], true),
+                'No Show', 'Cancelled' => $user->role === 'Local Health Unit Staff',
                 'In Consultation', 'Completed' => $user->role === 'Doctor',
                 default => false,
             };

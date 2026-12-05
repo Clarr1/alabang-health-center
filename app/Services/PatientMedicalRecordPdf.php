@@ -23,7 +23,7 @@ class PatientMedicalRecordPdf
         $patientId = $record->patient_id;
         $queueId = $record->queue_id;
         $record->load([
-            'patient.household', 'handledBy', 'symptoms',
+            'patient.household', 'handledBy', 'symptoms', 'digitalPrescription.medications',
             'vitalSign' => fn (BelongsTo $vital): BelongsTo => $vital->where('patient_id', $patientId)
                 ->when($queueId !== null, fn (Builder $query): Builder => $query->where('queue_id', $queueId))->with('recordedBy'),
             'followUp' => fn (HasOne $followUp): HasOne => $followUp->where('patient_id', $patientId),
@@ -63,6 +63,7 @@ class PatientMedicalRecordPdf
         $fields += [
             'Diagnosis' => $record->effectiveValue('diagnosis'), 'Laboratory requests' => $record->laboratory_requests,
             'Prescription' => $record->effectiveValue('prescription'), 'Treatment' => $record->effectiveValue('treatment'),
+            'Digital prescription' => $record->digitalPrescription?->recordSummary(),
             'Consultation notes' => $record->effectiveValue('consultation_notes'),
             'Recorded follow-up date' => $record->follow_up_date?->format('d M Y'), "Doctor's name" => $record->handledBy?->name,
         ];

@@ -7,6 +7,7 @@ use App\Models\MedicalRecord;
 use App\Models\PatientInformation;
 use App\Models\Queue;
 use App\Models\Symptom;
+use App\Services\DigitalPrescriptions;
 use App\Services\IndividualTreatmentRecord;
 use App\Services\QueueWorkflow;
 use Illuminate\Contracts\View\View;
@@ -28,6 +29,8 @@ use Livewire\Component;
 #[Title("Doctor's Consultation")]
 class MedicalRecordsForm extends Component
 {
+    use ManagesPrescriptionEntry;
+
     #[Locked]
     public ?int $queueId = null;
 
@@ -74,7 +77,14 @@ class MedicalRecordsForm extends Component
 
     public string $customSymptom = '';
 
+    #[Locked]
     public $prescription = '';
+
+    #[Locked]
+    public bool $prescriptionStep = false;
+
+    #[Locked]
+    public ?int $savedPrescriptionId = null;
 
     public $treatment = '';
 
@@ -87,6 +97,34 @@ class MedicalRecordsForm extends Component
     public $selectedMedicalRecordId = null;
 
     public $showMedicalRecordModal = false;
+
+    public function continueToPrescription(): void
+    {
+        Gate::authorize('queue-consult');
+        $this->validate();
+        $this->prescriptionStep = true;
+        $this->saveDraft();
+        if ($this->getErrorBag()->count() > 0) {
+            $this->prescriptionStep = false;
+
+            return;
+        }
+
+        session()->flash('success', 'Consultation details saved. Review the prescription decision to finish this visit.');
+        $this->dispatch('prescription-step-opened');
+    }
+
+    public function backToConsultation(): void
+    {
+        Gate::authorize('queue-consult');
+        $this->prescriptionStep = false;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function prescriptionRules(bool $finalizing = true): array
+    {
+        return app(DigitalPrescriptions::class)->rules($this->prescriptionDecision, $finalizing);
+    }
 
     #[Computed]
     public function availableSymptoms(): Collection
@@ -386,7 +424,7 @@ class MedicalRecordsForm extends Component
         Gate::authorize('queue-consult');
 
         return $this->patient
-            ? $this->patient->medicalRecords()->with('handledBy', 'vitalSign', 'symptoms')->latest('consultation_date')->orderByRaw('COALESCE(encounter_at, created_at) DESC')->latest('medical_record_id')->get()
+            ? $this->patient->medicalRecords()->with('digitalPrescription', 'handledBy', 'vitalSign', 'symptoms')->latest('consultation_date')->orderByRaw('COALESCE(encounter_at, created_at) DESC')->latest('medical_record_id')->get()
             : collect();
     }
 
@@ -406,6 +444,12 @@ class MedicalRecordsForm extends Component
     {
         Gate::authorize('queue-consult');
         $this->validate();
+        $prescriptionValues = $this->validate($this->prescriptionRules());
+        if ($this->prescriptionDecision === 'yes' && (blank(Auth::user()->fullName()) || Auth::user()->fullName() === Auth::user()->email || Auth::user()->fullName() === Auth::user()->username)) {
+            $this->addError('prescriptionDecision', 'Ask an administrator to complete your account full name before prescribing.');
+
+            return;
+        }
         if (trim($this->customSymptom) !== '') {
             $this->addError('customSymptom', 'Add this symptom using the Add button before saving.');
 
@@ -423,7 +467,7 @@ class MedicalRecordsForm extends Component
             return;
         }
 
-        $save = function (Queue $queue): MedicalRecord {
+        $save = function (Queue $queue) use ($prescriptionValues): MedicalRecord {
             if ($this->diagnosisSelection === 'other') {
                 $diagnosis = Diagnosis::firstOrCreate(['normalized_name' => Diagnosis::normalizeName($this->diagnosis)], [
                     'name' => $this->diagnosis, 'review_status' => 'pending', 'is_active' => false,
@@ -460,11 +504,15 @@ class MedicalRecordsForm extends Component
             ]);
             $record->symptoms()->attach($symptoms->mapWithKeys(fn (Symptom $symptom): array => [$symptom->id => ['symptom_name' => $symptom->name]])->all());
 
+            if ($this->prescriptionDecision === 'yes') {
+                app(DigitalPrescriptions::class)->create($record, $prescriptionValues['medications']);
+            }
+
             return $record;
         };
 
         try {
-            app(QueueWorkflow::class)->saveMedicalRecord($this->queueId, (int) $this->patient_id, (int) $this->vital_signs_id, $save, $this->consultationVersion);
+            $record = app(QueueWorkflow::class)->saveMedicalRecord($this->queueId, (int) $this->patient_id, (int) $this->vital_signs_id, $save, $this->consultationVersion);
         } catch (ValidationException $exception) {
             $this->setErrorBag($exception->validator->errors());
 
@@ -477,8 +525,13 @@ class MedicalRecordsForm extends Component
         }
 
         $this->resetForm();
+        $this->savedPrescriptionId = $record->digitalPrescription?->id;
+        session()->flash('success', 'Consultation completed.'.($this->savedPrescriptionId ? ' Prescription saved and ready to preview or print.' : ' No prescription created.'));
         $this->dispatch('medical-record-saved');
         $this->dispatch('queue-updated');
+        if ($this->savedPrescriptionId !== null) {
+            $this->redirectRoute('prescriptions.show', ['prescription' => $this->savedPrescriptionId]);
+        }
     }
 
     /** @return array<string, mixed> */
@@ -502,7 +555,8 @@ class MedicalRecordsForm extends Component
             $rules[$field] = array_map(fn (mixed $rule): mixed => $rule === 'required' ? 'nullable' : $rule, $rules[$field]);
         }
         $this->validate($rules);
-        $fields = ['chief_complaint', 'laboratory_requests', 'diagnosisSelection', 'catalogDiagnosisId', 'catalogDiagnosisWording', 'diagnosis', 'selectedSymptomIds', 'customSymptoms', 'customSymptom', 'prescription', 'treatment', 'consultation_notes', 'follow_up_date', 'clinicalNotes', 'physical_examination'];
+        $this->validate($this->prescriptionRules(false));
+        $fields = ['chief_complaint', 'laboratory_requests', 'diagnosisSelection', 'catalogDiagnosisId', 'catalogDiagnosisWording', 'diagnosis', 'selectedSymptomIds', 'customSymptoms', 'customSymptom', 'prescription', 'prescriptionDecision', 'prescriptionStep', 'medications', 'treatment', 'consultation_notes', 'follow_up_date', 'clinicalNotes', 'physical_examination'];
         try {
             $queue = app(QueueWorkflow::class)->saveConsultationDraft($this->queueId, (int) $this->patient_id, (int) $this->vital_signs_id, $this->consultationVersion, $this->only($fields));
             $this->consultationVersion = $queue->consultation_version;
@@ -520,6 +574,7 @@ class MedicalRecordsForm extends Component
     {
         $this->reset([
             'queueId', 'patient', 'patient_id', 'vital_signs_id',
+            'prescriptionDecision', 'prescriptionStep', 'medications', 'savedPrescriptionId',
             'diagnosis', 'prescription', 'treatment', 'consultation_notes', 'follow_up_date',
             'chief_complaint', 'laboratory_requests', 'diagnosisSelection', 'diagnosisSearch', 'symptomSearch', 'selectedSymptomIds', 'customSymptoms', 'customSymptom',
             'catalogDiagnosisId', 'catalogDiagnosisWording', 'clinicalNotes', 'physical_examination', 'consultationVersion',

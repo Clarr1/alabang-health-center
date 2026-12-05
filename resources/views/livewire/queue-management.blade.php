@@ -171,7 +171,7 @@
                 <label for="queue-status" class="patient-label">Stage / Status</label>
                 <select id="queue-status" wire:model.live="status" class="patient-input w-full">
                     <option value="">All statuses</option>
-                    @foreach (\App\Models\Queue::STATUSES as $queueStatus)<option value="{{ $queueStatus }}">{{ $queueStatus === 'In Consultation' ? 'In Consultation / Service' : $queueStatus }}</option>@endforeach
+                    @foreach (\App\Models\Queue::STATUSES as $queueStatus)<option value="{{ $queueStatus }}">{{ match ($queueStatus) { 'Waiting' => 'Awaiting Vital Signs', 'Vital Signs' => 'Vital Signs in Progress', 'Ready for Consultation' => 'Waiting for Assigned Service', 'In Consultation' => 'In Service', default => $queueStatus } }}</option>@endforeach
                 </select>
             </div>
             <div>
@@ -200,6 +200,7 @@
                             <th scope="col" class="px-3 py-3 font-semibold">Check-in</th>
                             <th scope="col" class="px-3 py-3 font-semibold">Service</th>
                             <th scope="col" class="px-3 py-3 font-semibold">Stage / Status</th>
+                            <th scope="col" class="px-3 py-3 font-semibold">Vital Signs</th>
                             <th scope="col" class="px-3 py-3 font-semibold">Actions</th>
                         </tr>
                     </thead>
@@ -221,6 +222,7 @@
                                         'bg-[#e9ebf0]' => in_array($queue->status, \App\Models\Queue::TERMINAL_STATUSES, true),
                                     ])>{{ $queue->statusLabel() }}</span>
                                 </td>
+                                <td class="px-3 py-4">{{ $queue->vitalSign && (int) $queue->vitalSign->patient_id === (int) $queue->patient_id ? 'Completed' : 'Pending' }}</td>
                                 <td class="px-3 py-3">
                                     <div class="flex flex-wrap items-center gap-2">
                                         @if ($queue->service !== \App\Models\Queue::CONSULTATION_SERVICE)
@@ -251,7 +253,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="h-2"></td></tr>
+                            <tr><td colspan="7" class="h-2"></td></tr>
                         @endforelse
                     </tbody>
                 </table>

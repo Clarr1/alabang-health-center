@@ -1,6 +1,7 @@
 <div x-data="{ queueOpen: @js(! $queueId), historyOpen: false }"
-     x-on:medical-record-saved.window="window.alert(&quot;Medical record saved successfully!&quot;); historyOpen = false"
+     x-on:medical-record-saved.window="historyOpen = false"
      x-on:queue-updated.window="queueOpen = ! $wire.queueId"
+     x-on:prescription-step-opened.window="$el.scrollIntoView({ behavior: 'smooth', block: 'start' })"
      class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
     @php
         $currentQueue = $this->currentQueue;
@@ -10,8 +11,8 @@
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">Consultation workspace</h1>
-            <p class="mt-2 text-sm text-muted">Document today's care. Complete the consultation only after reviewing all entries.</p>
+            <h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">{{ $prescriptionStep ? 'Consultation prescription' : 'Consultation workspace' }}</h1>
+            <p class="mt-2 text-sm text-muted">{{ $prescriptionStep ? 'Consultation details saved. Choose whether this patient needs a prescription to finish the visit.' : "Document today's care, then continue to the prescription step." }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
@@ -26,6 +27,13 @@
     @if ($errors->any())
         <div role="alert" class="relative mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <ul class="list-disc space-y-1 pl-5">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+    @endif
+
+    @if ($savedPrescriptionId)
+        <div class="patient-card relative mb-5 flex flex-wrap gap-3">
+            <a href="{{ route('prescriptions.show', $savedPrescriptionId) }}" target="_blank" rel="noopener noreferrer" class="patient-button bg-brand-blue text-xs">View Prescription</a>
+            <a href="{{ route('prescriptions.show', ['prescription' => $savedPrescriptionId, 'print' => 1]) }}" target="_blank" rel="noopener noreferrer" class="patient-button bg-white text-xs">Print Prescription</a>
         </div>
     @endif
 
@@ -74,7 +82,8 @@
             @endif
         </section>
 
-        <form aria-label="Doctor&#039;s Consultation Form" wire:submit="saveMedicalRecord" wire:confirm="Save this medical record and complete the consultation?" class="relative">
+        <form aria-label="Doctor&#039;s Consultation Form" wire:submit="{{ $prescriptionStep ? 'saveMedicalRecord' : 'continueToPrescription' }}" wire:confirm="{{ $prescriptionStep ? 'Save this medical record and complete the visit?' : 'Save consultation details and continue to prescription?' }}" class="relative">
+            @if (! $prescriptionStep)
             <div class="mb-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
                 <x-latest-vitals :vital="$visitVital" heading-id="consultation-vitals-title" />
                 <aside class="min-w-0 space-y-5" aria-label="Patient history and review">
@@ -258,13 +267,20 @@
 
             </div>
 
+            @else
+                <x-prescription-form :patient="$patient" :prescription-decision="$prescriptionDecision" :medications="$medications" />
+            @endif
+
             <footer class="mt-5 flex flex-wrap items-center justify-between gap-4">
-                <p id="consultation-draft-help" class="max-w-md text-[11px] leading-relaxed text-muted">Completing this consultation updates the queue to Completed. Drafts remain in consultation and are excluded from surveillance.</p>
+                <p id="consultation-draft-help" class="max-w-md text-[11px] leading-relaxed text-muted">{{ $prescriptionStep ? 'Finish the prescription decision to complete the visit. Choosing No creates no prescription.' : 'Completing consultation details opens the prescription step. Your entries are saved as a draft until the visit is finalized.' }}</p>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" wire:click="saveDraft" wire:loading.attr="disabled" aria-describedby="consultation-draft-help" class="patient-button bg-white text-xs">Save Draft</button>
-                    <button type="submit" wire:loading.attr="disabled" wire:target="saveMedicalRecord,saveDraft" aria-label="Save Medical Record and Complete Consultation" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed">
-                        <span wire:loading.remove wire:target="saveMedicalRecord">Save &amp; complete consultation</span>
-                        <span wire:loading wire:target="saveMedicalRecord">Saving consultation...</span>
+                    @if ($prescriptionStep)
+                        <button type="button" wire:click="backToConsultation" wire:loading.attr="disabled" class="patient-button bg-white text-xs">Back to Consultation</button>
+                    @endif
+                    <button type="submit" wire:loading.attr="disabled" wire:target="continueToPrescription,saveMedicalRecord,saveDraft" aria-label="{{ $prescriptionStep ? 'Save Medical Record and Complete Consultation' : 'Complete Consultation and Continue to Prescription' }}" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed">
+                        <span wire:loading.remove wire:target="continueToPrescription,saveMedicalRecord">{{ $prescriptionStep ? ($prescriptionDecision === 'yes' ? 'Save & view prescription' : 'Complete visit') : 'Complete consultation & continue' }}</span>
+                        <span wire:loading wire:target="continueToPrescription,saveMedicalRecord">Saving...</span>
                     </button>
                 </div>
             </footer>

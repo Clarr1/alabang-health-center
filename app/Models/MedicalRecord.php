@@ -65,6 +65,11 @@ class MedicalRecord extends Model
         return $this->hasOne(FollowUp::class, 'medical_record_id', 'medical_record_id');
     }
 
+    public function digitalPrescription(): HasOne
+    {
+        return $this->hasOne(Prescription::class, 'medical_record_id', 'medical_record_id');
+    }
+
     public function primaryDiagnosis(): BelongsTo
     {
         return $this->belongsTo(Diagnosis::class, 'diagnosis_id');

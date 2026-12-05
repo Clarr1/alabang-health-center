@@ -35,7 +35,7 @@
                         <div class="sm:col-span-2"><dt class="font-medium text-gray-700">Symptoms</dt><dd class="mt-1 break-words text-gray-900">{{ implode(', ', $record->symptomNames()) ?: 'Not recorded' }}</dd></div>
                         <div class="sm:col-span-2"><dt class="font-medium text-gray-700">Diagnosis</dt><dd class="mt-1 whitespace-pre-line break-words text-gray-900">{{ $record->diagnosis ?: 'Not recorded' }}</dd></div>
                         <div class="sm:col-span-2"><dt class="font-medium text-gray-700">Treatment plan</dt><dd class="mt-1 whitespace-pre-line break-words text-gray-900">{{ $record->treatment ?: 'Not recorded' }}</dd></div>
-                        <div class="sm:col-span-2"><dt class="font-medium text-gray-700">Prescription</dt><dd class="mt-1 whitespace-pre-line break-words text-gray-900">{{ $record->prescription ?: 'Not prescribed' }}</dd></div>
+                        <div class="sm:col-span-2"><dt class="font-medium text-gray-700">Prescription</dt><dd class="mt-1 whitespace-pre-line break-words text-gray-900">{{ $record->prescription ?: ($record->digitalPrescription ? 'See saved digital prescription below.' : 'Not prescribed') }}</dd></div>
                         <div class="sm:col-span-2"><dt class="font-medium text-gray-700">Laboratory requests</dt><dd class="mt-1 whitespace-pre-line break-words text-gray-900">{{ $record->laboratory_requests ?: 'Not recorded' }}</dd></div>
                         <div class="sm:col-span-2"><dt class="font-medium text-gray-700">Consultation notes</dt><dd class="mt-1 whitespace-pre-line break-words text-gray-900">{{ $record->consultation_notes ?: 'Not recorded' }}</dd></div>
                         <div><dt class="text-gray-500">Follow-up date</dt><dd class="text-gray-900">{{ $record->follow_up_date?->format('M j, Y') ?: 'Not scheduled' }} @if ($record->follow_up_date) @can('follow-ups-manage') <a href="{{ route('follow-ups.index', ['consultation' => $record->medical_record_id]) }}" class="ml-2 underline">Manage follow-up</a> @endcan @endif</dd></div>
@@ -44,6 +44,7 @@
                 </section>
 
                 <x-itr-record-sections :record="$record" />
+                <x-prescription-links :record="$record" />
 
                 <section class="rounded-lg border border-gray-200 p-4">
                     <h3 class="mb-3 text-sm font-semibold text-gray-900">Associated Vital Signs</h3>

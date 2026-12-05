@@ -20,7 +20,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.app')]
 class PatientServiceQueue extends Component
 {
-    use WithPagination;
+    use ManagesPrescriptionEntry, WithPagination;
 
     #[Locked]
     public string $service;
@@ -44,6 +44,34 @@ class PatientServiceQueue extends Component
 
     /** @var array<string, mixed> */
     public array $data = [];
+
+    #[Locked]
+    public bool $prescriptionStep = false;
+
+    public function finishPrescription(): void
+    {
+        Gate::authorize('queue-consult');
+        $this->resetErrorBag();
+        abort_unless($this->queueId !== null && $this->patientId !== null, 403);
+        try {
+            $prescription = app(PatientServiceVisits::class)->finishPrescription($this->queueId, $this->patientId, $this->service, $this->prescriptionDecision, $this->medications);
+        } catch (ValidationException $exception) {
+            $this->setErrorBag($exception->validator->errors());
+
+            return;
+        } catch (QueryException $exception) {
+            report($exception);
+            $this->addError('queue', 'Unable to save the prescription. Your completed clinical record is preserved. Please try again.');
+
+            return;
+        }
+        $this->prescriptionStep = false;
+        $this->reset('medications');
+        session()->flash('success', $prescription ? 'Prescription saved and ready to preview or print.' : 'Visit completed. No prescription created.');
+        if ($prescription !== null) {
+            $this->redirectRoute('prescriptions.show', ['prescription' => $prescription]);
+        }
+    }
 
     public function mount(string $service): void
     {
@@ -89,6 +117,8 @@ class PatientServiceQueue extends Component
         $this->queueId = $queueId;
         $this->patientId = $queue->patient_id;
         $this->readOnly = $queue->status === 'Completed';
+        $this->prescriptionStep = $this->readOnly && $record?->prescription_decision === null && $record !== null
+            && (int) $record->handled_by === (int) auth()->id();
         $this->snapshot = $record?->patient_snapshot ?? PatientServiceVisits::patientSnapshot($queue);
         $this->data = array_replace(PatientServiceForms::emptyData($this->service), $record?->form_data ?? []);
         if ($record === null && ! $this->readOnly) {
@@ -113,7 +143,7 @@ class PatientServiceQueue extends Component
     public function closeVisit(): void
     {
         Gate::authorize('queue-consult');
-        $this->reset('queueId', 'patientId', 'readOnly', 'snapshot', 'data');
+        $this->reset('queueId', 'patientId', 'readOnly', 'snapshot', 'data', 'prescriptionStep', 'prescriptionDecision', 'medications');
         $this->resetErrorBag();
     }
 
@@ -161,7 +191,8 @@ class PatientServiceQueue extends Component
             return;
         }
         $this->readOnly = true;
-        session()->flash('success', $this->service.' record saved and queue visit completed.');
+        $this->prescriptionStep = true;
+        session()->flash('success', $this->service.' record saved and queue visit completed. Review the prescription decision.');
     }
 
     public function render(): View
@@ -170,7 +201,12 @@ class PatientServiceQueue extends Component
         abort_unless(in_array($this->service, ['Pre-Natal', 'Vaccine'], true), 404);
         Validator::make(['search' => $this->search], ['search' => ['string', 'max:255']])->validate();
         $search = trim($this->search);
-        $queues = Queue::with('patient')->where('service', $this->service)
+        $queues = Queue::with(['patient', 'vitalSign'])->where('service', $this->service)
+            ->where(function (Builder $query): void {
+                $query->whereIn('status', Queue::TERMINAL_STATUSES)
+                    ->orWhere(fn (Builder $query): Builder => $query->whereIn('status', ['Ready for Consultation', 'In Consultation'])
+                        ->whereHas('vitalSign', fn (Builder $query): Builder => $query->whereColumn('vital_signs.patient_id', 'queues.patient_id')));
+            })
             ->when(! $this->showHistory, fn (Builder $query): Builder => $query
                 ->whereDate('queue_date', now('Asia/Manila')->toDateString())
                 ->whereNotIn('status', Queue::TERMINAL_STATUSES))
@@ -187,12 +223,14 @@ class PatientServiceQueue extends Component
 
         $selectedQueue = $this->queueId === null ? null : Queue::where('service', $this->service)->where('patient_id', $this->patientId)->findOrFail($this->queueId);
         $recordClass = PatientServiceVisits::recordClass($this->service);
-        $previousRecords = $this->patientId === null ? collect() : $recordClass::with('clinician')->where('patient_id', $this->patientId)
+        $selectedRecord = $selectedQueue === null ? null : $recordClass::with('digitalPrescription.medications')->where('queue_id', $this->queueId)->where('patient_id', $this->patientId)->first();
+        $previousRecords = $this->patientId === null ? collect() : $recordClass::with(['clinician', 'digitalPrescription.medications'])->where('patient_id', $this->patientId)
             ->where('queue_id', '!=', $this->queueId)->latest('visit_date')->latest('id')->limit(20)->get();
         $previousDoses = $this->patientId === null || $this->service !== 'Vaccine' ? collect() : ImmunizationDose::where('patient_id', $this->patientId)
             ->latest('administered_at')->latest('id')->get();
 
         return view('livewire.patient-service-queue', [
+            'selectedRecord' => $selectedRecord,
             'queues' => $queues, 'selectedQueue' => $selectedQueue, 'previousRecords' => $previousRecords, 'previousDoses' => $previousDoses,
             'sections' => PatientServiceForms::sections($this->service), 'repeatingSections' => PatientServiceForms::repeatingSections($this->service),
         ]);

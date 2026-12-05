@@ -52,13 +52,13 @@ it('runs registration through vital signs consultation and completed medical rec
     $medical = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class, [
         'patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id,
     ])->assertSet('queueId', $queue->queue_id)->assertSet('vital_signs_id', $queue->vitalSign->vital_id)->assertSee('120/80')
-        ->set('diagnosis', 'Seasonal allergies')->set('prescription', 'Cetirizine')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
-        ->call('saveMedicalRecord')->assertHasNoErrors()->assertNoRedirect()->assertDispatched('medical-record-saved');
+        ->set('diagnosis', 'Seasonal allergies')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors()->assertNoRedirect()->assertDispatched('medical-record-saved');
     expect($queue->fresh()->status)->toBe('Completed')
         ->and($queue->fresh()->queue_number)->toBe(1)
         ->and($queue->fresh()->completed_at)->not->toBeNull()
         ->and($queue->medicalRecord->patient_id)->toBe($queue->patient_id);
-    $medical->call('saveMedicalRecord')->assertHasErrors('patient_id');
+    $medical->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('patient_id');
     expect(MedicalRecord::count())->toBe(1);
 });
 
@@ -104,9 +104,9 @@ it('rejects medical records that use another visits vital signs and preserves co
     $oldVital = VitalSign::create(['patient_id' => $queue->patient_id, 'recorded_by' => $doctor->user_id, 'recorded_at' => now()->subDay()]);
     $component = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class, [
         'patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id,
-    ])->call('saveMedicalRecord')->assertHasErrors('diagnosis');
+    ])->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('diagnosis');
     $component->set('diagnosis', 'Allergies')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')->set('vital_signs_id', $oldVital->vital_id)
-        ->call('saveMedicalRecord')->assertHasErrors('vital_signs_id');
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('vital_signs_id');
     expect($queue->fresh()->status)->toBe('In Consultation')->and(MedicalRecord::count())->toBe(0);
 });
 
@@ -130,9 +130,9 @@ it('does not complete consultation when its medical record transaction fails', f
         ->and(MedicalRecord::count())->toBe(0);
 });
 
-it('prevents staff from saving consultation records and doctors from saving vital signs', function () {
+it('prevents staff from saving consultation records and permits healthcare vital signs', function () {
     Livewire::actingAs(User::factory()->create())->test(MedicalRecordsForm::class)->assertForbidden();
-    Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))->test(VitalSignsForm::class)->assertForbidden();
+    Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))->test(VitalSignsForm::class)->assertOk();
 });
 
 it('detects active queues on the original form routes and prevents skipping workflow steps', function () {
@@ -162,7 +162,7 @@ it('selects a queue patient and sends the same visit to the doctors queue after 
     $component = Livewire::actingAs($staff)->test(VitalSignsForm::class)
         ->call('selectQueue', $queue->queue_id, $status)->assertHasNoErrors()
         ->assertSet('patient_id', $queue->patient_id)->assertSet('queueId', $queue->queue_id)
-        ->assertSee($queue->patient->first_name)->assertSee('Save Vital Signs and Send to Consultation')
+        ->assertSee($queue->patient->first_name)->assertSee('Save Vital Signs and Send to Assigned Service')
         ->set('height', 160)->set('weight', 55)->set('temperature', 99)
         ->call('saveVitalSigns')->assertHasErrors('temperature');
     expect($queue->fresh()->status)->toBe('Vital Signs')->and(VitalSign::count())->toBe(0);
@@ -170,7 +170,7 @@ it('selects a queue patient and sends the same visit to the doctors queue after 
         ->call('saveVitalSigns')->assertHasNoErrors()->assertNoRedirect()
         ->assertSet('patient_id', null)->assertSet('patient', null)->assertSet('queueId', null)
         ->assertSet('height', '')->assertSet('weight', '')->assertSet('bmi', '')
-        ->assertSee('ready for consultation');
+        ->assertSee('waiting for its assigned service');
     expect($queue->fresh()->status)->toBe('Ready for Consultation')
         ->and($queue->fresh()->queue_number)->toBe(42)->and(Queue::count())->toBe(1)
         ->and($queue->vitalSign->patient_id)->toBe($queue->patient_id)

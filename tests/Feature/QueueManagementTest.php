@@ -263,7 +263,7 @@ it('requires authentication and denies queue clinical routes to the wrong role',
     $queue = Queue::factory()->create(['status' => 'Vital Signs']);
     $this->get(route('queues.index'))->assertRedirect(route('login'));
     $this->actingAs(User::factory()->create(['role' => 'Doctor']))
-        ->get(route('queues.vital-signs', ['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id]))->assertForbidden();
+        ->get(route('queues.vital-signs', ['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id]))->assertOk();
     $this->actingAs(User::factory()->create())
         ->get(route('queues.consultation', ['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id]))->assertForbidden();
 });

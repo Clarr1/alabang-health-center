@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\PrenatalRecord;
+use App\Models\Prescription;
 use App\Models\Queue;
 use App\Models\VaccineRecord;
 use Illuminate\Support\Facades\Auth;
@@ -38,8 +39,8 @@ class PatientServiceVisits
 
                 return $queue;
             }
-            if ($queue->status === 'Called') {
-                $queue = app(QueueWorkflow::class)->transition($queueId, 'Called', 'In Consultation');
+            if ($queue->status === 'Ready for Consultation') {
+                $queue = app(QueueWorkflow::class)->transition($queueId, 'Ready for Consultation', 'In Consultation');
             }
             $this->assertCurrentVisit($queue);
 
@@ -75,6 +76,7 @@ class PatientServiceVisits
                 }
             }
             $record = $recordClass::create([
+                'prescription_decision' => null,
                 'patient_id' => $queue->patient_id, 'queue_id' => $queueId, 'handled_by' => Auth::id(),
                 'visit_date' => $queue->queue_date, 'patient_snapshot' => self::patientSnapshot($queue), 'form_data' => $validated,
             ]);
@@ -94,12 +96,37 @@ class PatientServiceVisits
         }, 5);
     }
 
+    /** @param array<int, array<string, string|null>> $medications */
+    public function finishPrescription(int $queueId, int $patientId, string $service, string $decision, array $medications): ?Prescription
+    {
+        Gate::authorize('queue-consult');
+        $recordClass = self::recordClass($service);
+
+        return DB::transaction(function () use ($queueId, $patientId, $service, $recordClass, $decision, $medications): ?Prescription {
+            $queue = Queue::where('service', $service)->lockForUpdate()->findOrFail($queueId);
+            $record = $recordClass::where('queue_id', $queueId)->where('patient_id', $patientId)->lockForUpdate()->first();
+            if ($queue->status !== 'Completed' || (int) $queue->patient_id !== $patientId
+                || (int) $queue->consulting_doctor_id !== (int) Auth::id()
+                || $record === null || (int) $record->handled_by !== (int) Auth::id()
+                || $record->prescription_decision !== null || $record->digitalPrescription()->exists()) {
+                throw ValidationException::withMessages(['queue' => 'Select your completed visit with a pending prescription decision. Finalized records require an addendum.']);
+            }
+            $values = Validator::make(['prescriptionDecision' => $decision, 'medications' => $medications], app(DigitalPrescriptions::class)->rules($decision))->validate();
+            $prescription = $decision === 'yes' ? app(DigitalPrescriptions::class)->create($record, $values['medications']) : null;
+            $record->update(['prescription_decision' => $decision]);
+            IndividualTreatmentRecord::audit($patientId, $queueId, 'prescription-decision-finalized', ['service' => $service, 'decision' => $decision]);
+
+            return $prescription;
+        }, 5);
+    }
+
     private function assertCurrentVisit(Queue $queue): void
     {
-        if ($queue->status !== 'In Consultation'
+        if (! $queue->vitalSign()->where('patient_id', $queue->patient_id)->exists()
+            || $queue->status !== 'In Consultation'
             || $queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString()
             || (int) $queue->consulting_doctor_id !== (int) Auth::id()) {
-            throw ValidationException::withMessages(['queue' => 'Select a visit called today and assigned to you. Another clinician may already be processing it.']);
+            throw ValidationException::withMessages(['queue' => 'Select a current visit with completed vital signs and assigned to you. Another clinician may already be processing it.']);
         }
     }
 

@@ -36,7 +36,7 @@ class VitalSignsForm extends Component
 
     public function mount(?int $patient_id = null, ?int $queue_id = null): void
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
         if ($patient_id !== null) {
             $this->selectPatient($patient_id);
         }
@@ -44,7 +44,7 @@ class VitalSignsForm extends Component
         $this->recorded_at = now('Asia/Manila')->toDateString();
 
         if ($queue_id !== null) {
-            Gate::authorize('queue-register');
+            Gate::authorize('queue-vitals');
             $queue = Queue::findOrFail($queue_id);
             abort_unless((int) $queue->patient_id === (int) $this->patient_id, 404);
             abort_unless($queue->status === 'Vital Signs' && $queue->queue_date->toDateString() === now('Asia/Manila')->toDateString(), 409);
@@ -62,7 +62,7 @@ class VitalSignsForm extends Component
 
     public function selectPatient(int $patientId): void
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
         if ($this->queueId !== null) {
             $queue = Queue::findOrFail($this->queueId);
             abort_unless((int) $queue->patient_id === $patientId, 403);
@@ -75,31 +75,40 @@ class VitalSignsForm extends Component
 
     public function getCurrentQueueProperty(): ?Queue
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
 
         return $this->queueId === null ? null : Queue::where('patient_id', $this->patient_id)->find($this->queueId);
     }
 
     public function getVitalSignsQueueProperty(): Collection
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
 
         return Queue::with('patient')->whereDate('queue_date', now('Asia/Manila')->toDateString())
-            ->where('service', Queue::CONSULTATION_SERVICE)
-            ->whereIn('status', ['Waiting', 'Called', 'Vital Signs'])->orderBy('queue_number')->get();
+            ->whereDoesntHave('vitalSign')
+            ->where(function (Builder $query): void {
+                $query->whereIn('status', ['Waiting', 'Called', 'Vital Signs'])
+                    ->orWhere(fn (Builder $query): Builder => $query->whereIn('service', ['Pre-Natal', 'Vaccine'])
+                        ->whereIn('status', ['Ready for Consultation', 'In Consultation'])
+                        ->whereDoesntHave('prenatalRecord')->whereDoesntHave('vaccineRecord')->whereDoesntHave('medicalRecord'));
+            })->orderBy('queue_number')->get();
     }
 
     public function selectQueue(int $queueId, string $expectedStatus): void
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
         $queue = DB::transaction(function () use ($queueId, $expectedStatus): Queue {
             $queue = Queue::query()->lockForUpdate()->findOrFail($queueId);
             if ($queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString()
+                || $queue->vitalSign()->exists()
                 || $queue->status !== $expectedStatus
-                || ! in_array($queue->status, ['Waiting', 'Called', 'Vital Signs'], true)) {
+                || (! in_array($queue->status, ['Waiting', 'Called', 'Vital Signs'], true) && ! $queue->needsVitalSignsRecovery())) {
                 throw ValidationException::withMessages(['queue' => 'This queue entry has changed. Check the current queue and select the patient again.']);
             }
             $workflow = app(QueueWorkflow::class);
+            if ($queue->needsVitalSignsRecovery()) {
+                $queue = $workflow->transition($queueId, $queue->status, 'Vital Signs');
+            }
             if ($queue->status === 'Waiting') {
                 $queue = $workflow->transition($queueId, 'Waiting', 'Called');
             }
@@ -117,7 +126,7 @@ class VitalSignsForm extends Component
 
     public function selectSearchPatient(int $patientId): void
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
         $queue = Queue::where('patient_id', $patientId)
             ->whereDate('queue_date', now('Asia/Manila')->toDateString())
             ->whereNotIn('status', Queue::TERMINAL_STATUSES)->first();
@@ -133,7 +142,7 @@ class VitalSignsForm extends Component
 
     public function getPatientResultsProperty(): Collection
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
         $search = trim($this->patientSearch);
 
         if ($search === '' || (mb_strlen($search) < 2 && ! ctype_digit($search))) {
@@ -163,7 +172,7 @@ class VitalSignsForm extends Component
 
     public function saveVitalSigns(): void
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
         $this->calculateBmi();
         $this->validate();
         $activeQueue = Queue::where('patient_id', $this->patient_id)
@@ -207,19 +216,21 @@ class VitalSignsForm extends Component
             return;
         }
 
-        session()->flash('success', $this->queueId !== null ? 'Vital signs saved successfully. The visit is now ready for consultation.' : 'Vital signs saved successfully.');
+        session()->flash('success', $this->queueId !== null ? 'Vital signs saved successfully. The visit is now waiting for its assigned service.' : 'Vital signs saved successfully.');
         $this->resetForm();
         $this->dispatch('vital-signs-saved');
     }
 
     public function render(): View
     {
+        Gate::authorize('queue-vitals');
+
         return view('livewire.vital-signs-form');
     }
 
     public function resetForm(): void
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
         $this->reset([
             'queueId', 'patient_id', 'patient', 'blood_pressure', 'temperature',
             'pulse_rate', 'respiratory_rate', 'height', 'weight', 'bmi', 'patientSearch',

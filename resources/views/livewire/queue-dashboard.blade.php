@@ -12,7 +12,7 @@
     </div>
     @php
         $waitingForAssessment = $statistics['Waiting Patients'] + $statistics['Patients Called'];
-        $readyForConsultation = $statistics['Patients Ready for Consultation'];
+        $readyForConsultation = $statistics['Patients Waiting for Assigned Service'];
         $cards = [
             ["Today's arrivals", $statistics['Total Patients Queued Today'], now('Asia/Manila')->format('d F Y')],
             ['Waiting', $statistics['Waiting Patients'] + $statistics['Patients Called'] + $readyForConsultation, $statistics['Waiting Patients'].' assessment · '.$readyForConsultation.' ready'],
@@ -82,7 +82,7 @@
                             'Waiting' => 'Waiting',
                             'Called' => 'Called',
                             'Vital Signs' => 'Assessment',
-                            'Ready for Consultation' => 'Ready for consultation',
+                            'Ready for Consultation' => 'Waiting for assigned service',
                             default => $queue->status,
                         };
                         $stageClass = match ($queue->status) {

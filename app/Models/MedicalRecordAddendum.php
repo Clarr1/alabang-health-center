@@ -9,6 +9,7 @@ class MedicalRecordAddendum extends Model
 {
     protected $fillable = [
         'medical_record_id',
+        'prescription_id',
         'patient_id',
         'user_id',
         'addendum_type',
@@ -48,6 +49,11 @@ class MedicalRecordAddendum extends Model
     public function medicalRecord(): BelongsTo
     {
         return $this->belongsTo(MedicalRecord::class, 'medical_record_id', 'medical_record_id');
+    }
+
+    public function prescription(): BelongsTo
+    {
+        return $this->belongsTo(Prescription::class);
     }
 
     public function patient(): BelongsTo

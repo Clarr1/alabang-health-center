@@ -4,7 +4,7 @@
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">Vital signs assessment</h1>
-            <p class="mt-2 text-sm text-muted">Record measured values before sending the patient to consultation.</p>
+            <p class="mt-2 text-sm text-muted">Record measured values before sending the patient to their assigned service.</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
@@ -53,9 +53,10 @@
             <p class="mt-1 text-xs text-muted">Select a patient to call them and start recording vital signs.</p>
             <div class="mt-4 max-h-72 space-y-2 overflow-y-auto">
                 @forelse ($this->vitalSignsQueue as $entry)
-                    <div wire:key="vital-queue-{{ $entry->queue_id }}-{{ $entry->status }}" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
+                    <div wire:key="vital-queue-{{ $entry->queue_id }}-{{ $entry->statusLabel() }}" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
                         <div class="min-w-0 text-sm">
                             <p class="font-semibold">#{{ $entry->formattedQueueNumber() }} &middot; {{ $entry->patient->first_name }} {{ $entry->patient->middle_name }} {{ $entry->patient->last_name }}</p>
+                            <p class="mt-1 text-xs text-muted">Patient #{{ $entry->patient_id }} &middot; {{ $entry->service }}</p>
                             <span class="mt-1 inline-block rounded bg-brand-blue px-2 py-1 text-[11px]">{{ $entry->status }}</span>
                         </div>
                         <button type="button" wire:click="selectQueue({{ $entry->queue_id }}, '{{ $entry->status }}')" wire:loading.attr="disabled" wire:target="selectQueue,selectSearchPatient,saveVitalSigns" class="patient-button bg-brand-blue text-xs">Record Vital Signs</button>
@@ -68,20 +69,18 @@
     </section>
 
     @else
-    <section class="patient-card relative mb-5 flex flex-wrap items-center justify-between gap-4 !py-4" aria-label="Selected patient">
+    <section class="patient-card relative mb-5 flex flex-wrap items-center justify-between gap-5 !p-5" aria-label="Selected patient">
         @if ($patient)
-            <div class="flex min-w-0 items-center gap-3">
-                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-blue text-sm font-semibold" aria-hidden="true">{{ mb_strtoupper(mb_substr($patient->first_name, 0, 1).mb_substr($patient->last_name, 0, 1)) }}</span>
+            <div class="flex min-w-0 items-center gap-4">
+                <x-patient-avatar :sex="$patient->sex" class="h-16 w-16 sm:h-20 sm:w-20" />
                 <div class="min-w-0">
-                    <h2 class="text-sm font-semibold">{{ trim(implode(' ', array_filter([$patient->first_name, $patient->middle_name, $patient->last_name]))) }}</h2>
-                    <p class="mt-1 text-xs leading-relaxed text-muted">Patient #{{ $patient->patient_id }} &middot; Family Number {{ $patient->household?->family_number ?: 'Not recorded' }} &middot; {{ $patient->sex }} &middot; {{ $patient->age }} years &middot; {{ \Illuminate\Support\Carbon::parse($patient->birthdate)->format('d M Y') }}</p>
+                    <h2 class="break-words text-lg font-semibold tracking-tight">{{ trim(implode(' ', array_filter([$patient->first_name, $patient->middle_name, $patient->last_name]))) }}</h2>
+                    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[11px] text-muted"><span class="rounded bg-[#f6f7fa] px-2 py-1 font-medium text-ink">Patient #{{ $patient->patient_id }}</span><span>{{ $patient->sex }}</span><span class="border-l border-line pl-3">{{ $patient->age ?? 'Not recorded' }} years</span><span class="border-l border-line pl-3">{{ \Illuminate\Support\Carbon::parse($patient->birthdate)->format('d M Y') }}</span><span class="border-l border-line pl-3">Family Number {{ $patient->household?->family_number ?: 'Not recorded' }}</span></div>
+                    <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $patient->address }} &middot; {{ $patient->contact_number ?: 'No contact number' }}</p>
                 </div>
             </div>
             @if ($currentQueue)
-                <div class="text-xs sm:text-right">
-                    <p class="font-semibold">Queue {{ $currentQueue->formattedQueueNumber() }}</p>
-                    <p class="mt-1 text-muted">{{ $currentQueue->queue_date->format('d M Y') }} &middot; {{ $currentQueue->created_at->timezone('Asia/Manila')->format('h:i A') }}</p>
-                </div>
+                <div class="w-full border-t border-line pt-4 text-[11px] sm:w-auto sm:min-w-48 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0"><div class="flex items-center justify-between gap-5"><span class="text-muted">Queue</span><span class="rounded-lg bg-[#fff2f7] px-4 py-1 text-xl font-semibold text-[#a33864]">{{ $currentQueue->formattedQueueNumber() }}</span></div><p class="mt-3 text-muted">{{ $currentQueue->queue_date->format('d M Y') }} &middot; {{ $currentQueue->created_at->timezone('Asia/Manila')->format('h:i A') }}</p></div>
             @else
                 <span class="rounded bg-blush px-3 py-2 text-xs text-muted">Standalone measurement</span>
             @endif
@@ -163,10 +162,11 @@
             <aside class="min-w-0 space-y-5" aria-label="Assessment guidance and visit status">
                 <x-disclosure name="vital-visit" :open="true" class="patient-card" aria-labelledby="vital-visit-title">
                     <summary id="vital-visit-title" class="text-sm font-semibold">Visit status</summary>
-                    <span class="mt-4 inline-block rounded bg-brand-blue px-2 py-1 text-[11px] font-medium">{{ $currentQueue?->status ?: ($patient ? 'Standalone measurement' : 'Select a patient') }}</span>
+                    <span class="mt-4 inline-block rounded bg-brand-blue px-2 py-1 text-[11px] font-medium">{{ $currentQueue?->statusLabel() ?: ($patient ? 'Standalone measurement' : 'Select a patient') }}</span>
                     @if ($currentQueue)
                         <p class="mt-4 text-xs">Queue {{ $currentQueue->formattedQueueNumber() }}</p>
-                        <p class="mt-3 text-xs text-muted">Saving will mark this visit Ready for Consultation.</p>
+                        <p class="mt-2 text-xs">Assigned service: {{ $currentQueue->service }}</p>
+                        <p class="mt-3 text-xs text-muted">Saving will send this visit to {{ $currentQueue->service }}.</p>
                     @else
                         <p class="mt-4 text-xs leading-relaxed text-muted">{{ $patient ? 'No queue visit selected. Select a queue patient to continue to consultation.' : 'Choose a patient from the queue or patient search.' }}</p>
                     @endif
@@ -192,7 +192,7 @@
             <p class="max-w-md text-[11px] leading-relaxed text-muted">Changes are not saved until you submit. <span id="vital-draft-help">Draft saving is not available yet.</span></p>
             <div class="flex flex-wrap gap-2">
                 <button type="button" disabled aria-describedby="vital-draft-help" class="patient-button cursor-not-allowed bg-white text-xs">Save draft</button>
-                <button type="submit" wire:loading.attr="disabled" wire:target="saveVitalSigns,selectQueue,selectPatient" @disabled(! $patient) aria-label="{{ $queueId ? 'Save Vital Signs and Send to Consultation' : 'Save Vital Signs' }}" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed">
+                <button type="submit" wire:loading.attr="disabled" wire:target="saveVitalSigns,selectQueue,selectPatient" @disabled(! $patient) aria-label="{{ $queueId ? 'Save Vital Signs and Send to Assigned Service' : 'Save Vital Signs' }}" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed">
                     <span wire:loading.remove wire:target="saveVitalSigns">{{ $queueId ? 'Save & send to consultation' : 'Save vital signs' }}</span>
                     <span wire:loading wire:target="saveVitalSigns">Saving measurements...</span>
                 </button>

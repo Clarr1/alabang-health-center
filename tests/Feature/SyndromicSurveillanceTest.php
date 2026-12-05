@@ -373,7 +373,7 @@ it('captures classifications during completed structured consultations without c
     Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('startConsultation', $queue->getKey())
         ->call('selectSymptom', Symptom::where('name', 'Fever')->value('id'))
         ->set('diagnosis', 'SIMULATED clinical diagnosis')->set('treatment', 'SIMULATED treatment')
-        ->set('consultation_notes', 'SIMULATED clinical notes')->call('saveMedicalRecord')->assertHasNoErrors();
+        ->set('consultation_notes', 'SIMULATED clinical notes')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $record = MedicalRecord::sole();
     expect($record->encounter_at)->not->toBeNull()->and($record->diagnosis)->toBe('SIMULATED clinical diagnosis')
         ->and(SurveillanceClassification::sole()->matches)->toBeTrue()->and($queue->fresh()->status)->toBe('Completed');
@@ -776,7 +776,7 @@ it('refreshes saved malaria counts after a completed consultation while enforcin
         $consultation->call('selectSymptom', $symptom->id);
     }
     $consultation->set('diagnosis', 'SIMULATED clinical diagnosis')->set('treatment', 'SIMULATED treatment')
-        ->set('consultation_notes', 'SIMULATED clinical notes')->call('saveMedicalRecord')->assertHasNoErrors();
+        ->set('consultation_notes', 'SIMULATED clinical notes')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $record = $queue->fresh()->medicalRecord;
     expect($record->symptoms()->count())->toBe(3)
         ->and(SurveillanceClassification::where('medical_record_id', $record->getKey())->sole()->matches)->toBeTrue()

@@ -1,5 +1,5 @@
 @php
-    $latestVital = $selectedQueue->patient->vitalSigns()->with('recordedBy')->latest('recorded_at')->latest('vital_id')->first();
+    $latestVital = $selectedQueue->vitalSign()->where('patient_id', $selectedQueue->patient_id)->with('recordedBy')->first();
     $latestServiceRecord = $previousRecords->first();
     $latestDose = $previousDoses->first(fn ($dose) => $dose->status === 'Completed' && $dose->administered_at !== null);
 @endphp

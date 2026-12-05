@@ -61,6 +61,15 @@ class User extends Authenticatable
         return $this->hasMany(MedicalRecord::class, 'handled_by', 'user_id');
     }
 
+    public function fullName(): string
+    {
+        if (filled($this->first_name) && filled($this->last_name)) {
+            return trim(implode(' ', array_filter([$this->first_name, $this->middle_name, $this->last_name])));
+        }
+
+        return trim($this->name ?? '');
+    }
+
     public function recordedVitalSigns(): HasMany
     {
         return $this->hasMany(VitalSign::class, 'recorded_by', 'user_id');

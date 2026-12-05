@@ -27,11 +27,11 @@ class QueueDisplay extends Component
         $stages = [
             'vital-signs' => [
                 'name' => 'Vital Signs',
-                'serving' => $queues->whereIn('status', ['Called', 'Vital Signs'])->map(fn (Queue $queue): array => [
+                'serving' => $serviceQueues->whereIn('status', ['Called', 'Vital Signs'])->map(fn (Queue $queue): array => [
                     'number' => (int) $queue->queue_number,
                     'highlighted' => $queue->called_at !== null && $queue->called_at->gte($today->copy()->subSeconds(15)),
                 ])->values()->all(),
-                'waiting' => $queues->where('status', 'Waiting')->pluck('queue_number')->map(fn (mixed $number): int => (int) $number)->values()->all(),
+                'waiting' => $serviceQueues->where('status', 'Waiting')->pluck('queue_number')->map(fn (mixed $number): int => (int) $number)->values()->all(),
             ],
             'consultation' => [
                 'name' => 'Doctor Consultation',
@@ -47,11 +47,11 @@ class QueueDisplay extends Component
             $entries = $serviceQueues->where('service', $service);
             $stages[$key] = [
                 'name' => $service,
-                'serving' => $entries->whereIn('status', ['Called', 'Vital Signs', 'In Consultation'])->map(fn (Queue $queue): array => [
+                'serving' => $entries->where('status', 'In Consultation')->map(fn (Queue $queue): array => [
                     'number' => (int) $queue->queue_number,
                     'highlighted' => $queue->called_at !== null && $queue->called_at->gte($today->copy()->subSeconds(15)),
                 ])->values()->all(),
-                'waiting' => $entries->whereIn('status', ['Waiting', 'Ready for Consultation'])->pluck('queue_number')->map(fn (mixed $number): int => (int) $number)->values()->all(),
+                'waiting' => $entries->where('status', 'Ready for Consultation')->pluck('queue_number')->map(fn (mixed $number): int => (int) $number)->values()->all(),
             ];
         }
 

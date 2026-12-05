@@ -92,8 +92,8 @@ class QueueWorkflow
                 throw ValidationException::withMessages(['queue' => 'This status change is not allowed.']);
             }
 
-            if ($nextStatus === 'Ready for Consultation' && ! $queue->vitalSign()->where('patient_id', $queue->patient_id)->exists()) {
-                throw ValidationException::withMessages(['queue' => 'Save vital signs before marking the patient ready for consultation.']);
+            if (in_array($nextStatus, ['Ready for Consultation', 'Completed'], true) && ! $queue->vitalSign()->where('patient_id', $queue->patient_id)->exists()) {
+                throw ValidationException::withMessages(['queue' => 'Save vital signs before marking the patient ready for their assigned service.']);
             }
 
             if ($nextStatus === 'Completed' && $queue->service === Queue::CONSULTATION_SERVICE && ! $queue->medicalRecord()->where('patient_id', $queue->patient_id)
@@ -110,7 +110,7 @@ class QueueWorkflow
 
             if ($nextStatus === 'In Consultation') {
                 if ($queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString()
-                    || ($queue->service === Queue::CONSULTATION_SERVICE && ! $queue->vitalSign()->where('patient_id', $queue->patient_id)->exists())) {
+                    || ! $queue->vitalSign()->where('patient_id', $queue->patient_id)->exists()) {
                     throw ValidationException::withMessages(['queue' => 'Select a current visit with recorded vital signs.']);
                 }
                 $queue->consulting_doctor_id = Auth::id();
@@ -138,7 +138,7 @@ class QueueWorkflow
 
     public function saveVitalSigns(int $queueId, int $patientId, Closure $save): VitalSign
     {
-        Gate::authorize('queue-register');
+        Gate::authorize('queue-vitals');
 
         return DB::transaction(function () use ($queueId, $patientId, $save): VitalSign {
             $queue = Queue::query()->lockForUpdate()->findOrFail($queueId);

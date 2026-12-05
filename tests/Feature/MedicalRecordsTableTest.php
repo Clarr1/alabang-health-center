@@ -221,7 +221,7 @@ it('completes consultation on Doctor&#039;s Consultation and reviews the saved v
         ->assertSee('Patient Details')->assertSee('Current Visit Vital Signs')->assertSee('Previous Medical Records')->assertSee('Doctor&#039;s Consultation Form', false)
         ->assertSet('vital_signs_id', $vital->vital_id)
         ->set('consultation_notes', 'Persistent sneezing')->set('diagnosis', 'Seasonal allergies')->set('treatment', 'Rest and hydration')
-        ->call('saveMedicalRecord')->assertHasNoErrors()->assertDispatched('medical-record-saved')
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors()->assertDispatched('medical-record-saved')
         ->assertSet('queueId', null)->assertSet('patient_id', null);
     $record = MedicalRecord::firstOrFail();
     expect($queue->fresh()->status)->toBe('Completed')->and($queue->fresh()->queue_number)->toBe(42)

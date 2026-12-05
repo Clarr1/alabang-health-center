@@ -5,7 +5,10 @@ namespace App\Livewire;
 use App\Models\MedicalRecord;
 use App\Models\MedicalRecordAddendum;
 use App\Models\PatientInformation;
+use App\Models\PrenatalRecord;
+use App\Models\Prescription;
 use App\Models\User;
+use App\Models\VaccineRecord;
 use App\Services\AuditLogger;
 use App\Services\PatientRegistration;
 use Illuminate\Contracts\View\View;
@@ -42,6 +45,28 @@ class MedicalRecordDetails extends Component
 
     #[Locked]
     public ?int $addendumMedicalRecordId = null;
+
+    #[Locked]
+    public ?int $addendumPrescriptionId = null;
+
+    public function openPrescriptionAddendum(int $prescriptionId): void
+    {
+        Gate::authorize('medical-record-addendum-create');
+        $prescription = $this->patientPrescription($prescriptionId);
+        abort_unless($prescription->originRecord()?->queue?->status === 'Completed', 422);
+        $this->closeAddendum();
+        $this->addendumPrescriptionId = $prescriptionId;
+        $this->addendumType = 'correction';
+        $this->correctedField = 'prescription';
+    }
+
+    private function patientPrescription(int $prescriptionId): Prescription
+    {
+        $prescription = Prescription::findOrFail($prescriptionId);
+        abort_unless((int) $prescription->originRecord()?->patient_id === $this->patientId, 404);
+
+        return $prescription;
+    }
 
     public string $addendumReason = '';
 
@@ -90,6 +115,7 @@ class MedicalRecordDetails extends Component
     public function openAddendum(int $medicalRecordId): void
     {
         Gate::authorize('medical-record-addendum-create');
+        $this->addendumPrescriptionId = null;
 
         $record = MedicalRecord::query()
             ->with('queue')
@@ -112,6 +138,7 @@ class MedicalRecordDetails extends Component
         Gate::authorize('medical-record-addendum-create');
         $this->resetValidation();
         $this->addendumMedicalRecordId = null;
+        $this->addendumPrescriptionId = null;
         $this->reset('addendumReason', 'otherAddendumReason', 'addendumContent', 'savingAddendum', 'addendumType', 'correctedField', 'correctedValue', 'correctionReason', 'approvalRequired', 'supervisingPhysicianId');
     }
 
@@ -171,7 +198,7 @@ class MedicalRecordDetails extends Component
             }
         }
 
-        if ($this->addendumMedicalRecordId === null) {
+        if ($this->addendumMedicalRecordId === null && $this->addendumPrescriptionId === null) {
             $this->addendumContent = trim($this->addendumContent);
             $this->addError('addendumContent', 'Select a consultation before saving an addendum.');
 
@@ -182,7 +209,8 @@ class MedicalRecordDetails extends Component
 
         try {
             DB::transaction(function (): void {
-                $record = MedicalRecord::query()
+                $prescription = $this->addendumPrescriptionId === null ? null : $this->patientPrescription($this->addendumPrescriptionId);
+                $record = $prescription?->originRecord() ?? MedicalRecord::query()
                     ->with('queue')
                     ->whereKey($this->addendumMedicalRecordId)
                     ->where('patient_id', $this->patientId)
@@ -197,7 +225,9 @@ class MedicalRecordDetails extends Component
                 $status = 'approved';
 
                 if ($this->addendumType === 'correction') {
-                    [$fieldLabel, $originalValue] = $this->correctionFieldValue($record, $this->correctedField);
+                    [$fieldLabel, $originalValue] = $prescription === null
+                        ? $this->correctionFieldValue($record, $this->correctedField)
+                        : ['Prescription', $prescription->recordSummary()];
                     if ($fieldLabel === null) {
                         abort(422, 'The selected field cannot be corrected.');
                     }
@@ -205,7 +235,8 @@ class MedicalRecordDetails extends Component
                 }
 
                 $addendum = MedicalRecordAddendum::create([
-                    'medical_record_id' => $record->medical_record_id,
+                    'medical_record_id' => $prescription === null ? $record->medical_record_id : null,
+                    'prescription_id' => $prescription?->id,
                     'patient_id' => $record->patient_id,
                     'user_id' => auth()->id(),
                     'addendum_type' => $this->addendumType,
@@ -234,6 +265,7 @@ class MedicalRecordDetails extends Component
 
             $this->addendumSuccessMessage = 'Addendum saved successfully.';
             $this->addendumMedicalRecordId = null;
+            $this->addendumPrescriptionId = null;
             $this->reset('addendumReason', 'otherAddendumReason', 'addendumContent', 'addendumType', 'correctedField', 'correctedValue', 'correctionReason', 'approvalRequired', 'supervisingPhysicianId');
             $this->addendumType = 'supplementary';
         } finally {
@@ -244,6 +276,10 @@ class MedicalRecordDetails extends Component
     /** @return array<string, string> */
     public function correctionFieldOptions(): array
     {
+        if ($this->addendumPrescriptionId !== null) {
+            return ['prescription' => 'Prescription'];
+        }
+
         return [
             'diagnosis' => 'Assessment / Diagnosis',
             'chief_complaint' => 'Chief Complaint',
@@ -268,11 +304,15 @@ class MedicalRecordDetails extends Component
     }
 
     /** @return array{0: ?string, 1: mixed} */
-    public function correctionFieldValue(MedicalRecord $record, string $field): array
+    public function correctionFieldValue(MedicalRecord|PrenatalRecord|VaccineRecord $record, string $field): array
     {
         $options = $this->correctionFieldOptions();
         if (! isset($options[$field])) {
             return [null, null];
+        }
+
+        if ($this->addendumPrescriptionId !== null) {
+            return ['Prescription', $this->patientPrescription($this->addendumPrescriptionId)->recordSummary()];
         }
 
         if (str_starts_with($field, 'vital_signs.')) {
@@ -343,9 +383,11 @@ class MedicalRecordDetails extends Component
         Gate::authorize('medical-records-view');
 
         $patient = $this->contextPatientQuery()->with([
+            'prenatalRecords.digitalPrescription.medications', 'prenatalRecords.digitalPrescription.addendums.author',
+            'vaccineRecords.digitalPrescription.medications', 'vaccineRecords.digitalPrescription.addendums.author',
             'household',
             'medicalRecords' => function (HasMany $records): void {
-                $records->with(['handledBy', 'vitalSign' => function (BelongsTo $measurements): void {
+                $records->with(['digitalPrescription', 'handledBy', 'vitalSign' => function (BelongsTo $measurements): void {
                     if ($this->familyHouseholdId !== null) {
                         $measurements->where('patient_id', $this->patientId);
                     }

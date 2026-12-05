@@ -80,7 +80,7 @@ it('keeps independent examination arrays through validation drafts resume and co
     $fixture['responses']['diagnosisSearch'] = interactionResponse($form);
     $form->call('selectDiagnosis', 'other');
     $fixture['responses']['diagnosisOther'] = interactionResponse($form);
-    $form->call('saveMedicalRecord')->assertHasErrors('diagnosis')->assertHasNoErrors('treatment');
+    $form->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('diagnosis')->assertHasNoErrors('treatment');
     $fixture['responses']['invalid'] = interactionResponse($form);
     $form->assertSet('clinicalNotes.subjective_notes', 'Retained narrative')->call('saveDraft')->assertHasNoErrors();
     $fixture['responses']['draft'] = interactionResponse($form);
@@ -90,7 +90,7 @@ it('keeps independent examination arrays through validation drafts resume and co
         $resumed->assertSet('physical_examination.'.$group.'.findings', $values);
     }
     saveInteractionFixture('resumed', ['html' => interactionHtml($resumed), 'responses' => []]);
-    $resumed->set('diagnosis', 'Clinician entered wording')->set('treatment', 'Care plan')->call('saveMedicalRecord')->assertHasNoErrors();
+    $resumed->set('diagnosis', 'Clinician entered wording')->set('treatment', 'Care plan')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $record = MedicalRecord::sole();
     foreach ($findings as $group => $values) {
         expect($record->physical_examination[$group]['findings'])->toBe($values);

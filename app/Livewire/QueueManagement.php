@@ -222,7 +222,7 @@ class QueueManagement extends Component
         }
         $search = trim($this->search);
 
-        return Queue::query()->with(['patient', 'medicalRecord'])
+        return Queue::query()->with(['patient', 'medicalRecord', 'vitalSign'])
             ->whereDate('queue_date', $this->queueDate)
             ->when($this->service !== '', fn (Builder $query): Builder => $query->where('service', $this->service))
             ->when($this->status !== '', fn (Builder $query): Builder => $query->where('status', $this->status))

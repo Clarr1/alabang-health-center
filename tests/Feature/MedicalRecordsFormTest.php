@@ -47,7 +47,7 @@ it('starts a queue consultation, shows visit vitals, saves, and views a medical 
         ->set('treatment', 'Rest and hydration')
         ->set('consultation_notes', 'Follow up as needed.')
         ->assertSet('consultation_date', $queue->queue_date->toDateString())
-        ->call('saveMedicalRecord')
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')
         ->assertHasNoErrors();
 
     $medicalRecord = MedicalRecord::firstOrFail();

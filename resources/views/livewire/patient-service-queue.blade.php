@@ -1,14 +1,15 @@
 <div wire:poll.10s x-data="{ queueOpen: false, historyOpen: false }" class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
-        <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
+    <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">{{ $service }} workspace</h1>
             <p class="mt-2 text-sm text-muted">{{ $service === 'Vaccine' ? 'Document immunizations and review patient history before completing the visit.' : 'Document prenatal care and review patient history before completing the visit.' }}</p>
         </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <button type="button" x-on:click="queueOpen = !queueOpen" x-bind:aria-expanded="queueOpen || ! $wire.queueId" aria-controls="service-patient-selection" class="patient-button bg-white text-xs">{{ $service }} queue</button>
-                @if ($selectedQueue)<span class="inline-flex items-center gap-1.5 rounded-full bg-[#fff2f7] px-3 py-2 text-[10px] font-medium text-[#a33864]"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $readOnly ? 'Completed' : 'Unsaved' }}</span>@endif
-            </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
+            <button type="button" x-on:click="queueOpen = !queueOpen" x-bind:aria-expanded="queueOpen || ! $wire.queueId" aria-controls="service-patient-selection" class="patient-button bg-white text-xs">{{ $service }} queue</button>
+            @if ($selectedQueue)<span class="inline-flex items-center gap-1.5 rounded-full bg-[#fff2f7] px-3 py-2 text-[10px] font-medium text-[#a33864]"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $readOnly ? 'Completed' : 'Unsaved' }}</span>@endif
+        </div>
     </div>
     @if (session('success'))<div role="status" class="my-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800">{{ session('success') }}</div>@endif
     @if ($errors->any())
@@ -16,41 +17,44 @@
             @foreach ($errors->all() as $message)<p>{{ $message }}</p>@endforeach
         </div>
     @endif
-    <section id="service-patient-selection" x-cloak x-show="queueOpen || ! $wire.queueId" class="patient-card relative mt-5">
-        <div class="mb-5 flex flex-wrap items-end gap-4">
-            <div class="min-w-0 flex-1">
-                <label for="service-patient-search" class="patient-label">Patient name or Patient ID</label>
-                <input id="service-patient-search" type="search" wire:model.live.debounce.300ms="search" class="patient-input w-full" maxlength="255">
-                @error('search')<p class="text-xs text-red-700">{{ $message }}</p>@enderror
-            </div>
-            <label class="patient-button"><input type="checkbox" wire:model.live="showHistory" class="rounded border-line"> Include queue history</label>
+    <section id="service-patient-selection" x-cloak x-show="queueOpen || ! $wire.queueId" class="patient-card relative mb-5" aria-labelledby="service-queue-title">
+        <div class="mb-6">
+            <label for="service-patient-search" class="patient-label">Search Patient</label>
+            <input id="service-patient-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Search by patient ID or full name" class="patient-input w-full" maxlength="255" aria-describedby="service-search-help">
+            <p id="service-search-help" class="mt-2 text-xs text-muted">Find a patient in the {{ $service }} queue by patient ID or full name.</p>
+            <p wire:loading.delay wire:target="search" role="status" class="mt-2 text-xs text-muted">Searching patients...</p>
+            @error('search')<p class="mt-2 text-xs text-red-700">{{ $message }}</p>@enderror
         </div>
-        <div class="overflow-x-auto">
-            <table class="w-full min-w-[600px] text-left text-sm">
-                <thead class="bg-blush"><tr><th class="p-3">Queue</th><th class="p-3">Patient</th><th class="p-3">Service</th><th class="p-3">Date / time</th><th class="p-3">Status</th><th class="p-3">Action</th></tr></thead>
-                <tbody class="divide-y divide-line">
-                    @forelse ($queues as $queue)
-                        <tr wire:key="service-visit-{{ $queue->queue_id }}">
-                            <td class="p-3 font-semibold">{{ $queue->formattedQueueNumber() }}</td>
-                            <td class="p-3">{{ $queue->patient?->first_name }} {{ $queue->patient?->middle_name }} {{ $queue->patient?->last_name }}<span class="mt-1 block text-xs text-muted">Patient #{{ $queue->patient_id }}</span></td>
-                            <td class="p-3">{{ $queue->service }}</td>
-                            <td class="p-3">{{ $queue->queue_date->format('M j, Y') }}<span class="mt-1 block text-xs text-muted">{{ $queue->created_at->timezone('Asia/Manila')->format('h:i A') }} &middot; Asia/Manila</span></td>
-                            <td class="p-3"><span class="rounded-full px-3 py-1 text-xs {{ $queue->badgeClasses() }}">{{ $queue->statusLabel() }}</span></td>
-                            <td class="p-3">
-                                @if ($queue->status === 'Completed' || ($queue->queue_date->toDateString() === now('Asia/Manila')->toDateString() && ($queue->status === 'Called' || ($queue->status === 'In Consultation' && (int) $queue->consulting_doctor_id === (int) auth()->id()))))
-                                    <button type="button" wire:click="openVisit({{ $queue->queue_id }})" x-on:click="queueOpen = false; historyOpen = false" wire:loading.attr="disabled" @disabled($queueId !== null) class="patient-button text-xs disabled:opacity-50">{{ $queue->status === 'Completed' ? 'View record' : ($queue->status === 'Called' ? 'Start '.$service : 'Resume form') }}</button>
-                                @elseif ($queue->status === 'Waiting')
-                                    <span class="text-xs text-muted">Awaiting staff call</span>
-                                @elseif ($queue->status === 'In Consultation')
-                                    <span class="text-xs text-muted">Assigned to another clinician</span>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="6" class="p-6 text-center text-muted">No matching {{ $service }} visits.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 id="service-queue-title" class="text-base font-semibold">{{ $showHistory ? $service.' Queue History' : "Today's ".$service.' Queue' }}</h2>
+                <p class="mt-1 text-xs text-muted">{{ $showHistory ? 'Review previous visits or select a patient to continue their care.' : 'Select a patient whose vital signs are ready, or resume your '.$service.' visit.' }}</p>
+            </div>
+            <label class="flex min-h-10 cursor-pointer items-center gap-2 text-xs text-muted"><input type="checkbox" wire:model.live="showHistory" class="rounded border-line text-[#a33864] focus:ring-brand-pink"> Include queue history</label>
+        </div>
+        <p wire:loading.delay wire:target="openVisit" role="status" class="mb-3 text-xs text-muted">Opening {{ $service }} visit...</p>
+        <div class="max-h-96 space-y-2 overflow-y-auto">
+            @forelse ($queues as $queue)
+                <div wire:key="service-visit-{{ $queue->queue_id }}" @class(['flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3', 'bg-blush' => $queue->status === 'In Consultation'])>
+                    <div class="min-w-0 text-sm">
+                        <p class="break-words font-semibold">#{{ $queue->formattedQueueNumber() }} &middot; {{ $queue->patient?->first_name }} {{ $queue->patient?->middle_name }} {{ $queue->patient?->last_name }}</p>
+                        <p class="mt-1 text-xs text-muted">Patient #{{ $queue->patient_id }} &middot; {{ $queue->service }}</p>
+                        <span class="mt-1 inline-block rounded px-2 py-1 text-[11px] {{ $queue->badgeClasses() }}">{{ $queue->statusLabel() }}</span>
+                        <p class="mt-2 text-[11px] text-muted">{{ $queue->queue_date->format('M j, Y') }} &middot; {{ $queue->created_at->timezone('Asia/Manila')->format('h:i A') }}</p>
+                    </div>
+                    <div class="shrink-0">
+                        @if ($queue->status === 'Completed' || ($queue->queue_date->toDateString() === now('Asia/Manila')->toDateString() && ($queue->status === 'Ready for Consultation' || ($queue->status === 'In Consultation' && (int) $queue->consulting_doctor_id === (int) auth()->id()))))
+                            <button type="button" wire:click="openVisit({{ $queue->queue_id }})" x-on:click="queueOpen = false; historyOpen = false" wire:loading.attr="disabled" @disabled($queueId !== null) @class(['patient-button text-xs disabled:cursor-not-allowed', 'bg-brand-pink' => $queue->status === 'Ready for Consultation', 'bg-white' => $queue->status !== 'Ready for Consultation'])>{{ $queue->status === 'Completed' ? 'View record' : ($queue->status === 'Ready for Consultation' ? 'Start '.$service : 'Resume form') }}</button>
+                        @elseif ($queue->status === 'Waiting')
+                            <span class="text-xs text-muted">Awaiting Vital Signs</span>
+                        @elseif ($queue->status === 'In Consultation')
+                            <span class="text-xs text-muted">Assigned to another clinician</span>
+                        @endif
+                    </div>
+                </div>
+            @empty
+                <p class="rounded-lg bg-blush px-4 py-5 text-xs text-muted">{{ trim($search) !== '' || $showHistory ? 'No matching '.$service.' visits.' : 'No patients ready for '.$service.' today.' }}</p>
+            @endforelse
         </div>
         <div class="mt-4">{{ $queues->links() }}</div>
     </section>
@@ -112,6 +116,15 @@
                 @endif
                 @if (! $readOnly)<div class="patient-card flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4"><p class="text-xs text-muted">Review all entries before completing this visit.</p><button type="submit" wire:loading.attr="disabled" wire:target="saveVisit" wire:confirm="Save this {{ $service }} record and complete the queue visit?" class="patient-button bg-brand-pink text-xs">Save and complete {{ $service }} visit</button></div>@endif
             </form>
+            @if ($prescriptionStep)
+                <form wire:submit="finishPrescription">
+                    <x-prescription-form :patient="$selectedQueue->patient" :prescription-decision="$prescriptionDecision" :medications="$medications" />
+                    <button type="submit" wire:loading.attr="disabled" class="patient-button mt-4 bg-brand-pink text-xs">Save prescription decision</button>
+                </form>
+            @endif
+            @if ($selectedRecord)
+                <x-prescription-links :record="$selectedRecord" />
+            @endif
         </section>
         <section id="service-history" x-ref="historySection" x-cloak x-show="historyOpen" class="patient-card relative mt-5 scroll-mt-5" aria-labelledby="service-history-title">
             <h2 id="service-history-title" class="mb-4 text-lg font-semibold">Previous {{ $service }} records</h2>

@@ -210,7 +210,6 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
                 $complaint = "SYNTHETIC review: {$patient->first_name}, visit {$round}.";
                 $consultation->set(['chief_complaint' => $complaint, 'treatment' => 'SYNTHETIC care plan; testing only.',
                     'consultation_notes' => "SYNTHETIC visit {$round}; queue {$number}.",
-                    'prescription' => $index % 2 === 0 ? 'SYNTHETIC prescription; do not dispense.' : '',
                     'laboratory_requests' => $index % 3 === 0 ? 'SYNTHETIC lab request; testing only.' : '',
                     'follow_up_date' => $index % 4 === 0 ? '2026-11-15' : '',
                 ])->call('selectSymptom', Symptom::where('name', 'Fever')->value('id'))
@@ -223,14 +222,14 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
                 }
                 if ($index === 0 && $round === 1) {
                     $diagnosis = $consultation->get('diagnosis');
-                    $consultation->set('diagnosis', '')->call('saveMedicalRecord')->assertHasErrors('diagnosis')
+                    $consultation->set('diagnosis', '')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('diagnosis')
                         ->assertSee('The diagnosis field is required.')->assertSet('chief_complaint', $complaint)
                         ->set('diagnosis', $diagnosis);
                     expect($visit->fresh()->status)->toBe('In Consultation');
                     $this->assertDatabaseCount('medical_records', 0);
                 }
-                $consultation->call('saveMedicalRecord')->assertHasNoErrors()->assertDispatched('medical-record-saved')->assertDispatched('queue-updated')
-                    ->call('saveMedicalRecord')->assertHasErrors('queueId');
+                $consultation->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors()->assertDispatched('medical-record-saved')->assertDispatched('queue-updated')
+                    ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('queueId');
                 $record = $visit->medicalRecord()->sole();
                 $this->assertDatabaseHas('medical_records', ['medical_record_id' => $record->medical_record_id,
                     'patient_id' => $patient->patient_id, 'queue_id' => $visit->queue_id, 'vital_signs_id' => $vital->vital_id,

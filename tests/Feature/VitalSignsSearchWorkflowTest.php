@@ -58,11 +58,11 @@ it('reuses the selected search patients queue and records staff attribution once
 });
 
 it('denies unauthorized page access and actions after a role change', function () {
-    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $doctor = User::factory()->create(['role' => 'Doctor', 'is_active' => false]);
     $this->actingAs($doctor)->get(route('patient.vital-signs-form'))->assertForbidden();
     $staff = User::factory()->create();
     $form = Livewire::actingAs($staff)->test(VitalSignsForm::class);
-    $staff->forceFill(['role' => 'Doctor'])->save();
+    $staff->forceFill(['is_active' => false])->save();
     Livewire::actingAs($staff->fresh());
     $form->call('saveVitalSigns')->assertForbidden();
     expect(VitalSign::count())->toBe(0);

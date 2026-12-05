@@ -45,19 +45,20 @@ it('completes consultation with this visits vital signs doctor and optional fiel
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $queue = consultationVisit($doctor);
     $oldVital = VitalSign::create(['patient_id' => $queue->patient_id, 'recorded_by' => $doctor->user_id, 'blood_pressure' => '110/70', 'recorded_at' => now()->addHour()]);
+    $queue->forceFill(['consultation_draft' => ['prescription' => $prescription]])->save();
     $component = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)
         ->call('startConsultation', $queue->queue_id)->assertHasNoErrors()
         ->assertSet('queueId', $queue->queue_id)->assertSet('patient_id', $queue->patient_id)
         ->assertSet('vital_signs_id', $queue->vitalSign->vital_id)->assertSee('120/80')->assertDontSee('110/70')
         ->assertSee('Chief Complaint')->assertDontSee('Plan and Follow-up (P)')->assertDontSee('Treatment Plan')
-        ->assertSee('wire:confirm', false)->assertSee('window.alert', false)
+        ->assertSee('wire:confirm', false)
         ->set('diagnosis', 'Allergies')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
-        ->set('prescription', $prescription)->set('follow_up_date', $followUp);
+        ->set('follow_up_date', $followUp);
 
     expect($queue->fresh()->status)->toBe('In Consultation')->and($queue->fresh()->consulting_doctor_id)->toBe($doctor->user_id);
     Livewire::actingAs(User::factory()->create(['role' => 'Local Health Unit Staff']))->test(QueueDisplay::class)->assertViewHas('stages', fn (array $stages): bool => $stages['consultation']['serving'][0]['number'] === 42);
     Livewire::actingAs($doctor);
-    $component->call('saveMedicalRecord')->assertHasNoErrors()->assertNoRedirect()->assertDispatched('medical-record-saved')->assertDispatched('queue-updated')
+    $component->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors()->assertNoRedirect()->assertDispatched('medical-record-saved')->assertDispatched('queue-updated')
         ->assertSet('patient', null)->assertSet('patient_id', null)->assertSet('queueId', null)
         ->assertSet('diagnosis', '')->assertSet('follow_up_date', '');
     $record = MedicalRecord::firstOrFail();
@@ -65,7 +66,7 @@ it('completes consultation with this visits vital signs doctor and optional fiel
         ->and($record->handled_by)->toBe($doctor->user_id)->and($record->queue_id)->toBe($queue->queue_id)
         ->and($record->prescription)->toBe($prescription)->and($record->follow_up_date?->toDateString())->toBe($followUp)
         ->and($queue->fresh()->status)->toBe('Completed')->and($queue->fresh()->queue_number)->toBe(42);
-    $component->call('saveMedicalRecord')->assertHasErrors('patient_id');
+    $component->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('patient_id');
     expect(MedicalRecord::count())->toBe(1)->and($component->get('consultationQueue'))->toHaveCount(0);
     Livewire::actingAs(User::factory()->create(['role' => 'Local Health Unit Staff']))->test(QueueDisplay::class)->assertViewHas('stages', fn (array $stages): bool => $stages['consultation']['serving'] === []);
     Livewire::actingAs($doctor)->test(MedicalRecordsTable::class, ['patient_id' => $queue->patient_id])
@@ -102,7 +103,7 @@ it('completes new and resumed consultations without the removed plan fields whil
 
     Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('resumeConsultation', $queue->queue_id)
         ->assertDontSee('Plan and Follow-up (P)')->assertSet('clinicalNotes.subjective_notes', 'Retained subjective notes')
-        ->call('saveMedicalRecord')->assertHasNoErrors();
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $record = $queue->fresh()->medicalRecord;
     expect($queue->fresh()->status)->toBe('Completed')
         ->and($record->subjective_notes)->toBe('Retained subjective notes')
@@ -116,21 +117,21 @@ it('keeps consultation inputs on validation and database failures and supports r
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $queue = consultationVisit($doctor);
     $component = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('startConsultation', $queue->queue_id)
-        ->call('saveMedicalRecord')->assertHasErrors('diagnosis')->assertHasNoErrors(['treatment', 'consultation_notes'])
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('diagnosis')->assertHasNoErrors(['treatment', 'consultation_notes'])
         ->set('diagnosis', 'Allergies')
         ->assertSet('diagnosis', 'Allergies')->assertSet('queueId', $queue->queue_id)
         ->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
-        ->set('follow_up_date', '2000-01-01')->call('saveMedicalRecord')->assertHasErrors('follow_up_date');
+        ->set('follow_up_date', '2000-01-01')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('follow_up_date');
     expect($queue->fresh()->status)->toBe('In Consultation')->and(MedicalRecord::count())->toBe(0);
 
     $workflow = Mockery::mock(QueueWorkflow::class)->makePartial();
     $workflow->shouldReceive('saveMedicalRecord')->once()->andThrow(new QueryException('sqlite', 'insert', [], new RuntimeException('Simulated database failure')));
     app()->instance(QueueWorkflow::class, $workflow);
-    $component->set('follow_up_date', '')->call('saveMedicalRecord')->assertHasErrors('queue')
+    $component->set('follow_up_date', '')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('queue')
         ->assertSet('diagnosis', 'Allergies')->assertSet('treatment', 'Rest')->assertNotDispatched('medical-record-saved');
     expect($queue->fresh()->status)->toBe('In Consultation')->and(MedicalRecord::count())->toBe(0);
     app()->instance(QueueWorkflow::class, new QueueWorkflow);
-    $component->call('saveMedicalRecord')->assertHasNoErrors();
+    $component->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     expect($queue->fresh()->status)->toBe('Completed');
 });
 
@@ -173,8 +174,8 @@ it('rejects a duplicate save from a second tab and preserves its submitted input
     foreach ([$first, $second] as $component) {
         $component->set('diagnosis', 'Allergies')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing');
     }
-    $first->call('saveMedicalRecord')->assertHasNoErrors();
-    $second->call('saveMedicalRecord')->assertHasErrors('queue')->assertSet('diagnosis', 'Allergies')->assertSet('queueId', $queue->queue_id);
+    $first->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
+    $second->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('queue')->assertSet('diagnosis', 'Allergies')->assertSet('queueId', $queue->queue_id);
     expect(MedicalRecord::count())->toBe(1)->and($queue->fresh()->status)->toBe('Completed');
 });
 
@@ -193,7 +194,7 @@ it('protects consultation URLs while allowing the owning doctor to resume after 
         ->assertSet('patient_id', $queue->patient_id)->assertSet('vital_signs_id', $queue->vitalSign->vital_id);
     $queue->update(['status' => 'Cancelled']);
     $component->set('diagnosis', 'Allergies')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
-        ->call('saveMedicalRecord')->assertHasErrors('queue')->assertSet('diagnosis', 'Allergies');
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('queue')->assertSet('diagnosis', 'Allergies');
     expect(MedicalRecord::count())->toBe(0)->and($queue->fresh()->status)->toBe('Cancelled');
     $this->actingAs($doctor)->get($url)->assertStatus(409);
 });
@@ -224,7 +225,7 @@ it('opens the renamed page without manual patient selection and redirects legacy
         ->assertRedirect(route('doctors-consultation.index'));
     Livewire::actingAs($doctor)->test(MedicalRecordsForm::class, ['patient_id' => $queue->patient_id])
         ->assertSet('patient_id', null)->assertSet('patient', null)
-        ->call('saveMedicalRecord')->assertHasErrors(['queueId', 'patient_id']);
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors(['queueId', 'patient_id']);
     expect($queue->fresh()->status)->toBe('Ready for Consultation')->and(MedicalRecord::count())->toBe(0);
 });
 

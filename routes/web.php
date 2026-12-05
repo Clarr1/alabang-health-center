@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\PatientCardController;
 use App\Http\Controllers\PatientMedicalRecordPdfController;
+use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportExportController;
 use App\Livewire\AdminDashboard;
@@ -32,6 +33,8 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/prescriptions/{prescription}', [PrescriptionController::class, 'show'])->whereNumber('prescription')->middleware('can:medical-records-view')->name('prescriptions.show');
+    Route::get('/prescriptions/{prescription}/pdf', [PrescriptionController::class, 'pdf'])->whereNumber('prescription')->middleware('can:medical-records-view')->name('prescriptions.pdf');
     Route::get('/reports', ReportsAnalytics::class)->middleware('can:reports-view')->name('reports.index');
     Route::get('/reports/print', [ReportExportController::class, 'print'])->middleware('can:reports-view')->name('reports.print');
     Route::get('/reports/pdf', [ReportExportController::class, 'download'])->middleware('can:reports-view')->name('reports.pdf');
@@ -49,7 +52,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/pre-natal', PatientServiceQueue::class)->defaults('service', 'Pre-Natal')->middleware('can:queue-consult')->name('pre-natal.index');
     Route::get('/vaccine', PatientServiceQueue::class)->defaults('service', 'Vaccine')->middleware('can:queue-consult')->name('vaccine.index');
     Route::get('/queues/display', QueueDisplay::class)->middleware('can:queue-view')->name('queues.display');
-    Route::get('/queues/{queue_id}/vital-signs/{patient_id}', VitalSignsForm::class)->middleware('can:queue-register')->name('queues.vital-signs');
+    Route::get('/queues/{queue_id}/vital-signs/{patient_id}', VitalSignsForm::class)->middleware('can:queue-vitals')->name('queues.vital-signs');
     Route::get('/queues/{queue_id}/consultation/{patient_id}', MedicalRecordsForm::class)->middleware('can:queue-consult')->name('queues.consultation');
     Route::get('/patient-information-form', PatientInformationForm::class)->middleware('can:queue-register')->name('patient.information-form');
     Route::get('/patients', PatientTable::class)->middleware('can:patient-records-view')->name('patients.index');
@@ -59,7 +62,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/patients/{patient}/edit', EditPatient::class)->middleware('can:queue-register')->name('patients.edit');
     Route::get('/patients/{patient}/card', [PatientCardController::class, 'show'])->middleware('can:patient-records-view')->name('patients.card.show');
     Route::get('/patients/{patient}/card/pdf', [PatientCardController::class, 'download'])->middleware('can:patient-records-view')->name('patients.card.download');
-    Route::get('/patient-vital-signs/{patient_id?}', VitalSignsForm::class)->middleware('can:queue-register')->name('patient.vital-signs-form');
+    Route::get('/patient-vital-signs/{patient_id?}', VitalSignsForm::class)->middleware('can:queue-vitals')->name('patient.vital-signs-form');
     Route::get('/medical-records/records/{patient}/visits/{record}/pdf', [PatientMedicalRecordPdfController::class, 'show'])->middleware('can:medical-records-view')->name('medical-records.pdf');
     Route::get('/medical-records/records/{patient}/visits/{record}/download', [PatientMedicalRecordPdfController::class, 'download'])->middleware('can:medical-records-view')->name('medical-records.download');
     Route::get('/medical-records/records/{patient}/visits/{record}/print', [PatientMedicalRecordPdfController::class, 'print'])->middleware('can:medical-records-view')->name('medical-records.print');

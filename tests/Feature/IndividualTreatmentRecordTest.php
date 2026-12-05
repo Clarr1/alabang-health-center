@@ -63,9 +63,9 @@ it('saves every official clinical section and displays only the individual famil
     $form->set('clinicalNotes', $notes)->set('physical_examination', $exam)
         ->set('chief_complaint', "Patient's own words: fever and cough.")->set('selectedSymptomIds', $symptomIds)
         ->set('diagnosis', 'Clinician assessment wording')->set('treatment', 'Treatment and interventions')
-        ->set('prescription', 'Medication instructions')->set('laboratory_requests', 'Requested investigation')
+        ->set('laboratory_requests', 'Requested investigation')
         ->set('follow_up_date', now('Asia/Manila')->addDays(3)->toDateString())
-        ->call('saveMedicalRecord')->assertHasNoErrors();
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $record = $queue->fresh()->medicalRecord;
     foreach ($notes as $field => $value) {
         expect($record->{$field})->toBe($value);
@@ -108,7 +108,7 @@ it('saves additional measurements with calculated bmi and shows the same visit i
         ->and((float) $vital->waistline)->toBe(72.0)->and($vital->recorded_at->diffInSeconds(now()) < 5)->toBeTrue()
         ->and($previous->fresh()->weight)->toEqual(48)->and(VitalSign::where('patient_id', $patient->patient_id)->count())->toBe(2);
     Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))->test(MedicalRecordsForm::class)
-        ->call('startConsultation', $queue->queue_id)->assertSee('Staff assessed status')->assertSee('72 cm')
+        ->call('startConsultation', $queue->queue_id)->assertSee('Staff assessed status')->assertSeeText('72 cm')
         ->assertSet('vital_signs_id', $vital->vital_id);
 });
 
@@ -148,7 +148,7 @@ it('stores and resumes incomplete drafts without creating diagnoses completed re
     $resumed = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('resumeConsultation', $queue->queue_id)
         ->assertSet('chief_complaint', 'Draft complaint')->assertSet('clinicalNotes.subjective_notes', 'Draft subjective narrative')
         ->assertSet('physical_examination.skin.findings', ['Rashes'])
-        ->set('diagnosis', 'Clinical wording')->set('treatment', 'Care instructions')->call('saveMedicalRecord')->assertHasNoErrors();
+        ->set('diagnosis', 'Clinical wording')->set('treatment', 'Care instructions')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     expect($queue->fresh()->status)->toBe('Completed')->and($queue->fresh()->consultation_draft)->toBeNull()
         ->and($queue->fresh()->draft_saved_at)->toBeNull()->and($queue->fresh()->consultation_version)->toBe(2)
         ->and(MedicalRecord::count())->toBe(1)->and($queue->fresh()->medicalRecord->subjective_notes)->toBe('Draft subjective narrative');
@@ -161,14 +161,14 @@ it('rejects stale drafts and stale completion from another window', function () 
     $first->set('chief_complaint', 'Latest draft')->call('saveDraft')->assertHasNoErrors();
     $second->set('chief_complaint', 'Stale changes')->call('saveDraft')->assertHasErrors('queue')
         ->set('diagnosis', 'Clinical wording')->set('treatment', 'Care instructions')
-        ->call('saveMedicalRecord')->assertHasErrors('queue');
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('queue');
     expect($queue->fresh()->consultation_draft['chief_complaint'])->toBe('Latest draft')->and(MedicalRecord::count())->toBe(0);
 });
 
 it('validates physical findings against the official category and retains entries on failure', function () {
     [, $queue, $form] = itrConsultation();
     $form->set('diagnosis', 'Clinical wording')->set('treatment', 'Care instructions')
-        ->set('physical_examination.heart.findings', ['Rashes'])->call('saveMedicalRecord')
+        ->set('physical_examination.heart.findings', ['Rashes'])->set('prescriptionDecision', 'no')->call('saveMedicalRecord')
         ->assertHasErrors('physical_examination.heart.findings.0')->assertSet('diagnosis', 'Clinical wording')
         ->set('physical_examination', [])->set('clinicalNotes.headss_home', 'Not an allowed consultation field')
         ->call('saveDraft')->assertHasErrors('clinicalNotes');
@@ -179,7 +179,7 @@ it('derives the visit date from the encounter and rejects a different submitted 
     [, $queue, $form] = itrConsultation();
     $form->set('diagnosis', 'Clinical wording')->set('treatment', 'Care instructions')
         ->set('consultation_date', now('Asia/Manila')->subDay()->toDateString())
-        ->call('saveMedicalRecord')->assertHasErrors('consultation_date');
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('consultation_date');
     expect(MedicalRecord::count())->toBe(0)->and($queue->fresh()->status)->toBe('In Consultation');
 });
 
@@ -188,7 +188,7 @@ it('rolls back clinical changes if audit persistence fails', function (string $a
     DB::statement("CREATE TRIGGER fail_clinical_audit BEFORE INSERT ON clinical_record_audits WHEN NEW.action = '".$action."' BEGIN SELECT RAISE(ABORT, 'Simulated audit failure'); END");
     try {
         $form->set('diagnosis', 'Clinical wording')->set('treatment', 'Care instructions')
-            ->call($action === 'consultation-completed' ? 'saveMedicalRecord' : 'saveDraft')->assertHasErrors('queue');
+            ->set('prescriptionDecision', 'no')->call($action === 'consultation-completed' ? 'saveMedicalRecord' : 'saveDraft')->assertHasErrors('queue');
         expect($queue->fresh()->status)->toBe('In Consultation')->and($queue->fresh()->consultation_draft)->toBeNull()
             ->and($queue->fresh()->consultation_version)->toBe(0)->and(MedicalRecord::count())->toBe(0)->and(Diagnosis::count())->toBe(0);
     } finally {
@@ -226,7 +226,7 @@ it('uses completed structured symptoms and retains clinical context without clas
     $this->actingAs(User::factory()->create(['role' => 'Admin']));
     expect(app(SurveillanceEngine::class)->run()->results->sole()->observed)->toBe(0);
     Livewire::actingAs($doctor);
-    $form->call('saveMedicalRecord')->assertHasNoErrors();
+    $form->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $classification = SurveillanceClassification::sole();
     expect($classification->matches)->toBeTrue()
         ->and($classification->evidence['chief_complaint'])->toBe('Fever in own words')
@@ -234,7 +234,7 @@ it('uses completed structured symptoms and retains clinical context without clas
     [, , $narrativeOnly] = itrConsultation();
     $narrativeOnly->set('chief_complaint', 'Fever')->set('clinicalNotes.subjective_notes', 'Fever')
         ->set('physical_examination.skin.findings', ['Rashes'])->set('diagnosis', 'Fever')->set('treatment', 'Care instructions')
-        ->call('saveMedicalRecord')->assertHasNoErrors();
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     expect(SurveillanceClassification::count())->toBe(1);
 });
 

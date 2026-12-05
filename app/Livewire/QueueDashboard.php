@@ -20,7 +20,7 @@ class QueueDashboard extends Component
             'Waiting Patients' => $counts->get('Waiting', 0),
             'Patients Called' => $counts->get('Called', 0),
             'Patients Undergoing Vital Signs' => $counts->get('Vital Signs', 0),
-            'Patients Ready for Consultation' => $counts->get('Ready for Consultation', 0),
+            'Patients Waiting for Assigned Service' => $counts->get('Ready for Consultation', 0),
             'Patients In Consultation' => Queue::whereDate('queue_date', now('Asia/Manila')->toDateString())
                 ->where('service', Queue::CONSULTATION_SERVICE)->where('status', 'In Consultation')->count(),
             'Patients In Service' => Queue::whereDate('queue_date', now('Asia/Manila')->toDateString())
@@ -32,7 +32,7 @@ class QueueDashboard extends Component
             ->whereDate('queue_date', now('Asia/Manila')->toDateString())
             ->whereIn('status', ['Called', 'Vital Signs', 'In Consultation'])
             ->orderBy('queue_number')->get();
-        $assessmentQueues = $servingQueues->where('service', Queue::CONSULTATION_SERVICE)->whereIn('status', ['Called', 'Vital Signs'])->values();
+        $assessmentQueues = $servingQueues->whereIn('status', ['Called', 'Vital Signs'])->values();
         $consultationQueues = $servingQueues->where('service', Queue::CONSULTATION_SERVICE)->where('status', 'In Consultation')->values();
         $serviceCounts = Queue::whereDate('queue_date', now('Asia/Manila')->toDateString())
             ->selectRaw('service, status, COUNT(*) as total')->groupBy('service', 'status')->get();

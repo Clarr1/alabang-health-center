@@ -8,6 +8,7 @@ use App\Livewire\QueueManagement;
 use App\Models\PatientInformation;
 use App\Models\Queue;
 use App\Models\User;
+use App\Models\VitalSign;
 use App\Services\QueueWorkflow;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -75,10 +76,11 @@ it('keeps service patients out of general consultation and rejects forged clinic
 
 it('shows dedicated service pages with active visits and optional queue history', function (string $service, string $route) {
     $this->actingAs(User::factory()->create(['role' => 'Doctor']));
-    $active = Queue::factory()->create(['service' => $service]);
+    $active = Queue::factory()->create(['service' => $service, 'status' => 'Ready for Consultation']);
+    VitalSign::create(['queue_id' => $active->queue_id, 'patient_id' => $active->patient_id, 'recorded_by' => auth()->id()]);
     Queue::factory()->create(['service' => $service, 'status' => 'Completed', 'patient_id' => $active->patient_id]);
     Queue::factory()->create(['service' => Queue::CONSULTATION_SERVICE]);
-    $this->get(route($route))->assertOk()->assertSee($service)->assertSee('Awaiting staff call');
+    $this->get(route($route))->assertOk()->assertSee($service)->assertSee('Start '.$service);
     $component = Livewire::test(PatientServiceQueue::class, ['service' => $service]);
     expect($component->viewData('queues')->total())->toBe(1);
     $component->set('showHistory', true)->set('search', (string) $active->patient_id);
@@ -106,9 +108,10 @@ it('displays new service numbers separately without exposing patient information
     $vaccine = Queue::factory()->create(['service' => 'Vaccine']);
     $display = Livewire::test(QueueDisplay::class)->assertDontSee($prenatal->patient->first_name);
     $stages = $display->viewData('stages');
-    expect(array_column($stages['pre-natal']['serving'], 'number'))->toBe([$prenatal->queue_number])
-        ->and($stages['vaccine']['waiting'])->toBe([$vaccine->queue_number])
-        ->and($stages['vital-signs']['serving'])->toBe([])
+    expect(array_column($stages['pre-natal']['serving'], 'number'))->toBe([])
+        ->and($stages['vaccine']['waiting'])->toBe([])
+        ->and($stages['vital-signs']['waiting'])->toBe([$vaccine->queue_number])
+        ->and(array_column($stages['vital-signs']['serving'], 'number'))->toBe([$prenatal->queue_number])
         ->and($stages['consultation']['waiting'])->toBe([]);
 });
 

@@ -38,7 +38,7 @@ it('saves multiple symptoms custom entries complaint and laboratory requests wit
     $cough = Symptom::where('name', 'Cough')->firstOrFail();
     $component->call('selectSymptom', $fever->id)->call('selectSymptom', $cough->id)->call('selectSymptom', $fever->id)
         ->set('customSymptom', 'Pain behind the eyes')->call('addCustomSymptom')
-        ->set('laboratory_requests', 'CBC')->call('saveMedicalRecord')->assertHasNoErrors()
+        ->set('laboratory_requests', 'CBC')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors()
         ->assertDispatched('medical-record-saved')->assertSet('selectedSymptomIds', [])->assertSet('customSymptoms', []);
     $record = MedicalRecord::with('symptoms')->sole();
     expect($record->symptomNames())->toBe(['Fever', 'Cough', 'Pain behind the eyes'])
@@ -63,7 +63,7 @@ it('removes badges before saving and rejects duplicate custom symptoms', functio
         ->call('addCustomSymptom')->assertHasErrors('customSymptom')->assertSet('customSymptoms', ['Dry eyes'])
         ->call('removeCustomSymptom', 0)->assertSet('customSymptoms', [])
         ->set('customSymptom', 'Fever')->call('addCustomSymptom')->call('selectSymptom', $fever->id)
-        ->assertSet('customSymptoms', [])->set('customSymptom', '')->call('saveMedicalRecord')->assertHasNoErrors();
+        ->assertSet('customSymptoms', [])->set('customSymptom', '')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     expect(MedicalRecord::sole()->symptomNames())->toBe(['Fever']);
 });
 
@@ -76,7 +76,7 @@ it('searches active catalogs and selects an existing primary diagnosis', functio
     expect($component->get('availableDiagnoses')->modelKeys())->toBe([$diagnosis->id]);
     expect($component->get('availableSymptoms')->pluck('name')->all())->toBe(['Cough']);
     $component->call('selectDiagnosis', (string) $diagnosis->id)->assertSet('diagnosis', 'Seasonal allergies')
-        ->call('saveMedicalRecord')->assertHasNoErrors();
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     expect(MedicalRecord::sole()->diagnosis_id)->toBe($diagnosis->id)->and(MedicalRecord::sole()->diagnosis)->toBe('Seasonal allergies');
 });
 
@@ -102,13 +102,13 @@ it('validates existing custom entries before adding another symptom', function (
 it('keeps custom wording and proposes it once without publishing it to the catalog', function () {
     [, , $component] = structuredConsultation();
     $component->call('selectDiagnosis', 'other')->set('diagnosis', 'Possible viral illness, review in 48 hours')
-        ->call('saveMedicalRecord')->assertHasNoErrors();
+        ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $record = MedicalRecord::sole();
     $proposal = Diagnosis::sole();
     expect($record->diagnosis)->toBe('Possible viral illness, review in 48 hours')
         ->and($proposal->review_status)->toBe('pending')->and($proposal->is_active)->toBeFalse();
     [, , $second] = structuredConsultation();
-    $second->set('diagnosis', 'POSSIBLE  viral illness, review in 48 hours')->call('saveMedicalRecord')->assertHasNoErrors();
+    $second->set('diagnosis', 'POSSIBLE  viral illness, review in 48 hours')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     expect(Diagnosis::count())->toBe(1)->and(MedicalRecord::count())->toBe(2)
         ->and(MedicalRecord::latest('medical_record_id')->first()->diagnosis)->toBe('POSSIBLE  viral illness, review in 48 hours');
 });
@@ -123,7 +123,7 @@ it('preserves legacy medical records without structured fields', function () {
 
 it('preserves inputs and queue state for invalid structured selections', function (string $property, mixed $value, string $error) {
     [, $queue, $component] = structuredConsultation();
-    $component->set($property, $value)->call('saveMedicalRecord')->assertHasErrors($error)
+    $component->set($property, $value)->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors($error)
         ->assertSet($property, $value);
     expect(MedicalRecord::count())->toBe(0)->and(Diagnosis::count())->toBe(0)->and($queue->fresh()->status)->toBe('In Consultation');
 })->with([
@@ -142,7 +142,7 @@ it('rejects a catalog diagnosis deactivated after selection', function () {
     $diagnosis = Diagnosis::factory()->create();
     $component->call('selectDiagnosis', (string) $diagnosis->id);
     $diagnosis->update(['is_active' => false]);
-    $component->call('saveMedicalRecord')->assertHasErrors('diagnosisSelection');
+    $component->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('diagnosisSelection');
     expect(MedicalRecord::count())->toBe(0)->and($queue->fresh()->status)->toBe('In Consultation');
 });
 
@@ -152,7 +152,7 @@ it('preserves selected diagnosis wording and saved symptom names when catalogs a
     $fever = Symptom::where('name', 'Fever')->firstOrFail();
     $component->call('selectDiagnosis', (string) $diagnosis->id)->call('selectSymptom', $fever->id);
     $diagnosis->update(['name' => 'Updated catalog wording']);
-    $component->call('saveMedicalRecord')->assertHasNoErrors();
+    $component->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $fever->update(['name' => 'Updated fever wording', 'is_active' => false]);
     $record = MedicalRecord::sole();
     expect($record->diagnosis)->toBe('Original diagnosis wording')->and($record->symptomNames())->toBe(['Fever']);
@@ -165,20 +165,21 @@ it('rolls back the record proposal and symptoms when pivot saving fails and allo
     $component->call('selectSymptom', Symptom::where('name', 'Fever')->value('id'));
     DB::statement("CREATE TRIGGER fail_symptom_save BEFORE INSERT ON medical_record_symptoms BEGIN SELECT RAISE(ABORT, 'Simulated pivot failure'); END");
     try {
-        $component->call('saveMedicalRecord')->assertHasErrors('queue')->assertNotDispatched('medical-record-saved')
+        $component->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('queue')->assertNotDispatched('medical-record-saved')
             ->assertSet('diagnosis', 'Proposed diagnosis wording');
         expect(MedicalRecord::count())->toBe(0)->and(Diagnosis::count())->toBe(0)
             ->and(DB::table('medical_record_symptoms')->count())->toBe(0)->and($queue->fresh()->status)->toBe('In Consultation');
     } finally {
         DB::statement('DROP TRIGGER fail_symptom_save');
     }
-    $component->call('saveMedicalRecord')->assertHasNoErrors()->call('saveMedicalRecord')->assertHasErrors('queueId');
+    $component->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors()->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('queueId');
     expect(MedicalRecord::count())->toBe(1)->and(DB::table('medical_record_symptoms')->count())->toBe(1)
         ->and($queue->fresh()->status)->toBe('Completed');
 });
 
 it('rejects unauthorized clinical actions after a role changes', function () {
     [$doctor, $queue, $component] = structuredConsultation();
+    $component->set('prescriptionDecision', 'no');
     $doctor->role = 'Local Health Unit Staff';
     $doctor->save();
     Livewire::actingAs($doctor);

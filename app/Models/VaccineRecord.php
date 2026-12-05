@@ -7,13 +7,19 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class VaccineRecord extends Model
 {
     /** @use HasFactory<VaccineRecordFactory> */
     use HasFactory;
 
-    protected $fillable = ['patient_id', 'queue_id', 'handled_by', 'visit_date', 'patient_snapshot', 'form_data'];
+    protected $fillable = ['patient_id', 'queue_id', 'handled_by', 'visit_date', 'patient_snapshot', 'form_data', 'prescription_decision'];
+
+    public function digitalPrescription(): HasOne
+    {
+        return $this->hasOne(Prescription::class, 'vaccine_record_id');
+    }
 
     protected function casts(): array
     {

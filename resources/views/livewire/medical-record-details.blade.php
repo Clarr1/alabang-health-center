@@ -45,6 +45,14 @@
         </div>
     </div>
 
+    @if ($patient->prenatalRecords->contains(fn ($visit) => $visit->digitalPrescription !== null) || $patient->vaccineRecords->contains(fn ($visit) => $visit->digitalPrescription !== null))
+        <section class="patient-card relative mb-5" aria-label="Service prescription history">
+            <h2 class="text-lg font-semibold">Pre-Natal and Vaccine prescriptions</h2>
+            @foreach ($patient->prenatalRecords->concat($patient->vaccineRecords)->sortByDesc('visit_date') as $visit)
+                <x-prescription-links :record="$visit" :allow-addendum="true" />
+            @endforeach
+        </section>
+    @endif
     <section class="patient-card relative mb-5 flex flex-wrap items-center justify-between gap-5 !py-5" aria-label="Patient summary">
         <div class="flex min-w-0 items-center gap-4">
             <x-patient-avatar :sex="$patient->effectiveValue('sex')" class="h-16 w-16 sm:h-20 sm:w-20" />
@@ -206,7 +214,7 @@
                                                 @endif
                                             </dd>
                                         </div>
-                                        <div class="min-w-0"><dt class="text-[11px] text-muted">Prescription</dt><dd @class(['mt-1 whitespace-pre-line break-words leading-relaxed', 'text-muted' => blank($record->effectiveValue('prescription'))])>{{ filled($record->effectiveValue('prescription')) ? $record->effectiveValue('prescription') : 'Not provided.' }}</dd></div>
+                                        <div class="min-w-0"><dt class="text-[11px] text-muted">Prescription</dt><dd @class(['mt-1 whitespace-pre-line break-words leading-relaxed', 'text-muted' => blank($record->effectiveValue('prescription'))])>{{ $record->digitalPrescription ? 'Saved digital prescription' : (filled($record->effectiveValue('prescription')) ? $record->effectiveValue('prescription') : 'Not provided.') }}</dd><x-prescription-links :record="$record" /></div>
                                         <div class="min-w-0"><dt class="text-[11px] text-muted">Laboratory requests</dt><dd @class(['mt-1 whitespace-pre-line break-words leading-relaxed', 'text-muted' => blank($record->laboratory_requests)])>{{ $record->laboratory_requests ?: 'Not recorded' }}</dd></div>
                                         <div class="min-w-0 rounded-lg bg-[#f6f7fa] px-3 py-3 sm:col-span-2">
                                             <dt class="text-[11px] text-muted">Treatment / notes</dt>
@@ -342,9 +350,11 @@
             <livewire:patient-profile-form :patient-id="$patient->patient_id" :family-household-id="$familyHouseholdId" :key="'registration-profile-'.($familyHouseholdId ?? 'individual').'-'.$patient->patient_id" />
             @endunless
 
-            @if ($addendumMedicalRecordId !== null)
+            @if ($addendumMedicalRecordId !== null || $addendumPrescriptionId !== null)
                 @php
-                    $selectedAddendumRecord = $patient->medicalRecords->firstWhere('medical_record_id', $addendumMedicalRecordId);
+                    $selectedAddendumRecord = $addendumPrescriptionId === null
+                        ? $patient->medicalRecords->firstWhere('medical_record_id', $addendumMedicalRecordId)
+                        : $patient->prenatalRecords->concat($patient->vaccineRecords)->first(fn ($visit) => $visit->digitalPrescription?->id === $addendumPrescriptionId);
                 @endphp
                 @if ($selectedAddendumRecord)
                     <div x-data x-init="$nextTick(() => $refs.addendumReason.focus())" x-on:keydown.escape.window="$wire.closeAddendum()" x-trap.inert.noscroll="true" class="fixed inset-0 z-[60] overflow-y-auto bg-gray-900/50 px-4 py-8" role="dialog" aria-modal="true" aria-labelledby="addendum-form-title">
@@ -365,8 +375,8 @@
                                         <dl class="mt-5 grid gap-4 text-xs sm:grid-cols-2">
                                             <div><dt class="text-muted">Patient Name</dt><dd class="mt-1 font-medium">{{ trim(implode(' ', array_filter([$patient->effectiveValue('first_name'), $patient->effectiveValue('middle_name'), $patient->effectiveValue('last_name')]))) }}</dd></div>
                                             <div><dt class="text-muted">Patient ID</dt><dd class="mt-1 font-medium">{{ $patient->patient_id }}</dd></div>
-                                            <div><dt class="text-muted">Original Consultation</dt><dd class="mt-1 font-medium">Record #{{ $selectedAddendumRecord->medical_record_id }}</dd></div>
-                                            <div><dt class="text-muted">Original Consultation Date</dt><dd class="mt-1 font-medium">{{ $selectedAddendumRecord->consultation_date?->format('F j, Y') ?: 'Not provided.' }}</dd></div>
+                                            <div><dt class="text-muted">Original clinical visit</dt><dd class="mt-1 font-medium">Record #{{ $selectedAddendumRecord->getKey() }}</dd></div>
+                                            <div><dt class="text-muted">Original visit date</dt><dd class="mt-1 font-medium">{{ ($selectedAddendumRecord->consultation_date ?? $selectedAddendumRecord->visit_date)?->format('F j, Y') ?: 'Not provided.' }}</dd></div>
                                             <div><dt class="text-muted">Addendum Date and Time</dt><dd class="mt-1 font-medium">Server-generated when saved</dd></div>
                                             <div><dt class="text-muted">Added By</dt><dd class="mt-1 font-medium">{{ auth()->user()->name }}</dd></div>
                                         </dl>
@@ -515,7 +525,7 @@
                                             'Symptoms' => $record->effectiveValue('symptoms', implode(', ', $record->symptomNames())),
                                             'Diagnosis' => $record->effectiveValue('diagnosis'),
                                             'Treatment plan' => $record->effectiveValue('treatment'),
-                                            'Prescription' => $record->effectiveValue('prescription'),
+                                            'Prescription' => $record->effectiveValue('prescription') ?: ($record->digitalPrescription ? 'See saved digital prescription below.' : null),
                                             'Laboratory requests' => $record->laboratory_requests,
                                             'Consultation notes' => $record->effectiveValue('consultation_notes'),
                                             'Follow-up date' => $record->follow_up_date?->format('M j, Y'),
@@ -528,6 +538,7 @@
                                     </dl>
                                 </section>
 
+                                <x-prescription-links :record="$record" />
                                 <x-itr-record-sections :record="$record" />
 
                                 <section class="mt-8 border-t border-line pt-5">
