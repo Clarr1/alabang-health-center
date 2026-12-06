@@ -10,6 +10,7 @@ use App\Models\SurveillanceSetting;
 use App\Models\SyndromeCategory;
 use App\Models\User;
 use App\Services\AlertExplanation;
+use App\Services\SurveillanceEmail;
 use App\Services\SurveillanceEngine;
 use App\Services\SurveillanceReview;
 use Carbon\CarbonImmutable;
@@ -58,6 +59,33 @@ class SyndromicSurveillance extends Component
     public string $outcome = '';
 
     public string $reviewerId = '';
+
+    /** @var array<string, mixed>|null */
+    #[Locked]
+    public ?array $emailConfirmation = null;
+
+    public function prepareEmail(): void
+    {
+        Gate::authorize('surveillance-notify');
+        abort_if($this->selectedAlertId === null, 404);
+        $this->emailConfirmation = app(SurveillanceEmail::class)->confirmation($this->selectedAlertId);
+    }
+
+    public function cancelEmail(): void
+    {
+        $this->emailConfirmation = null;
+    }
+
+    public function sendAlert(): void
+    {
+        Gate::authorize('surveillance-notify');
+        abort_if($this->selectedAlertId === null || $this->emailConfirmation === null, 422);
+        app(SurveillanceEmail::class)->enqueue($this->selectedAlertId, $this->emailConfirmation);
+        $history = SurveillanceAlert::findOrFail($this->selectedAlertId)->email_notifications;
+        $attempt = $history[$this->emailConfirmation['token']];
+        $this->emailConfirmation = null;
+        session()->flash('surveillance-status', $attempt['status'] === 'Failed' ? $attempt['failure'] : 'Email queued. Review notification history for provider acceptance and delivery status.');
+    }
 
     public function mount(?int $alertId = null): void
     {
@@ -129,6 +157,7 @@ class SyndromicSurveillance extends Component
     {
         Gate::authorize('surveillance-review');
         $alert = SurveillanceAlert::whereNotNull('surveillance_result_id')->findOrFail($id);
+        $this->emailConfirmation = null;
         $this->selectedAlertId = $id;
         $this->reviewVersion = $alert->version;
         $this->reviewStatus = 'Under Review';
@@ -151,6 +180,7 @@ class SyndromicSurveillance extends Component
 
     public function closeAlert(): void
     {
+        $this->emailConfirmation = null;
         if ($this->section === 'investigation') {
             $this->redirectRoute('surveillance.alerts', navigate: true);
 

@@ -209,4 +209,22 @@
     .alert-investigation .bg-green-100 { @apply bg-[#e8f5ee] text-[#397d63]; }
     .alert-investigation .patient-card { @apply rounded-xl; }
     .alert-explanation-layout > section { @apply h-full; }
+    .alert-investigation { @apply rounded-xl bg-[#fff8fb] text-ink; }
+    .alert-investigation .patient-card { @apply p-5 sm:p-6; }
+    .alert-investigation .investigation-heading { @apply -mt-2 pb-2; }
+    .investigation-metrics > div { @apply min-w-0 rounded-xl bg-[#f7f8fb] p-4; }
+    .investigation-metrics > div:first-child { @apply bg-rose-50; }
+    .investigation-metrics > div:first-child > dd:first-of-type { @apply text-rose-700; }
+    .alert-investigation .investigation-primary { @apply border-transparent bg-[#a33864] text-xs text-white hover:bg-[#892c52]; }
+    .investigation-review textarea.patient-input { @apply border-line bg-[#f7f8fb]; }
+    .investigation-review label[for="investigation-notes"],
+    .investigation-review label[for="review-outcome"] { @apply mb-2 ml-0 block bg-transparent px-0 text-xs font-semibold text-ink; }
+    .alert-explanation-layout > section > .border-t > p { @apply max-w-xs leading-relaxed; }
+    .alert-explanation-layout > details > summary { @apply flex flex-wrap items-center gap-x-5 gap-y-2 px-6 py-5; }
+    .alert-explanation-layout > details > summary::before { content: '\25B8'; @apply text-xs text-muted; }
+    .alert-explanation-layout > details[open] > summary::before { content: '\25BE'; }
+    .alert-explanation-layout > details > summary::-webkit-details-marker { display: none; }
+    .alert-investigation table { @apply leading-relaxed; }
+    .alert-investigation th { @apply font-semibold; }
+    .alert-investigation tbody tr + tr { @apply border-t border-line; }
 }

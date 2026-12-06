@@ -44,4 +44,4 @@ Schedule::command('follow-ups:dispatch')->everyMinute()->withoutOverlapping();
 
 Schedule::command('surveillance:detect --scheduled')->everyMinute()->withoutOverlapping(60);
 
-Schedule::command('surveillance:sms')->everyMinute()->withoutOverlapping();
+Schedule::command('surveillance:email-status')->everyFiveMinutes()->withoutOverlapping();

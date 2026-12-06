@@ -23,7 +23,7 @@
         : sprintf($value > 0 && $value < 0.001 ? '%.3e' : '%.4g', $value);
 @endphp
 
-<div class="alert-explanation-layout grid items-start gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]" aria-label="AI-Generated Explanation" @if ($isGenerating) wire:poll.10s @endif>
+<div class="alert-explanation-layout grid items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]" aria-label="AI-Generated Explanation" @if ($isGenerating) wire:poll.10s @endif>
     <section class="patient-card min-w-0 space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-5">
         <h3 class="text-lg font-semibold">AI-Generated Explanation</h3>
@@ -57,24 +57,13 @@
                 <dd class="mt-1 break-words text-sm font-medium">{{ $syndromeName }}</dd>
             </dl>
             @if ($result)
-                <dl class="grid gap-3 rounded-xl bg-[#fff3f8] p-4 sm:grid-cols-3">
-                    <div class="min-w-0">
-                        <dt class="text-xs font-medium text-ink">Observed cases</dt>
-                        <dd class="mt-1 text-3xl font-semibold text-ink">{{ $result->observed }}</dd>
-                        <dd class="mt-1 text-xs text-ink">Reported in this monitoring period</dd>
-                    </div>
-                    <div class="min-w-0">
-                        <dt class="text-xs font-medium text-muted">Expected cases</dt>
-                        <dd class="mt-1 text-2xl font-semibold" title="Saved baseline: {{ $result->expected }}">{{ $result->expected === null ? 'Not recorded' : ($result->expected > 0 && $result->expected < 0.01 ? sprintf('%.3g', $result->expected) : number_format($result->expected, 2)) }}</dd>
-                        <dd class="mt-1 text-xs text-muted">Based on historical records</dd>
-                    </div>
-                    <div class="min-w-0">
-                        <dt class="text-xs font-medium text-muted">Monitoring dates</dt>
-                        <dd class="mt-2 text-sm font-semibold">{{ $monitoringDates }}</dd>
-                    </div>
-                </dl>
+                <div class="rounded-xl bg-[#fff3f8] px-5 py-4">
+                    <p class="text-base font-semibold">{{ $result->observed }} reported cases &middot; {{ $result->expected === null ? 'Not recorded' : ($result->expected > 0 && $result->expected < 0.01 ? sprintf('%.3g', $result->expected) : number_format($result->expected, 2)) }} expected</p>
+                    <p class="mt-2 whitespace-pre-line break-words text-sm leading-relaxed">{{ $explanation['overview'] }}</p>
+                </div>
+            @else
+                <p class="whitespace-pre-line break-words text-sm leading-relaxed">{{ $explanation['overview'] }}</p>
             @endif
-            <p class="max-w-3xl whitespace-pre-line break-words text-sm leading-relaxed">{{ $explanation['overview'] }}</p>
             @unless ($isCurrentFormat)
                 <p class="text-xs text-muted">This saved explanation uses the earlier wording. Regenerate it to request the clearer format.</p>
             @endunless
@@ -120,12 +109,12 @@
                 </ol>
             </section>
         @endif
-        <section class="rounded-xl border border-amber-200 bg-[#fffaed] p-5 text-[#9b620d]">
+        <section class="rounded-xl border border-rose-200 bg-rose-50 p-5 text-rose-800">
             <h3 class="text-base font-semibold">Important Reminder</h3><p class="mt-3 text-sm leading-relaxed">{{ \App\Services\SyndromicAlertExplainer::DISCLAIMER }}</p>
         </section>
     </aside>
     @if ($result)
-        <details wire:key="explanation-technical-{{ $alert->id }}" wire:ignore.self class="rounded-xl border border-line bg-white text-sm xl:col-span-2">
+        <details wire:key="explanation-technical-{{ $alert->id }}" wire:ignore.self class="rounded-xl border border-line bg-white text-sm lg:col-span-2">
             <summary class="cursor-pointer p-5 font-medium">Technical Details <span class="ml-5 text-xs font-normal text-muted">Saved detection and explanation details</span></summary>
             <div class="space-y-4 border-t border-line p-4">
                 <p class="text-xs leading-relaxed text-muted">Saved values from the statistical engine. Display values are rounded for readability; the original calculations remain unchanged. Hover over a probability to see its full saved value.</p>

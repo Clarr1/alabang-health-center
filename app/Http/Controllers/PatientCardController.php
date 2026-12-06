@@ -18,7 +18,7 @@ class PatientCardController extends Controller
     public function download(PatientInformation $patient, PatientCard $card): Response
     {
         return Pdf::loadView('patient-cards.document', $card->data($patient))
-            ->setPaper([0, 0, PatientCard::WIDTH_MM * 72 / 25.4, PatientCard::HEIGHT_MM * 72 / 25.4])
+            ->setPaper('a4', 'portrait')
             ->download('patient-card-'.$patient->patient_id.'.pdf')
             ->header('Cache-Control', 'private, no-store');
     }

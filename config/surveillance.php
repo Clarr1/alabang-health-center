@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'email' => [
+        'enabled' => (bool) env('SEW_EMAIL_ENABLED', false),
+        'recipient' => env('SEW_EMAIL_RECIPIENT', ''),
+        'contact' => env('SEW_EMAIL_CONTACT', ''),
+    ],
     'demo' => (bool) env('SURVEILLANCE_DEMO', false),
     /** Initial software-testing minimum; requires local clinical validation. */
     'minimum_case_threshold' => 10,

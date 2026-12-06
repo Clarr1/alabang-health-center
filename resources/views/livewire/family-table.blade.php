@@ -27,6 +27,17 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-5">{{ $this->households->links() }}</div>
+        <nav class="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label="Family records pagination">
+            <p class="text-xs text-muted">Showing {{ $this->households->firstItem() ?? 0 }}&ndash;{{ $this->households->lastItem() ?? 0 }} of {{ number_format($this->households->total()) }} households</p>
+            <div class="flex items-center gap-2">
+                <button type="button" wire:click="previousPage" wire:loading.attr="disabled" @disabled($this->households->onFirstPage()) class="patient-button px-3 py-2 text-xs disabled:cursor-not-allowed disabled:bg-[#f1f3f7]">Previous</button>
+                @foreach ($this->households->getUrlRange(max(1, $this->households->currentPage() - 1), min($this->households->lastPage(), $this->households->currentPage() + 1)) as $page => $url)
+                    <button type="button" wire:key="family-page-{{ $page }}" wire:click="gotoPage({{ $page }})" wire:loading.attr="disabled" aria-label="Go to page {{ $page }}"
+                            @if ($page === $this->households->currentPage()) aria-current="page" @endif
+                            @class(['patient-button px-3 py-2 text-xs', 'border-brand-blue bg-brand-blue' => $page === $this->households->currentPage()])>{{ $page }}</button>
+                @endforeach
+                <button type="button" wire:click="nextPage" wire:loading.attr="disabled" @disabled(! $this->households->hasMorePages()) class="patient-button px-3 py-2 text-xs disabled:cursor-not-allowed disabled:bg-[#f1f3f7]">Next</button>
+            </div>
+        </nav>
     </section>
 </div>

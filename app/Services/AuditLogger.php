@@ -37,6 +37,7 @@ class AuditLogger
         'secret',
         'sms',
         'sms_notification',
+        'email_notifications',
     ];
 
     /** @var array<class-string<Model>, string> */

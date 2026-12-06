@@ -62,13 +62,44 @@ it('renders the branded photo-free card with existing demographics and no medica
         ->assertSee($patient->address)
         ->assertSee('Barangay Alabang')
         ->assertSee('City of Muntinlupa')
-        ->assertSee('Department of Health')
+        ->assertDontSee('class="city-logo"', false)
+        ->assertDontSee('Department of Health')
         ->assertSee('data:image/png;base64,', false)
         ->assertDontSee('Patient photo placeholder')
         ->assertDontSee('photo-placeholder')
         ->assertSee('data:image/svg+xml;base64,', false)
-        ->assertDontSee($patient->contact_number)
-        ->assertDontSee($patient->emergency_contact);
+        ->assertSee('Patient identification card back')
+        ->assertSee('In Case of Emergency')
+        ->assertSee('Name: '.$patient->emergency_contact)
+        ->assertSee('Number: '.$patient->contact_number);
+});
+
+it('uses the structured emergency contact name on the back without changing the patient record', function () {
+    $patient = createCardPatient([
+        'emergency_contact_first_name' => 'Juan',
+        'emergency_contact_middle_initial' => 'r',
+        'emergency_contact_last_name' => 'Dela Cruz',
+    ]);
+    $attributes = $patient->fresh()->getAttributes();
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('patients.card.show', $patient))
+        ->assertOk()
+        ->assertSee('Name: Juan R. Dela Cruz')
+        ->assertDontSee('Name: Jose Santos')
+        ->assertSee('Number: '.$patient->contact_number);
+
+    expect($patient->fresh()->getAttributes())->toEqual($attributes);
+});
+
+it('shows placeholders for missing emergency contact details', function () {
+    $patient = createCardPatient(['emergency_contact' => null, 'contact_number' => null]);
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('patients.card.show', $patient))
+        ->assertOk()
+        ->assertSee('Name: Not available')
+        ->assertSee('Number: Not available');
 });
 
 it('keeps individual patient QR codes distinct for patients sharing a family number', function () {
@@ -85,7 +116,7 @@ it('keeps individual patient QR codes distinct for patients sharing a family num
         ->not->toBe(app(PatientCard::class)->data($second)['qrCode']);
 });
 
-it('downloads a single page PDF with standard ID card dimensions', function () {
+it('downloads a single A4 page PDF containing both sides at standard ID card dimensions', function () {
     $patient = createCardPatient();
     $renderedFamilyNumber = null;
     View::composer('patient-cards.document', function (ViewInstance $view) use (&$renderedFamilyNumber): void {
@@ -101,7 +132,7 @@ it('downloads a single page PDF with standard ID card dimensions', function () {
     expect($renderedFamilyNumber)->toBe($patient->household->family_number);
     expect(str_starts_with($pdf, '%PDF-'))->toBeTrue();
     expect(str_contains($pdf, '/Count 1'))->toBeTrue();
-    expect(str_contains($pdf, '/MediaBox [0.000 0.000 242.646 153.014]'))->toBeTrue();
+    expect(str_contains($pdf, '/MediaBox [0.000 0.000 595.280 841.890]'))->toBeTrue();
 });
 
 it('shows the family number from the correct associated household without modifying identifiers', function () {

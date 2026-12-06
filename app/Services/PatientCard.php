@@ -21,7 +21,7 @@ class PatientCard
 
         $logos = [];
 
-        foreach (['barangay-alabang', 'city-of-muntinlupa', 'department-of-health'] as $logo) {
+        foreach (['barangay-alabang'] as $logo) {
             $logos[$logo] = 'data:image/png;base64,'.base64_encode(file_get_contents(public_path('images/'.$logo.'.png')));
         }
 

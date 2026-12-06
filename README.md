@@ -59,7 +59,7 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 
 ## Syndromic surveillance (development)
 
-The dedicated **Syndromic Surveillance** page monitors verified residents of Barangay Alabang, Muntinlupa City. It stores signals for internal review. It does not diagnose disease, certify clinical rules, or confirm outbreaks. Admin can enable queued CHO SMS notifications for new statistically significant alerts; see [SMS notification setup](SMS_NOTIFICATIONS.md). SMS is disabled by default and requires verified configuration.
+The dedicated **Syndromic Surveillance** page monitors verified residents of Barangay Alabang, Muntinlupa City. It stores signals for internal review. It does not diagnose disease, certify clinical rules, or confirm outbreaks. Admin and Doctor users can manually email a selected saved alert from its investigation details; see [SEW email setup](SEW_EMAIL_NOTIFICATIONS.md). Detection never sends an email automatically.
 
 ### Setup
 
@@ -90,7 +90,7 @@ On Windows, create a recurring Task Scheduler task invoking `php.exe` with `arti
 
 The scheduled `surveillance:detect --scheduled` command checks the database-configured detection interval (60 minutes by default), with scheduler and shared cache locks preventing overlap. The cache backend must be persistent and shared across scheduler/application processes; use the project's database or Redis cache in deployment. Do not use an array cache outside tests. A detection lock expires after 60 minutes; configure execution limits below that duration. Failed runs retain an error record and report details to the application log; related results, classifications, and alerts roll back atomically. Investigate failures and retry; no operations are silently discarded.
 
-The scheduled task performs detection synchronously. SMS notifications require the dedicated database queue worker described in [SMS notification setup](SMS_NOTIFICATIONS.md). Existing follow-up queue workers remain separate. A manually initiated CLI evaluation is available with `php artisan surveillance:detect` (logged as **Console**); administrators can also use **Run manual detection** (logged as **Manual**, including the initiating account). Scheduled runs are logged as **Scheduled**. Repeated page visits do not run detection.
+The scheduled task performs detection synchronously. Manual SEW emails require the dedicated database queue worker described in [SEW email setup](SEW_EMAIL_NOTIFICATIONS.md). Existing follow-up queue workers remain separate. A manually initiated CLI evaluation is available with `php artisan surveillance:detect` (logged as **Console**); administrators can also use **Run manual detection** (logged as **Manual**, including the initiating account). Scheduled runs are logged as **Scheduled**. Repeated page visits do not run detection.
 
 ### Data and model assumptions
 
@@ -125,7 +125,7 @@ Current behavior:
 - Completed consultations are classified synchronously through `QueueWorkflow`; saving a consultation does not start detection or enqueue a detection job.
 - The existing scheduler invokes `surveillance:detect --scheduled` every minute. That command and the engine honor the saved detection frequency (currently five minutes). The rolling window remains 48 hours, with the original minute-aligned timestamps, classification, baseline, statistical calculation, and overlap handling.
 - The dashboard uses its original `wire:poll.60s` refresh. Chart.js, the Case pattern over time chart, chart payloads, filters, review drafts, and alert investigations remain available. Polling reads saved results without performing detection or reloading the whole page.
-- Original incident and SMS eligibility is restored: statistically significant below-minimum `Signal` outcomes may create internal incidents and qualify for the existing initial-notification safeguard. Watch/Normal/Insufficient Data and reaching a case count alone do not qualify. See `SMS_NOTIFICATIONS.md` for the retained SMS workflow.
+- Original incident and SMS eligibility is restored: statistically significant below-minimum `Signal` outcomes may create internal incidents for investigation. Watch/Normal/Insufficient Data and reaching a case count alone do not qualify. SEW notifications now use the manual email workflow in `SEW_EMAIL_NOTIFICATIONS.md`.
 - Original medical-record/addendum behavior remains. The later correction-form improvement allowing an empty replacement symptom list is retained; the next scheduled calculation applies approved corrections without overwriting original clinical evidence.
 
 Restored files: `app/Services/QueueWorkflow.php`, `SurveillanceEngine.php`, `SurveillanceReview.php`, `SurveillanceSms.php`, `app/Models/MedicalRecordAddendum.php`, `app/Livewire/SyndromicSurveillance.php`, `resources/views/livewire/syndromic-surveillance.blade.php`, `resources/js/app.js`, `bootstrap/app.php`, `config/queue.php`, `config/surveillance.php`, dependency manifests/locks, `.env.example`, SMS documentation, and the original affected syndrome/SMS tests. Only the real-time correction hook was removed from `MedicalRecordDetails.php`; its separate symptom-removal validation and view hint remain.
@@ -138,14 +138,14 @@ The Composer optimized-autoload scan stalled locally after package removal. A st
 
 #### Running the restored workflow
 
-Herd serves the website. The only surveillance processes required now are the scheduler and the existing SMS worker:
+Herd serves the website. The only surveillance processes required now are the scheduler and the email worker:
 
 ```powershell
 php -d memory_limit=512M artisan schedule:work
-php artisan queue:work database --queue=surveillance-sms --sleep=3 --tries=3 --timeout=60
+php artisan queue:work database --queue=surveillance-email --sleep=3 --tries=1 --timeout=60
 ```
 
-Run them in separate terminals if they are not already running. In production, keep the existing scheduler/cron and worker supervisor. The scheduler still invokes follow-up dispatch and SMS reconciliation; other pre-existing queues, such as AI explanations and follow-ups, retain their own workers. Reverb, a `surveillance` detection worker, and a `broadcasts` worker are no longer needed.
+Run them in separate terminals if they are not already running. In production, keep the existing scheduler/cron and worker supervisor. The scheduler invokes follow-up dispatch and SEW email delivery reconciliation; other pre-existing queues, such as AI explanations and follow-ups, retain their own workers. Reverb, a `surveillance` detection worker, and a `broadcasts` worker are no longer needed.
 
 For a manual administrative detection check, the existing command remains:
 

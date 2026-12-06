@@ -22,7 +22,6 @@ use App\Models\User;
 use App\Services\SurveillanceAdministration;
 use App\Services\SurveillanceEngine;
 use App\Services\SurveillanceReview;
-use App\Services\SurveillanceSms;
 use App\Services\SyndromeClassifier;
 use Carbon\CarbonImmutable;
 use Database\Factories\MedicalRecordFactory;
@@ -812,18 +811,15 @@ it('reuses batch loaded classification evidence without per-record database quer
     expect($cases->sole()->matches)->toBeTrue()->and($queries)->toBeEmpty();
 });
 
-it('queues SMS from actual scheduled detection only for a new statistically significant alert', function (int $currentCount, int $expectedMessages) {
+it('does not queue SMS from scheduled detection even for a new statistically significant alert', function (int $currentCount, int $expectedMessages) {
     QueueFacade::fake();
     simulatedSurveillanceBaseline($currentCount);
     config(['textbee.enabled' => true, 'textbee.api_key' => 'test-key', 'textbee.device_id' => 'test-device']);
-    app(SurveillanceSms::class)->saveSettings([
-        'enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false,
-    ]);
     Http::preventStrayRequests();
     Http::fake();
     app(SurveillanceEngine::class)->run('scheduled');
     app(SurveillanceEngine::class)->run('scheduled');
-    QueueFacade::assertPushed(SendSurveillanceSms::class, $expectedMessages);
+    QueueFacade::assertNotPushed(SendSurveillanceSms::class);
     Http::assertNothingSent();
 })->with(['ordinary monitoring' => [1, 0], 'significant increase' => [10, 1]]);
 
@@ -858,12 +854,11 @@ it('expires rolling cases without new consultations and retains the investigatio
         ->and($alert->fresh()->peak_count)->toBe(10)->and(SurveillanceAlert::count())->toBe(1);
 });
 
-it('updates ongoing monitoring and peak counts without another initial SMS and remembers overlapping case chains', function () {
+it('updates ongoing monitoring and peak counts without sending SMS and remembers overlapping case chains', function () {
     QueueFacade::fake();
     Http::preventStrayRequests();
     simulatedSurveillanceBaseline();
     config(['textbee.enabled' => true, 'textbee.api_key' => 'test-key', 'textbee.device_id' => 'test-device']);
-    app(SurveillanceSms::class)->saveSettings(['enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false]);
     $engine = app(SurveillanceEngine::class);
     $engine->run();
     $alert = SurveillanceAlert::sole();
@@ -880,16 +875,15 @@ it('updates ongoing monitoring and peak counts without another initial SMS and r
     expect($alert->fresh()->latest_monitoring['observed'])->toBe(12)
         ->and($alert->fresh()->snapshot)->toBe($snapshot)->and($alert->fresh()->sms_notification)->toBe($sms)
         ->and(SurveillanceAlert::count())->toBe(1);
-    QueueFacade::assertPushed(SendSurveillanceSms::class, 1);
+    QueueFacade::assertNotPushed(SendSurveillanceSms::class);
     Http::assertNothingSent();
 });
 
-it('allows a disjoint new incident and its initial SMS while the old investigation remains open', function () {
+it('allows a disjoint new incident without sending SMS while the old investigation remains open', function () {
     QueueFacade::fake();
     Http::preventStrayRequests();
     simulatedSurveillanceBaseline();
     config(['textbee.enabled' => true, 'textbee.api_key' => 'test-key', 'textbee.device_id' => 'test-device']);
-    app(SurveillanceSms::class)->saveSettings(['enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false]);
     $engine = app(SurveillanceEngine::class);
     $engine->run();
     $old = SurveillanceAlert::sole();
@@ -900,7 +894,7 @@ it('allows a disjoint new incident and its initial SMS while the old investigati
     $engine->run();
     expect(SurveillanceAlert::count())->toBe(2)->and($old->fresh()->latest_monitoring['observed'])->toBe(0)
         ->and($old->fresh()->status)->toBe('New');
-    QueueFacade::assertPushed(SendSurveillanceSms::class, 2);
+    QueueFacade::assertNotPushed(SendSurveillanceSms::class);
     Http::assertNothingSent();
 });
 
@@ -1019,7 +1013,6 @@ it('stores historical replay results without changing live incidents freshness o
     Http::preventStrayRequests();
     simulatedSurveillanceBaseline();
     config(['textbee.enabled' => true, 'textbee.api_key' => 'test-key', 'textbee.device_id' => 'test-device']);
-    app(SurveillanceSms::class)->saveSettings(['enabled' => true, 'mode' => 'Test', 'cho' => '+639171234567', 'test' => '+639181234567', 'authorized' => false]);
     $this->artisan('surveillance:detect', ['--at' => CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s\Z')])->assertSuccessful();
     $replay = SurveillanceRun::sole();
     expect($replay->is_replay)->toBeTrue()->and($replay->results()->sole()->outcome)->toBe('Alert')->and(SurveillanceAlert::count())->toBe(0);
@@ -1030,7 +1023,7 @@ it('stores historical replay results without changing live incidents freshness o
     app(SurveillanceEngine::class)->run('console', CarbonImmutable::now('UTC')->subMinute());
     expect($alert->fresh()->latest_monitoring)->toBe($monitoring);
     Livewire::test(SyndromicSurveillance::class)->assertViewHas('successfulDetection', fn ($saved) => $saved->id === $live->id);
-    QueueFacade::assertPushed(SendSurveillanceSms::class, 1);
+    QueueFacade::assertNotPushed(SendSurveillanceSms::class);
     Http::assertNothingSent();
 });
 
