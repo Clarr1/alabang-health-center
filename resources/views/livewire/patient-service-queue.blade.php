@@ -7,7 +7,6 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
-            <button type="button" x-on:click="queueOpen = !queueOpen" x-bind:aria-expanded="queueOpen || ! $wire.queueId" aria-controls="service-patient-selection" class="patient-button bg-white text-xs">{{ $service }} queue</button>
             @if ($selectedQueue)<span class="inline-flex items-center gap-1.5 rounded-full bg-[#fff2f7] px-3 py-2 text-[10px] font-medium text-[#a33864]"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $readOnly ? 'Completed' : 'Unsaved' }}</span>@endif
         </div>
     </div>

@@ -50,10 +50,14 @@ class QueueWorkflow
                     $this->assignmentMessages(),
                 )->validate();
 
-                PatientInformation::query()->whereKey($patientId)->lockForUpdate()->firstOrFail();
+                $patient = PatientInformation::query()->whereKey($patientId)->lockForUpdate()->firstOrFail();
 
                 if (Queue::where('patient_id', $patientId)->whereDate('queue_date', $date)->whereNotIn('status', Queue::TERMINAL_STATUSES)->exists()) {
                     throw ValidationException::withMessages(['queue' => 'This patient already has an active queue entry today.']);
+                }
+
+                if ($patient->status !== 'Active') {
+                    throw ValidationException::withMessages(['selectedPatientId' => 'Only active registered patients can be assigned to the queue.']);
                 }
 
                 $queueNumber = max((int) $queueDay->last_number, (int) Queue::where('queue_date', $date)->max('queue_number')) + 1;

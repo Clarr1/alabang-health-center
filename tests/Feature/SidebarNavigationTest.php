@@ -113,7 +113,7 @@ it('expands the active group and keeps standalone routes outside the dropdowns',
     'follow-ups' => ['follow-ups.index', 'medical'],
     'dashboard' => ['dashboard', null],
     'queue' => ['queues.index', null],
-    'vital signs' => ['patient.vital-signs-form', 'patient-management'],
+    'vital signs' => ['patient.vital-signs-form', 'medical'],
     'users' => ['users-roles.index', null],
 ]);
 
@@ -133,7 +133,7 @@ it('retains the requested child order and existing standalone navigation positio
     preg_match('/<nav[^>]*aria-label="Main navigation".*?<\/nav>/s', $response->getContent(), $navigation);
     $previousPosition = -1;
     foreach (['Dashboard', 'Patient Management', 'Patient Record', 'Patient Registration',
-        'Vital Signs', 'Medical', 'Medical Records', 'Doctor&#039;s Consultation', 'Follow-ups', 'Queue Management', 'Users &amp; Roles'] as $label) {
+        'Medical', 'Vital Signs', 'Medical Records', 'Doctor&#039;s Consultation', 'Follow-ups', 'Queue Management', 'Users &amp; Roles'] as $label) {
         $position = strpos($navigation[0], 'aria-label="'.$label.'"');
         expect($position)->not->toBeFalse()->toBeGreaterThan($previousPosition);
         $previousPosition = $position;
@@ -142,7 +142,7 @@ it('retains the requested child order and existing standalone navigation positio
 
 it('hides the medical group when all medical navigation abilities are denied', function () {
     $this->actingAs(User::factory()->create(['role' => 'Admin']));
-    foreach (['medical-records-view', 'queue-consult', 'follow-ups-manage', 'diagnoses-manage'] as $ability) {
+    foreach (['medical-records-view', 'queue-consult', 'follow-ups-manage', 'diagnoses-manage', 'queue-vitals'] as $ability) {
         Gate::define($ability, fn (User $user): bool => false);
     }
     $this->get(route('dashboard'))->assertOk()->assertDontSee('data-sidebar-group="medical"', false)
@@ -182,7 +182,7 @@ it('highlights only vital signs when recording a queue assessment', function () 
         'queue_id' => $queue->queue_id,
         'patient_id' => $queue->patient_id,
     ]))->assertOk()->assertSee('Vital signs assessment')
-        ->assertSee('data-sidebar-group="patient-management" data-active="true"', false);
+        ->assertSee('data-sidebar-group="medical" data-active="true"', false);
 
     preg_match('/<aside[^>]*id="app-sidebar".*?<\/aside>/s', $response->getContent(), $sidebar);
     preg_match('/<a[^>]*aria-label="Vital Signs"[^>]*>/', $sidebar[0], $activeLink);

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PatientInformation;
 use Carbon\Carbon;
+use Illuminate\Validation\ValidationException;
 use SimpleSoftwareIO\QrCode\Generator;
 
 class PatientCard
@@ -12,12 +13,34 @@ class PatientCard
 
     public const HEIGHT_MM = 53.98;
 
+    public function qrPayload(PatientInformation $patient): string
+    {
+        $identifier = 'AHC:patient:'.$patient->patient_id;
+
+        return $identifier.':'.hash_hmac('sha256', $identifier, config('app.key'));
+    }
+
+    public function resolveQrPatient(string $payload): PatientInformation
+    {
+        if (strlen($payload) > 128 || ! preg_match('/\AAHC:patient:([1-9][0-9]{0,19}):([a-f0-9]{64})\z/', $payload, $matches)
+            || ! hash_equals(hash_hmac('sha256', 'AHC:patient:'.$matches[1], config('app.key')), $matches[2])) {
+            throw ValidationException::withMessages(['qr' => 'Invalid QR code. Scan a current healthcare ID card; older unsigned cards must be reprinted.']);
+        }
+
+        $patient = PatientInformation::find($matches[1]);
+        if ($patient === null) {
+            throw ValidationException::withMessages(['qr' => 'Invalid QR code. No registered patient matches this card.']);
+        }
+
+        return $patient;
+    }
+
     /** @return array{patient: PatientInformation, familyNumber: ?string, fullName: string, birthdate: string, qrCode: string, logos: array<string, string>} */
     public function data(PatientInformation $patient): array
     {
         $familyNumber = $patient->household()->value('family_number');
         $qrCode = (new Generator)->format('svg')->size(240)->margin(4)
-            ->errorCorrection('M')->generate((string) $patient->patient_id);
+            ->errorCorrection('M')->generate($this->qrPayload($patient));
 
         $logos = [];
 

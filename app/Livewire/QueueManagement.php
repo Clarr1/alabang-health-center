@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\Household;
 use App\Models\PatientInformation;
 use App\Models\Queue;
+use App\Services\PatientCard;
 use App\Services\QueueWorkflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,6 +14,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -42,6 +44,80 @@ class QueueManagement extends Component
     #[Locked]
     public ?int $selectedPatientId = null;
 
+    #[Locked]
+    public string $scanState = 'Ready to Scan';
+
+    #[Locked]
+    public ?int $scanPatientId = null;
+
+    #[Locked]
+    public ?int $scanQueueId = null;
+
+    public function scanQr(string $payload): void
+    {
+        Gate::authorize('queue-register');
+        $this->resetErrorBag();
+        $this->reset('scanPatientId', 'scanQueueId', 'selectedPatientId', 'patientSearch');
+        unset($this->selectedPatient, $this->scanPatient, $this->scanQueue);
+
+        try {
+            $patient = app(PatientCard::class)->resolveQrPatient($payload);
+            if ($patient->status !== 'Active') {
+                throw ValidationException::withMessages(['selectedPatientId' => 'Only active registered patients can be assigned to the queue.']);
+            }
+        } catch (ValidationException $exception) {
+            $this->scanState = isset($exception->errors()['qr']) ? 'Invalid QR Code' : 'Patient Ineligible';
+            $this->setErrorBag($exception->validator->errors());
+
+            return;
+        }
+
+        $this->selectPatient($patient->patient_id);
+        $this->scanPatientId = $patient->patient_id;
+        $this->scanState = 'Patient Identified';
+        $this->selectedService = '';
+        $this->redirect(URL::temporarySignedRoute('queues.index', now()->addMinutes(5), [
+            'patient' => $patient->patient_id,
+            'source' => 'qr',
+            'staff' => auth()->id(),
+        ]).'#queue-patient-assignment', navigate: true);
+    }
+
+    #[Computed]
+    public function scanPatient(): ?PatientInformation
+    {
+        Gate::authorize('queue-register');
+
+        return $this->scanPatientId === null ? null : PatientInformation::with('household')->find($this->scanPatientId);
+    }
+
+    #[Computed]
+    public function scanQueue(): ?Queue
+    {
+        Gate::authorize('queue-register');
+
+        return $this->scanQueueId === null ? null : Queue::find($this->scanQueueId);
+    }
+
+    private function assignmentFailed(bool $findExisting = true): void
+    {
+        if ($this->scanPatientId !== $this->selectedPatientId || $this->scanPatientId === null) {
+            return;
+        }
+
+        $this->scanState = 'Assignment Failed';
+        if (! $findExisting) {
+            return;
+        }
+
+        $existing = Queue::where('patient_id', $this->scanPatientId)
+            ->whereDate('queue_date', now('Asia/Manila')->toDateString())
+            ->whereNotIn('status', Queue::TERMINAL_STATUSES)->first();
+        $this->scanQueueId = $existing?->queue_id;
+        $this->scanState = $existing ? 'Patient Already Queued' : 'Assignment Failed';
+        unset($this->scanQueue);
+    }
+
     public function mount(): void
     {
         Gate::authorize('queue-view');
@@ -49,6 +125,24 @@ class QueueManagement extends Component
         $this->patientSearch = (string) request()->query('patient', '');
         $requestedStatus = request()->query('status', '');
         $this->status = in_array($requestedStatus, Queue::STATUSES, true) ? $requestedStatus : '';
+
+        if (request()->query('source') === 'qr') {
+            Gate::authorize('queue-register');
+            abort_unless(request()->hasValidSignature() && (string) request()->query('staff') === (string) auth()->id(), 403);
+            $patient = PatientInformation::findOrFail(request()->query('patient'));
+            abort_unless($patient->status === 'Active', 422, 'Only active registered patients can be assigned to the queue.');
+            $this->selectPatient($patient->patient_id);
+            $this->scanPatientId = $patient->patient_id;
+            $this->selectedService = '';
+            $existing = $this->selectedActiveQueue;
+            $this->scanQueueId = $existing?->queue_id;
+            $this->scanState = $existing ? 'Patient Already Queued' : 'Patient Identified';
+            if ($existing !== null) {
+                $this->addError('queue', 'This patient already has an active queue entry today.');
+            }
+
+            return;
+        }
 
         if (ctype_digit($this->patientSearch) && Gate::allows('queue-register')) {
             $this->selectPatient((int) $this->patientSearch);
@@ -67,18 +161,21 @@ class QueueManagement extends Component
     {
         Gate::authorize('queue-register');
         PatientInformation::findOrFail($patientId);
+        $this->reset('scanPatientId', 'scanQueueId', 'scanState');
+        unset($this->scanPatient, $this->scanQueue);
         $this->selectedPatientId = $patientId;
         $this->reset('patientSearch');
         $this->resetErrorBag();
-        unset($this->selectedPatient, $this->patientResults);
+        unset($this->selectedPatient, $this->patientResults, $this->selectedActiveQueue);
     }
 
     public function clearPatient(): void
     {
         Gate::authorize('queue-register');
-        $this->reset('selectedPatientId', 'patientSearch');
+        $this->reset('selectedPatientId', 'patientSearch', 'scanPatientId', 'scanQueueId', 'scanState');
+        unset($this->scanPatient, $this->scanQueue);
         $this->resetErrorBag();
-        unset($this->selectedPatient, $this->patientResults);
+        unset($this->selectedPatient, $this->patientResults, $this->selectedActiveQueue);
     }
 
     public function addPatient(): void
@@ -92,19 +189,28 @@ class QueueManagement extends Component
             $queue = $workflow->addPatient($this->selectedPatientId, $this->selectedService);
         } catch (ValidationException $exception) {
             $this->setErrorBag($exception->validator->errors());
+            $this->assignmentFailed();
 
             return;
         } catch (QueryException $exception) {
             report($exception);
             $this->addError('queue', 'Unable to add this patient to the queue. Please try again.');
+            $this->assignmentFailed(false);
 
             return;
         }
 
         $this->queueDate = $queue->queue_date->toDateString();
+        $selectedService = $this->selectedService;
+        if ($this->scanPatientId === $this->selectedPatientId) {
+            $this->scanQueueId = $queue->queue_id;
+            $this->scanState = 'Successfully Assigned';
+            unset($this->scanQueue);
+        }
         $this->reset('selectedPatientId', 'patientSearch', 'search', 'status', 'service', 'selectedService');
+        $this->selectedService = $selectedService;
         $this->resetPage();
-        unset($this->queues, $this->patientResults, $this->selectedPatient, $this->assignedNumbers, $this->nextQueueNumber);
+        unset($this->queues, $this->patientResults, $this->selectedPatient, $this->selectedActiveQueue, $this->assignedNumbers, $this->nextQueueNumber);
         session()->flash('success', "Patient added successfully. Assigned queue number: {$queue->formattedQueueNumber()}. Service: {$queue->service}.");
     }
 
@@ -112,6 +218,16 @@ class QueueManagement extends Component
     public function selectedPatient(): ?PatientInformation
     {
         return $this->selectedPatientId === null ? null : PatientInformation::find($this->selectedPatientId);
+    }
+
+    #[Computed]
+    public function selectedActiveQueue(): ?Queue
+    {
+        Gate::authorize('queue-register');
+
+        return $this->selectedPatientId === null ? null : Queue::where('patient_id', $this->selectedPatientId)
+            ->whereDate('queue_date', now('Asia/Manila')->toDateString())
+            ->whereNotIn('status', Queue::TERMINAL_STATUSES)->first();
     }
 
     #[Computed]

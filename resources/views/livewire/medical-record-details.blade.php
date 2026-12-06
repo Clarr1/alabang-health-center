@@ -45,14 +45,6 @@
         </div>
     </div>
 
-    @if ($patient->prenatalRecords->contains(fn ($visit) => $visit->digitalPrescription !== null) || $patient->vaccineRecords->contains(fn ($visit) => $visit->digitalPrescription !== null))
-        <section class="patient-card relative mb-5" aria-label="Service prescription history">
-            <h2 class="text-lg font-semibold">Pre-Natal and Vaccine prescriptions</h2>
-            @foreach ($patient->prenatalRecords->concat($patient->vaccineRecords)->sortByDesc('visit_date') as $visit)
-                <x-prescription-links :record="$visit" :allow-addendum="true" />
-            @endforeach
-        </section>
-    @endif
     <section class="patient-card relative mb-5 flex flex-wrap items-center justify-between gap-5 !py-5" aria-label="Patient summary">
         <div class="flex min-w-0 items-center gap-4">
             <x-patient-avatar :sex="$patient->effectiveValue('sex')" class="h-16 w-16 sm:h-20 sm:w-20" />
@@ -159,7 +151,7 @@
                         <h2 id="medical-history-title" class="text-xl font-semibold tracking-tight sm:text-2xl">Medical history</h2>
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
-                        <span class="rounded-full bg-[#f6f7fa] px-4 py-2 text-[11px] font-medium">{{ $patient->medicalRecords->count() }} {{ $patient->medicalRecords->count() === 1 ? 'consultation' : 'consultations' }}</span>
+                        <span class="rounded-full bg-[#f6f7fa] px-4 py-2 text-[11px] font-medium">{{ $encounters->count() }} {{ $encounters->contains(fn ($visit) => ! $visit instanceof \App\Models\MedicalRecord) ? 'encounters' : ($encounters->count() === 1 ? 'consultation' : 'consultations') }}</span>
                     </div>
                 </div>
                 @if ($addendumSuccessMessage)
@@ -170,11 +162,20 @@
                     <span>Original consultations are immutable. Supplementary addendums are shown separately.</span>
                 </p>
                 <div class="mt-6 flex items-center justify-between gap-3">
-                    <h3 class="text-sm font-semibold">Consultations</h3>
+                    <label class="text-sm font-semibold">Service
+                        <select wire:model.live="serviceFilter" class="ml-2 rounded-lg border-line text-sm">
+                            <option value="">All Services</option>
+                            @foreach (\App\Models\Queue::SERVICES as $service)<option value="{{ $service }}">{{ $service }}</option>@endforeach
+                        </select>
+                    </label>
                     <span class="inline-flex items-center gap-2 text-xs text-muted"><svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16m-3-3 3 3 3-3m3-12h7m-7 5h5m-5 5h3"/></svg>Newest first</span>
                 </div>
                 <div class="mt-6 space-y-6">
-                    @forelse (($fullHistory ? $patient->medicalRecords : $patient->medicalRecords->take(1)) as $record)
+                    @forelse ($visibleEncounters as $record)
+                        @if (! $record instanceof \App\Models\MedicalRecord)
+                            @include('medical-records.service-history-entry', ['record' => $record])
+                            @continue
+                        @endif
                         <article wire:key="consultation-row-{{ $record->medical_record_id }}" aria-labelledby="consultation-title-{{ $record->medical_record_id }}" class="min-w-0 space-y-5">
                             <div class="overflow-hidden rounded-xl border border-line bg-white">
                                 <div class="p-4 sm:p-5">
@@ -188,6 +189,7 @@
                                                 @endif
                                             </div>
                                             <div class="min-w-0 pt-1">
+                                                <p class="mb-2 text-xs font-semibold text-muted">Doctor's Consultation @if ($record->queue) &middot; Queue {{ $record->queue->formattedQueueNumber() }} @endif</p>
                                                 <h4 id="consultation-title-{{ $record->medical_record_id }}" class="break-words text-lg font-semibold leading-snug sm:text-xl">{{ filled($record->effectiveValue('diagnosis')) ? $record->effectiveValue('diagnosis') : 'Not provided.' }}</h4>
                                                 <p class="mt-2 text-xs leading-relaxed text-muted">{{ $record->handledBy?->name ?: 'Not provided.' }} &middot; Saved {{ $record->created_at?->timezone('Asia/Manila')->format('d M Y') ?: 'Not provided.' }}</p>
                                             </div>
@@ -499,7 +501,7 @@
                 @endif
             @endif
 
-            @foreach ($patient->medicalRecords as $record)
+            @foreach ($visibleEncounters->whereInstanceOf(\App\Models\MedicalRecord::class) as $record)
                 @php $vitalSign = $record->vitalSign; @endphp
                 <div x-data="{ open: false }"
                      x-on:open-consultation-modal.window="if ($event.detail.id === {{ $record->medical_record_id }}) { open = true }"
@@ -548,17 +550,17 @@
                                             'Recording date' => $vitalSign?->recorded_at?->timezone('Asia/Manila')->format('M j, Y'),
                                             'Recording time' => $vitalSign?->recorded_at?->timezone('Asia/Manila')->format('g:i A'),
                                             'Recorded by' => $vitalSign?->recordedBy?->name,
-                                            'Blood pressure' => filled($vitalSign?->blood_pressure) ? $vitalSign->blood_pressure.' mmHg' : null,
-                                            'Temperature' => $vitalSign?->temperature !== null ? $vitalSign->temperature.' °C' : null,
-                                            'Pulse rate' => $vitalSign?->pulse_rate !== null ? $vitalSign->pulse_rate.' bpm' : null,
-                                            'Respiratory rate' => $vitalSign?->respiratory_rate !== null ? $vitalSign->respiratory_rate.' breaths/min' : null,
-                                            'Height' => $vitalSign?->height !== null ? $vitalSign->height.' cm' : null,
-                                            'Weight' => $vitalSign?->weight !== null ? $vitalSign->weight.' kg' : null,
-                                            'BMI' => $vitalSign?->bmi,
-                                            'Oxygen saturation (%)' => $vitalSign?->oxygen_saturation,
-                                            'Waistline (cm)' => $vitalSign?->waistline,
-                                            'Nutritional Status' => $vitalSign?->nutritional_status,
-                                            'Nutrition assessment method' => $vitalSign?->nutrition_assessment_method,
+                                            'Blood pressure' => filled($record->effectiveValue('vital_signs.blood_pressure', $vitalSign?->blood_pressure)) ? $record->effectiveValue('vital_signs.blood_pressure', $vitalSign?->blood_pressure).' mmHg' : null,
+                                            'Temperature' => $record->effectiveValue('vital_signs.temperature', $vitalSign?->temperature) !== null ? $record->effectiveValue('vital_signs.temperature', $vitalSign?->temperature).' °C' : null,
+                                            'Pulse rate' => $record->effectiveValue('vital_signs.pulse_rate', $vitalSign?->pulse_rate) !== null ? $record->effectiveValue('vital_signs.pulse_rate', $vitalSign?->pulse_rate).' bpm' : null,
+                                            'Respiratory rate' => $record->effectiveValue('vital_signs.respiratory_rate', $vitalSign?->respiratory_rate) !== null ? $record->effectiveValue('vital_signs.respiratory_rate', $vitalSign?->respiratory_rate).' breaths/min' : null,
+                                            'Height' => $record->effectiveValue('vital_signs.height', $vitalSign?->height) !== null ? $record->effectiveValue('vital_signs.height', $vitalSign?->height).' cm' : null,
+                                            'Weight' => $record->effectiveValue('vital_signs.weight', $vitalSign?->weight) !== null ? $record->effectiveValue('vital_signs.weight', $vitalSign?->weight).' kg' : null,
+                                            'BMI' => $record->effectiveValue('vital_signs.bmi', $vitalSign?->bmi),
+                                            'Oxygen saturation (%)' => $record->effectiveValue('vital_signs.oxygen_saturation', $vitalSign?->oxygen_saturation),
+                                            'Waistline (cm)' => $record->effectiveValue('vital_signs.waistline', $vitalSign?->waistline),
+                                            'Nutritional Status' => $record->effectiveValue('vital_signs.nutritional_status', $vitalSign?->nutritional_status),
+                                            'Nutrition assessment method' => $record->effectiveValue('vital_signs.nutrition_assessment_method', $vitalSign?->nutrition_assessment_method),
                                         ] as $label => $value)
                                             <div>
                                                 <dt class="font-medium text-muted">{{ $label }}</dt>

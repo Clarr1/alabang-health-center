@@ -54,7 +54,8 @@
                 'respiratory_rate' => ['Respiratory rate', ' breaths/min'], 'oxygen_saturation' => ['Oxygen saturation', ' %'],
                 'waistline' => ['Waistline', ' cm'],
             ] as $key => [$label, $unit]) {
-                if (filled($vital->{$key})) { $measurements[$label] = $vital->{$key}.$unit; }
+                $value = $record->effectiveValue('vital_signs.'.$key, $vital->{$key});
+                if (filled($value)) { $measurements[$label] = $value.$unit; }
             }
         @endphp
         @if ($measurements !== [])
@@ -82,6 +83,19 @@
         <p><strong>{{ $appointment->scheduled_at?->timezone('Asia/Manila')->format('d M Y, h:i A') ?: 'Date not recorded' }}</strong>@if (filled($appointment->status)) | {{ $appointment->status }}@endif</p>
         @if (filled($appointment->purpose))<div class="field-label">Purpose</div><div class="value">{{ $appointment->purpose }}</div>@endif
         @if (filled($appointment->internal_notes))<div class="field-label">Staff notes</div><div class="value">{{ $appointment->internal_notes }}</div>@endif
+    @endif
+    @if ($record->addendums->isNotEmpty())
+        <h2>Addendums and correction history</h2>
+        @foreach ($record->addendums as $addendum)
+            <h3>{{ ucfirst($addendum->addendum_type) }} | {{ ucfirst($addendum->status) }}</h3>
+            <p>{{ $addendum->author?->name }} | {{ $addendum->created_at?->format('d M Y') }}</p>
+            <div class="value">{{ $addendum->content }}</div>
+            @if ($addendum->addendum_type === 'correction')
+                <p>{{ $addendum->corrected_field_label }}</p>
+                <p>Original: {{ $addendum->original_value }}</p>
+                <p>{{ $addendum->status === 'approved' ? 'Approved correction' : 'Proposed correction' }}: {{ $addendum->corrected_value }}</p>
+            @endif
+        @endforeach
     @endif
 </body>
 </html>

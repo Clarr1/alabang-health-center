@@ -1,0 +1,760 @@
+ALABANG HEALTH CENTER — DATABASE AUDIT
+Audit date: 6 December 2026 (Asia/Manila)
+
+DECISION AND CLEANUP PROPOSAL
+
+No live database structures or records were changed. No removal met the evidence
+threshold for safe cleanup. The proposal is Keep for required structures and
+Review for legacy candidates; there are no unconditional Remove or Archive actions.
+Existing working-tree application changes were preserved.
+
+The connected application database is MySQL, alabang-health-center. Laravel is
+13.35.0, Livewire 3.8.10, Pest 5.1.4, and Pint 1.32.0. The configured cache,
+session, and queue drivers all use the database. The application has 47 tables.
+The server-wide db:show output also included separate demo, verification, and
+administration schemas; its 331-table total is NOT the application table count.
+Those other databases were not audited or modified.
+
+Exclusive primary classifications:
+  A Actively used application tables: 30
+  B Potentially unused, origin unclassified: 0
+  C Proven redundant/duplicate tables: 0
+  D Legacy tables without current repository runtime references: 3
+  E Required infrastructure, authentication, and audit tables: 14
+  Total: 47
+There are three potentially unused candidates, counted in D rather than counted
+twice. surveillance_intakes has a legacy origin but is counted in A because the
+current detection engine still queries it. Infrastructure classification takes
+precedence over application usage; audit tables are active and required.
+
+SCOPE AND EVIDENCE
+
+Inspected the active schema, exact table counts, every column, index and foreign
+key; current migration sources and the migration ledger; models and relationship
+definitions; routes, Livewire components, controllers, services, observers,
+commands, jobs, seeders, factories, tests, reports and export implementations.
+The detailed inventory below includes source references and all schema metadata.
+No .ai/rules directory exists in this checkout. Installed package versions were
+confirmed with composer show --direct. No dependencies were changed.
+
+Live integrity checks used a read-only transaction. Initial table counts were
+collected individually and are observations, not a frozen backup: the existing
+scheduler and queue worker were running independently. No patient names, clinical
+payloads, notification recipients, credentials or queued-job contents were dumped.
+The JSON evidence contains aggregate counts and schema metadata only.
+
+This is a repository and connected-database audit. Database query-history logging,
+external ETL/report consumers, other deployed versions, and other installations
+were not available for verification. Their absence cannot be inferred from a
+repository search. Empty tables alone do not establish safe removability.
+
+LEGACY STRUCTURE PROPOSALS
+
+1. syndrome_training_examples — Review; 0 rows.
+Original purpose: reviewed complaint/syndrome examples for an older classifier.
+Current usage: no runtime model, relationship, raw query, command, job, report,
+factory or seeder reference found in this checkout. FK reviewed_by -> users;
+no incoming FK found in the connected server's metadata.
+Origin: removed migration 2026_11_09_084111_create_syndromic_surveillance_tables,
+retrieved from Git commit 66504ae; its execution remains in the live ledger.
+Reason to consider retirement: current classifier uses versioned syndrome rules,
+and fresh current migrations do not create this table.
+Risk: external/older classifier workflows and protected surveillance provenance
+cannot be ruled out across deployments. Preserve until ownership/retirement is
+confirmed. A future removal must refuse populated tables and be reversible at
+the schema level; restoring a schema never restores deleted records.
+
+2. syndrome_models — Review; 0 rows.
+Original purpose: versioned serialized classifier artifacts, metrics and approval.
+No current repository runtime reference found. FK approved_by -> users; incoming
+FK surveillance_intakes.syndrome_model_id -> syndrome_models.id. Same historical
+migration as item 1. The rule engine is a replacement implementation, not proof
+that every older model consumer is retired. Do not drop: the remaining intake
+schema depends on it, and approved model provenance is surveillance evidence.
+
+3. surveillance_deliveries — Review; 0 rows.
+Original purpose: per-alert/channel/recipient delivery deduplication and attempt
+history. FK surveillance_alert_id -> surveillance_alerts; no incoming FK found.
+Same historical migration as item 1. No current repository runtime reference
+found. Current email attempts are encrypted in surveillance_alerts.email_notifications;
+retired SEW SMS fields and compatibility jobs remain intentionally preserved.
+Risk: notification accountability, other installations' historical deliveries,
+and external delivery workers. The explicit protection for historical SMS/email
+logs takes precedence. Do not remove merely because email implementation changed.
+
+4. surveillance_intakes — Keep; 0 rows.
+Original purpose: older intake/residency/synthetic classification workflow.
+FKs -> queues, patient_information, users and syndrome_models; queue_id is unique.
+Same historical migration as item 1. Current SurveillanceEngine excludes synthetic
+intakes from eligible encounters when this table exists; SurveillanceTestDataset
+also inspects it during fixture dependency checks. A regression test exercises
+the exclusion. Dropping this table could change detection eligibility. It is
+not unused even though there is no dedicated Eloquent model and no current rows.
+
+5. patient_information.alabang_residency — Review; 1,021 stored values, all Unknown.
+Original legacy residency label from the historical migration above. No current
+application reference found. Current verified-residence fields have different
+semantics. Fresh current schema omits it. Do not infer residency, overwrite
+clinical/patient data, or remove a patient field without resolving provenance
+and the user's explicit protection for patient information.
+
+6. patient_information.age — Keep for now; 28 non-null stored values.
+Current model derives age from birthdate and ignores legacy age writes; the
+column remains in current migrations. Values may be historical snapshots. A
+removal would modify protected patient schema and is outside safe cleanup.
+
+No tables are proposed for automatic removal. No historical archive was created:
+no populated legacy table was proven retired, and active evidence stays in place.
+
+RELATIONSHIPS AND DATA INTEGRITY
+
+All declared foreign keys were checked for non-null child keys with no parent:
+zero orphans. No incoming FK from another database was found. The active schema
+has no database triggers, views, stored routines, or scheduled database events.
+This does not prove absence of external application consumers.
+
+Additional aggregate checks found zero:
+  - Patient mismatches between queues and vital/consultation/prenatal/vaccine rows.
+  - Consultation-to-vital patient or non-null encounter/queue mismatches.
+  - Consultation/prenatal/vaccine rows assigned to the wrong queue service.
+  - Completed queues without their corresponding service record.
+  - Follow-up-to-consultation patient mismatches.
+  - Addendum-to-consultation or addendum-to-prescription-origin patient mismatches.
+  - Vaccine-dose-to-vaccine-visit patient mismatches.
+  - Clinical-audit-to-queue patient mismatches.
+  - Prescriptions with zero or multiple origin-encounter columns populated.
+  - Queue-day counters behind assigned numbers or duplicate active patient/day groups.
+  - Non-null session/audit actor IDs with no matching user.
+
+Review findings, left unchanged:
+  - 59 patients have no household_id. These are missing optional associations,
+    not broken foreign keys. Family Numbers are unique on households; no family
+    membership can safely be reconstructed from names or addresses alone.
+  - 58 patients lack a patient_profiles row. Legacy/incomplete registration is
+    possible; this is not evidence that the table is unnecessary.
+  - 3 consultations and 12 vital rows have null queue_id, allowed for historical
+    standalone records. All consultations have a vital reference. Do not invent
+    encounter links or make these columns non-null without reconciling history.
+
+Clinical parent relationships generally use RESTRICT. Some clinician/approval/
+assignment references use SET NULL (see exact FK list below); they can lose actor
+links if users are deleted. Existing account management deactivates users, and
+ProfileController rejects account deletion. Preserve that behavior. No cascade
+deletion rule was introduced or relaxed.
+
+Prescription origin exclusivity and same-patient cross-table associations rely
+partly on application validation, not composite foreign keys or an exclusive-
+origin database CHECK. Current data passes the checks above. Direct SQL/imports
+can bypass model validation. Consider separate hardening with agreed import
+requirements; do not retrofit constraints over clinical data during cleanup.
+
+Snapshots and overlapping-looking structures are intentional:
+  - audit_logs, patient_profile_audits, clinical_record_audits and surveillance_events
+    record different accountability events; none is a duplicate audit table.
+  - Patient profiles describe registration; prenatal/vaccine rows describe visits;
+    immunization_doses records administrations/corrections. Do not merge them.
+  - Text diagnoses/prescriptions, pivot symptom_name, clinician names, visit patient
+    snapshots, alert snapshots and result calculations preserve historical wording
+    and evidence alongside current catalogs/structured records.
+  - Addendums retain original values and are immutable; they do not justify
+    overwriting or removing original clinical fields.
+  - surveillance_result_cases and syndrome_rule_symptoms are active pivots without
+    dedicated models. queue_days supports locked, sequential number allocation.
+  - RBAC is implemented by users.role and application Gates, not missing role/
+    permission pivot tables. No replacement RBAC tables are needed for this audit.
+
+INDEXES, PERFORMANCE AND SCHEMA DRIFT
+
+No exact duplicate indexes or full left-prefix index pairs were found in the
+active schema. Distinct unique/non-unique constraints and generated columns were
+preserved. queues.active_patient_id enforces active patient/day uniqueness;
+surveillance_results.chart_summary is a generated projection used by the UI.
+Do not treat either as a redundant copy of another column.
+
+The current migration files number 40 and all are recorded as applied. The live
+ledger contains 42 entries, including two whose source files are absent:
+  2026_11_09_084111_create_syndromic_surveillance_tables
+  2026_12_04_060009_add_patient_service_routing
+Do not delete those ledger rows or rewrite executed migrations. The later routing
+removal migration already ran; service_intakes, service_clinical_records and
+pregnancy_episodes are absent. Its guards protect populated legacy routing data;
+its down() intentionally does not recreate the discarded unused schema.
+
+Current migrations produce 43 tables on isolated SQLite. The live database's four
+additional tables and alabang_residency column are the known historical drift.
+No current-schema columns are missing in live. Column nullability agrees across
+shared tables. Type, generated-expression and implicit FK-index differences across
+MySQL and SQLite must not be interpreted as application drift without same-engine
+verification. MySQL creates supporting FK indexes that SQLite does not.
+
+One actionable index discrepancy: live surveillance_alerts lacks the status index
+created by the fresh migration branch. The historical-alert branch explains why.
+EXPLAIN confirms a table scan for a status filter (only seven rows currently).
+Recommendation: evaluate a separate additive, guarded migration as alert volume
+grows. This is not an unnecessary-index removal and no live DDL was performed.
+
+The engine filters consultation_date, which has no index; EXPLAIN uses a primary
+index scan. It also orders/chunks by medical_record_id and uses date predicates,
+so a useful index requires workload measurement and query-plan validation rather
+than blindly indexing a column. The latest completed-run query currently uses a
+reverse primary scan with LIMIT 1. No speculative indexes were added.
+
+The largest table is surveillance_results: approximately 6.17 GB of data and
+2.62 MB of indexes reported by the engine at inspection. Its 18,621 rows contain
+protected calculation history. Size is not evidence of redundancy. Retention,
+compression or calculation-format changes require a separate preservation and
+reproducibility design. No results, classifications or case pivots were pruned.
+
+Non-database code observation: app/Models/VitalSigns.php declares the same
+App\Models\VitalSign class as VitalSign.php rather than a separate model. Runtime
+uses the correctly named file. This is a duplicate source artifact, not a second
+table; it was left unchanged because this audit introduced no application changes.
+
+CLEANUP PERFORMED AND PRESERVATION
+
+Tables removed: none. Columns removed: none. Indexes/constraints changed: none.
+Migrations created: none. Models/references/seeders/factories changed: none.
+Patient, family, queue, clinical, prescription, follow-up, correction, audit,
+notification and surveillance history were preserved: the audit issued no live
+INSERT/UPDATE/DELETE or DDL. Existing independent workers were not stopped, so
+normal application activity may have increased counts during the audit.
+
+No destructive reset command was issued. Migration validation used ordinary
+forward migrate on a newly created temporary SQLite file, then a second migrate
+which reported Nothing to migrate. Tests use a temporary bootstrap marking that
+already migrated test database ready, avoiding RefreshDatabase's reset path.
+No repository test/bootstrap file was changed. This does not validate a fresh
+MySQL installation or simulate a live upgrade from every historical schema.
+
+TEST RESULTS
+Final targeted run: 461 passed, 4 failed; 3,466 assertions; 198.10 seconds.
+The process used PHP memory_limit=512M and PAO_DISABLE=1. The first attempt at
+128 MB aborted during Dompdf rendering; that attempt has no reliable final total.
+The higher-memory rerun completed, including PDF/report checks. No permanent
+PHP configuration, application source or tests were edited.
+
+The following existing feature files were executed (tests/Feature/):
+  PatientRegistrationProfileTest.php
+  FamilyRecordsTest.php
+  QueueVisitIntegrationTest.php
+  SharedVitalSignsWorkflowTest.php
+  IndividualTreatmentRecordTest.php
+  PatientServiceClinicalTest.php
+  UnifiedMedicalHistoryTest.php
+  MedicalRecordAddendumTest.php
+  DigitalPrescriptionTest.php
+  ServicePrescriptionTest.php
+  FollowUpsTest.php
+  AuditLogsTest.php
+  SyndromicSurveillanceTest.php
+  UsersRolesTest.php
+  RoleAccessTest.php
+  ReportsAnalyticsTest.php
+  PatientMedicalRecordPdfTest.php
+  PatientServiceRoutingRemovalTest.php
+  SurveillanceMigrationTest.php
+
+All failures occurred in FamilyRecordsTest:
+  - "preselects and retains the existing household when registering additional
+    family members" (line 203): unexpected emergency_contact_first_name and
+    emergency_contact_last_name validation errors.
+  - "rejects attempts to create or select a different household in add member
+    mode" (three dataset cases): expected householdId validation error absent.
+The family-registration fixtures omit required structured emergency-contact
+names. Those errors can prevent the later household checks from being reached.
+These are observed failures in the current workspace, with no audit code/schema
+change applied. They remain unresolved; neither the feature suite nor family
+registration should be reported fully green. Other files in this targeted run
+passed. Existing upgrade-preservation and refusal-to-drop-populated-routing
+checks passed, as did the legacy-surveillance preservation test.
+
+Reproduction for the targeted run: create an empty temporary SQLite file, set
+APP_ENV=testing, DB_CONNECTION=sqlite, DB_DATABASE to that file, DB_URL empty,
+CACHE_STORE=array, SESSION_DRIVER=array, QUEUE_CONNECTION=sync, MAIL_MAILER=array;
+run php artisan migrate --no-interaction. Use a temporary Pest bootstrap requiring
+vendor/autoload.php and setting RefreshDatabaseState::$migrated=true, then run
+php -d memory_limit=512M vendor/bin/pest --bootstrap <temporary-bootstrap> --compact
+with the 19 file paths above. PAO_DISABLE=1 exposes incremental test output.
+This avoids the normal RefreshDatabase reset path and never targets the live DB.
+
+Not executed: full suite, browser/manual workflows, a fresh MySQL installation,
+MySQL concurrency tests, external integrations, or replay of every prior schema
+version. No cleanup upgrade was introduced or applied. Resolve the four family
+registration test failures before treating the broad regression suite as green.
+
+DETAILED TABLE INVENTORY AND SCHEMA EVIDENCE
+The generated appendix follows. Counts are the initial per-table observations.
+Each dependency includes the actual delete policy; inbound dependencies are
+listed even for tables without models. Source references are navigation evidence,
+not a substitute for the semantic usage analysis above.
+
+
+AUDIT_LOGS | E Required infrastructure | 2,242 rows | KEEP
+Purpose/current use: Global accountability; AuditLogger, observer, audit screen and report/export actions.
+Models: AuditLog
+Source evidence: app/Livewire/AdminDashboard.php:5; app/Livewire/AuditLogs.php:5; app/Models/AuditLog.php:8; app/Services/AuditLogger.php:5; app/Services/SurveillanceEmail.php:6; tests/Feature/AuditLogsTest.php:4; tests/Feature/MedicalRecordAddendumTest.php:4; tests/Feature/SurveillanceEmailTest.php:8
+Related migration references: database/migrations/2026_11_19_142735_create_audit_logs_table.php:35
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: audit_logs_action_index(action) INDEX; audit_logs_created_at_index(created_at) INDEX; audit_logs_module_index(module) INDEX; audit_logs_record_id_index(record_id) INDEX; audit_logs_record_type_index(record_type) INDEX; audit_logs_user_id_index(user_id) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; user_id bigint unsigned NULL; user_name varchar(255) NOT NULL; action varchar(10) NOT NULL; module varchar(255) NOT NULL; record_type varchar(255) NOT NULL; record_id varchar(255) NULL; record_description varchar(255) NOT NULL; changed_fields text NULL; previous_values text NULL; new_values text NULL; created_at timestamp NOT NULL
+
+CACHE | E Required infrastructure | 8 rows | KEEP
+Purpose/current use: Configured database cache store; framework and application cached values.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Console/Commands/SurveillanceDemo.php:52; config/ai.php:37; config/app.php:114; config/cache.php:45; config/database.php:169
+Related migration references: database/migrations/0001_01_01_000001_create_cache_table.php:32
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: cache_expiration_index(expiration) INDEX; primary(key) PRIMARY
+Columns: key varchar(255) NOT NULL; value mediumtext NOT NULL; expiration bigint NOT NULL
+
+CACHE_LOCKS | E Required infrastructure | 0 rows | KEEP
+Purpose/current use: Database lock store for surveillance detection and scheduled overlap protection.
+Models: No dedicated model; see current use and query references.
+Source evidence: No repository reference located.
+Related migration references: database/migrations/0001_01_01_000001_create_cache_table.php:33
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: cache_locks_expiration_index(expiration) INDEX; primary(key) PRIMARY
+Columns: key varchar(255) NOT NULL; owner varchar(255) NOT NULL; expiration bigint NOT NULL
+
+CLINICAL_RECORD_AUDITS | E Required infrastructure | 53 rows | KEEP
+Purpose/current use: IndividualTreatmentRecord::audit; consultation, export and prescription events.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Services/IndividualTreatmentRecord.php:44; app/Services/SurveillanceTestDataset.php:691; tests/Feature/IndividualTreatmentRecordTest.php:88; tests/Feature/PatientMedicalRecordPdfTest.php:89; tests/Feature/PatientServiceClinicalTest.php:193
+Related migration references: database/migrations/2026_11_15_160001_add_individual_treatment_record_fields.php:42
+Incoming FKs: None.
+Outgoing FKs: clinical_record_audits_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; clinical_record_audits_queue_id_foreign: queue_id -> queues(queue_id), delete restrict, update no action; clinical_record_audits_user_id_foreign: user_id -> users(user_id), delete restrict, update no action
+Indexes: clinical_record_audits_patient_id_created_at_index(patient_id,created_at) INDEX; clinical_record_audits_queue_id_foreign(queue_id) INDEX; clinical_record_audits_user_id_foreign(user_id) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; queue_id bigint unsigned NULL; user_id bigint unsigned NOT NULL; action varchar(255) NOT NULL; details json NOT NULL; created_at timestamp NOT NULL
+
+DIAGNOSES | A Actively used | 19 rows | KEEP
+Purpose/current use: Structured consultation diagnosis catalog and diagnosis administration.
+Models: Diagnosis
+Source evidence: app/Http/Controllers/ReportExportController.php:42; app/Livewire/DiagnosisManagement.php:5; app/Livewire/MedicalRecordDetails.php:287; app/Livewire/MedicalRecordsForm.php:5; app/Models/Diagnosis.php:10; app/Models/MedicalRecord.php:75; app/Providers/AppServiceProvider.php:5; app/Services/AuditLogger.php:6; app/Services/HealthCenterReport.php:17; app/Services/PatientMedicalRecordPdf.php:97; database/factories/DiagnosisFactory.php:5; database/seeders/DiagnosisSeeder.php:5; database/seeders/MedicalRecordSeeder.php:5; database/seeders/SyndromicEarlyWarningSeeder.php:5; resources/views/components/medical-record-details.blade.php:36; resources/views/livewire/diagnosis-management.blade.php:4; resources/views/livewire/medical-record-details.blade.php:528; resources/views/livewire/medical-records-form.blade.php:98; resources/views/livewire/reports-analytics.blade.php:34; tests/Feature/ConsultationQueueTest.php:100; tests/Feature/DiagnosisManagementTest.php:4; tests/Feature/IndividualTreatmentRecordTest.php:6; tests/Feature/ReportsAnalyticsTest.php:100; tests/Feature/SidebarNavigationTest.php:72; tests/Feature/StructuredConsultationTest.php:4; tests/Feature/SyndromicEarlyWarningSeederTest.php:57; tests/Feature/SyntheticPatientWorkflowTest.php:13
+Related migration references: database/migrations/2026_11_08_040801_add_structured_consultation_catalogs.php:62
+Incoming FKs: medical_records.diagnosis_id -> id
+Outgoing FKs: None.
+Indexes: diagnoses_normalized_name_unique(normalized_name) UNIQUE; diagnoses_review_status_index(review_status) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; name varchar(255) NOT NULL; normalized_name varchar(255) NOT NULL; code varchar(50) NULL; description text NULL; is_active tinyint(1) NOT NULL; review_status varchar(20) NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+FAILED_JOBS | E Required infrastructure | 1 rows | KEEP
+Purpose/current use: Laravel failed queue jobs; existing failure retained for investigation.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Services/SurveillanceTestDataset.php:711; config/queue.php:126
+Related migration references: database/migrations/0001_01_01_000002_create_jobs_table.php:57
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: failed_jobs_connection_queue_failed_at_index(connection,queue,failed_at) INDEX; failed_jobs_uuid_unique(uuid) UNIQUE; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; uuid varchar(255) NOT NULL; connection varchar(255) NOT NULL; queue varchar(255) NOT NULL; payload longtext NOT NULL; exception longtext NOT NULL; failed_at timestamp NOT NULL
+
+FOLLOW_UP_EVENTS | A Actively used | 5 rows | KEEP
+Purpose/current use: Follow-up scheduling/status event history.
+Models: FollowUpEvent
+Source evidence: app/Models/FollowUp.php:35; app/Models/FollowUpEvent.php:7; app/Services/SurveillanceTestDataset.php:690
+Related migration references: database/migrations/2026_11_02_093324_create_follow_up_management_tables.php:60
+Incoming FKs: None.
+Outgoing FKs: follow_up_events_actor_id_foreign: actor_id -> users(user_id), delete no action, update no action; follow_up_events_follow_up_id_foreign: follow_up_id -> follow_ups(id), delete no action, update no action
+Indexes: follow_up_events_actor_id_foreign(actor_id) INDEX; follow_up_events_follow_up_id_foreign(follow_up_id) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; follow_up_id bigint unsigned NOT NULL; actor_id bigint unsigned NOT NULL; action varchar(255) NOT NULL; snapshot json NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+FOLLOW_UP_MESSAGES | A Actively used | 5 rows | KEEP
+Purpose/current use: Follow-up notification deduplication, delivery state and attempt history.
+Models: FollowUpMessage
+Source evidence: app/Console/Commands/DispatchFollowUpMessages.php:7; app/Jobs/RefreshFollowUpDelivery.php:5; app/Jobs/SendFollowUpSms.php:6; app/Livewire/FollowUps.php:6; app/Models/FollowUp.php:30; app/Models/FollowUpMessage.php:8; app/Services/FollowUpWorkflow.php:6; app/Services/SurveillanceTestDataset.php:690; tests/Feature/FollowUpsTest.php:8
+Related migration references: database/migrations/2026_11_02_093324_create_follow_up_management_tables.php:61
+Incoming FKs: None.
+Outgoing FKs: follow_up_messages_follow_up_id_foreign: follow_up_id -> follow_ups(id), delete no action, update no action
+Indexes: follow_up_message_once(follow_up_id,version,type) UNIQUE; follow_up_messages_due_at_index(due_at) INDEX; follow_up_messages_status_index(status) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; follow_up_id bigint unsigned NOT NULL; version int unsigned NOT NULL; type varchar(255) NOT NULL; recipient varchar(20) NOT NULL; body text NOT NULL; status varchar(255) NOT NULL; due_at datetime NOT NULL; attempted_at datetime NULL; checked_at datetime NULL; attempts tinyint unsigned NOT NULL; batch_id varchar(255) NULL; device_id varchar(255) NULL; outcome varchar(255) NULL; attempt_history json NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+FOLLOW_UPS | A Actively used | 3 rows | KEEP
+Purpose/current use: Appointments linked to patients, consultations and responsible doctors.
+Models: FollowUp
+Source evidence: app/Jobs/SendFollowUpSms.php:5; app/Livewire/AdminDashboard.php:6; app/Livewire/DoctorSchedule.php:5; app/Livewire/FollowUps.php:5; app/Livewire/QueueDashboard.php:5; app/Models/FollowUp.php:9; app/Models/FollowUpMessage.php:19; app/Models/MedicalRecord.php:65; app/Models/PatientInformation.php:90; app/Models/User.php:80; app/Providers/AppServiceProvider.php:6; app/Services/AuditLogger.php:7; app/Services/FollowUpWorkflow.php:5; app/Services/SurveillanceTestDataset.php:654; resources/views/dashboard.blade.php:9; tests/Feature/AdminDashboardTest.php:4; tests/Feature/FollowUpsTest.php:7; tests/Feature/PatientMedicalRecordPdfTest.php:3; tests/Feature/PatientServiceRoutingRemovalTest.php:30
+Related migration references: database/migrations/2026_11_02_093324_create_follow_up_management_tables.php:62; database/migrations/2026_11_21_142133_add_responsible_doctor_to_follow_ups.php:31; database/migrations/2026_12_04_070255_remove_unused_patient_service_routing.php:35
+Incoming FKs: follow_up_events.follow_up_id -> id; follow_up_messages.follow_up_id -> id
+Outgoing FKs: follow_ups_created_by_foreign: created_by -> users(user_id), delete no action, update no action; follow_ups_medical_record_id_foreign: medical_record_id -> medical_records(medical_record_id), delete no action, update no action; follow_ups_patient_id_foreign: patient_id -> patient_information(patient_id), delete no action, update no action; follow_ups_responsible_doctor_id_foreign: responsible_doctor_id -> users(user_id), delete set null, update no action
+Indexes: follow_ups_active_slot_unique(active_slot) UNIQUE; follow_ups_created_by_foreign(created_by) INDEX; follow_ups_medical_record_id_unique(medical_record_id) UNIQUE; follow_ups_patient_id_foreign(patient_id) INDEX; follow_ups_responsible_doctor_id_index(responsible_doctor_id) INDEX; follow_ups_scheduled_at_index(scheduled_at) INDEX; follow_ups_status_index(status) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; medical_record_id bigint unsigned NULL; scheduled_at datetime NOT NULL; purpose varchar(255) NOT NULL; internal_notes text NULL; mobile varchar(20) NOT NULL; status varchar(255) NOT NULL; version int unsigned NOT NULL; notification_version int unsigned NOT NULL; active_slot varchar(255) NULL; created_by bigint unsigned NOT NULL; responsible_doctor_id bigint unsigned NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+HOUSEHOLDS | A Actively used | 958 rows | KEEP
+Purpose/current use: Family Number, family membership context and household registration data.
+Models: Household
+Source evidence: app/Livewire/FamilyRecord.php:5; app/Livewire/FamilyTable.php:5; app/Livewire/QueueManagement.php:5; app/Livewire/RegistrationProfileFields.php:5; app/Models/Household.php:9; app/Models/PatientInformation.php:105; app/Providers/AppServiceProvider.php:7; app/Services/AuditLogger.php:8; app/Services/PatientRegistration.php:5; app/Services/PatientRegistrationSchema.php:88; app/Services/SurveillanceTestDataset.php:9; database/factories/HouseholdFactory.php:5; database/seeders/HouseholdSeeder.php:5; resources/views/livewire/family-record.blade.php:14; resources/views/livewire/family-table.blade.php:12; resources/views/livewire/partials/registration-profile-fields.blade.php:6; resources/views/livewire/patient-information-form.blade.php:5; resources/views/livewire/patient-profile-form.blade.php:9; tests/Feature/FamilyMedicalRecordsTest.php:3; tests/Feature/FamilyRecordsTest.php:9; tests/Feature/FollowUpsTest.php:9; tests/Feature/IndividualTreatmentRecordTest.php:7; tests/Feature/MixedSurveillanceDatasetTest.php:5; tests/Feature/PatientCardTest.php:4; tests/Feature/PatientCategoryRegistrationTest.php:6; tests/Feature/PatientMedicalRecordPdfTest.php:4; tests/Feature/PatientRegistrationProfileTest.php:6; tests/Feature/QrQueueAssignmentTest.php:6; tests/Feature/QueueManagementTest.php:5; tests/Feature/VitalSignsSearchWorkflowTest.php:4
+Related migration references: database/migrations/2026_11_14_130835_add_households_and_patient_registration_profiles.php:100
+Incoming FKs: patient_information.household_id -> id; patient_profile_audits.household_id -> id
+Outgoing FKs: None.
+Indexes: households_family_number_unique(family_number) UNIQUE; households_label_index(label) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; family_number varchar(255) NOT NULL; label varchar(255) NOT NULL; address text NOT NULL; family_count smallint unsigned NULL; residency_years decimal(6,2) NULL; previous_address text NULL; home_ownership varchar(255) NULL; water_source varchar(255) NULL; water_source_other varchar(255) NULL; drinking_water varchar(255) NULL; drinking_water_other varchar(255) NULL; toilet_facility varchar(255) NULL; garbage_disposal varchar(255) NULL; income_source varchar(255) NULL; income_source_other varchar(255) NULL; multi_income varchar(255) NULL; average_income decimal(14,2) NULL; version int unsigned NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+IMMUNIZATION_DOSES | A Actively used | 1 rows | KEEP
+Purpose/current use: Administered vaccine doses, visit links and superseding corrections.
+Models: ImmunizationDose
+Source evidence: app/Livewire/PatientServiceQueue.php:5; app/Models/ImmunizationDose.php:9; app/Models/PatientInformation.php:120; app/Models/VaccineRecord.php:46; app/Providers/AppServiceProvider.php:8; app/Services/AuditLogger.php:9; app/Services/SurveillanceTestDataset.php:693; database/factories/ImmunizationDoseFactory.php:5; database/seeders/ImmunizationDoseSeeder.php:5; tests/Feature/FamilyRecordsTest.php:10; tests/Feature/PatientMedicalRecordPdfTest.php:5; tests/Feature/PatientRegistrationProfileTest.php:7; tests/Feature/PatientServiceClinicalTest.php:6; tests/Feature/PatientServiceRoutingRemovalTest.php:3; tests/Feature/ServicePrescriptionTest.php:5
+Related migration references: database/migrations/2026_11_14_130835_add_households_and_patient_registration_profiles.php:93; database/migrations/2026_12_04_070255_remove_unused_patient_service_routing.php:49; database/migrations/2026_12_05_051653_create_patient_service_records_tables.php:37
+Incoming FKs: immunization_doses.supersedes_id -> id
+Outgoing FKs: immunization_doses_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; immunization_doses_recorded_by_foreign: recorded_by -> users(user_id), delete restrict, update no action; immunization_doses_supersedes_id_foreign: supersedes_id -> immunization_doses(id), delete restrict, update no action; immunization_doses_vaccine_record_id_foreign: vaccine_record_id -> vaccine_records(id), delete restrict, update no action
+Indexes: immunization_doses_patient_id_vaccine_name_index(patient_id,vaccine_name) INDEX; immunization_doses_recorded_by_foreign(recorded_by) INDEX; immunization_doses_supersedes_id_foreign(supersedes_id) INDEX; immunization_doses_vaccine_record_id_foreign(vaccine_record_id) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; vaccine_name varchar(255) NOT NULL; schedule varchar(255) NOT NULL; dose varchar(255) NOT NULL; status varchar(255) NOT NULL; administered_at date NULL; administered_by varchar(255) NULL; remarks text NULL; recorded_by bigint unsigned NOT NULL; supersedes_id bigint unsigned NULL; created_at timestamp NULL; updated_at timestamp NULL; vaccine_record_id bigint unsigned NULL
+
+JOB_BATCHES | E Required infrastructure | 0 rows | KEEP
+Purpose/current use: Laravel batching infrastructure; empty is not evidence of safe retirement.
+Models: No dedicated model; see current use and query references.
+Source evidence: config/queue.php:107
+Related migration references: database/migrations/0001_01_01_000002_create_jobs_table.php:56
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: primary(id) PRIMARY
+Columns: id varchar(255) NOT NULL; name varchar(255) NOT NULL; total_jobs int NOT NULL; pending_jobs int NOT NULL; failed_jobs int NOT NULL; failed_job_ids longtext NOT NULL; options mediumtext NULL; cancelled_at int NULL; created_at int NOT NULL; finished_at int NULL
+
+JOBS | E Required infrastructure | 2 rows | KEEP
+Purpose/current use: Configured database queue; AI explanation and notification background work.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Services/SurveillanceTestDataset.php:711; config/queue.php:41
+Related migration references: database/migrations/0001_01_01_000002_create_jobs_table.php:55
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: jobs_queue_index(queue) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; queue varchar(255) NOT NULL; payload longtext NOT NULL; attempts smallint unsigned NOT NULL; reserved_at int unsigned NULL; available_at int unsigned NOT NULL; created_at int unsigned NOT NULL
+
+MEDICAL_RECORD_ADDENDUMS | A Actively used | 3 rows | KEEP
+Purpose/current use: Immutable clinical/patient/prescription addendums and correction approvals.
+Models: MedicalRecordAddendum
+Source evidence: app/Livewire/MedicalRecordDetails.php:6; app/Models/MedicalRecord.php:116; app/Models/MedicalRecordAddendum.php:8; app/Models/PatientInformation.php:145; app/Models/Prescription.php:68; app/Models/User.php:85; app/Services/AuditLogger.php:11; app/Services/SurveillanceTestDataset.php:691; tests/Feature/MedicalRecordAddendumTest.php:6; tests/Feature/RealtimeSurveillanceTest.php:8; tests/Feature/ScheduledSurveillanceTest.php:6; tests/Feature/SyndromicSurveillanceTest.php:11; tests/Feature/UnifiedMedicalHistoryTest.php:4
+Related migration references: database/migrations/2026_11_21_165055_create_medical_record_addendums_table.php:34; database/migrations/2026_11_21_180653_extend_medical_record_addendums_for_correction_workflow.php:35; database/migrations/2026_12_05_180043_extend_prescriptions_to_clinical_services.php:40
+Incoming FKs: None.
+Outgoing FKs: medical_record_addendums_approved_by_foreign: approved_by -> users(user_id), delete set null, update no action; medical_record_addendums_medical_record_id_foreign: medical_record_id -> medical_records(medical_record_id), delete restrict, update no action; medical_record_addendums_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; medical_record_addendums_prescription_id_foreign: prescription_id -> prescriptions(id), delete restrict, update no action; medical_record_addendums_supervising_physician_id_foreign: supervising_physician_id -> users(user_id), delete set null, update no action; medical_record_addendums_user_id_foreign: user_id -> users(user_id), delete restrict, update no action
+Indexes: medical_record_addendums_addendum_type_index(addendum_type) INDEX; medical_record_addendums_approved_by_foreign(approved_by) INDEX; medical_record_addendums_medical_record_id_created_at_index(medical_record_id,created_at) INDEX; medical_record_addendums_patient_id_foreign(patient_id) INDEX; medical_record_addendums_prescription_id_foreign(prescription_id) INDEX; medical_record_addendums_status_index(status) INDEX; medical_record_addendums_supervising_physician_id_foreign(supervising_physician_id) INDEX; medical_record_addendums_user_id_foreign(user_id) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; addendum_type varchar(20) NOT NULL; medical_record_id bigint unsigned NULL; patient_id bigint unsigned NOT NULL; user_id bigint unsigned NOT NULL; reason varchar(255) NOT NULL; corrected_field varchar(255) NULL; corrected_field_label varchar(255) NULL; original_value longtext NULL; corrected_value longtext NULL; status varchar(20) NOT NULL; approved_by bigint unsigned NULL; supervising_physician_id bigint unsigned NULL; approved_at timestamp NULL; other_reason varchar(255) NULL; content text NOT NULL; created_at timestamp NOT NULL; updated_at timestamp NOT NULL; prescription_id bigint unsigned NULL
+
+MEDICAL_RECORD_SYMPTOMS | A Actively used | 1,305 rows | KEEP
+Purpose/current use: Consultation-symptom relationship with historical symptom wording.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Models/MedicalRecord.php:80; app/Models/Symptom.php:24; app/Services/SurveillanceTestDataset.php:689; tests/Feature/DesktopDevelopmentSeederTest.php:56; tests/Feature/StructuredConsultationTest.php:171; tests/Feature/SyndromicEarlyWarningSeederTest.php:57; tests/Feature/SyntheticPatientWorkflowTest.php:258
+Related migration references: database/migrations/2026_11_08_040801_add_structured_consultation_catalogs.php:56
+Incoming FKs: None.
+Outgoing FKs: medical_record_symptoms_medical_record_id_foreign: medical_record_id -> medical_records(medical_record_id), delete restrict, update no action; medical_record_symptoms_symptom_id_foreign: symptom_id -> symptoms(id), delete restrict, update no action
+Indexes: medical_record_symptoms_symptom_id_foreign(symptom_id) INDEX; primary(medical_record_id,symptom_id) PRIMARY
+Columns: medical_record_id bigint unsigned NOT NULL; symptom_id bigint unsigned NOT NULL; symptom_name varchar(255) NOT NULL
+
+MEDICAL_RECORDS | A Actively used | 1,040 rows | KEEP
+Purpose/current use: Doctor's consultation encounters, treatment history and surveillance evidence.
+Models: MedicalRecord
+Source evidence: app/Console/Commands/SurveillanceDemo.php:5; app/Http/Controllers/PatientMedicalRecordPdfController.php:5; app/Livewire/FollowUps.php:7; app/Livewire/MedicalRecordDetails.php:5; app/Livewire/MedicalRecordsForm.php:6; app/Livewire/MedicalRecordsTable.php:5; app/Livewire/SyndromicSurveillance.php:5; app/Models/Diagnosis.php:36; app/Models/FollowUp.php:25; app/Models/MedicalRecord.php:11; app/Models/MedicalRecordAddendum.php:51; app/Models/PatientInformation.php:140; app/Models/Prescription.php:36; app/Models/Queue.php:63; app/Models/SurveillanceClassification.php:19; app/Models/Symptom.php:24; app/Models/User.php:61; app/Models/VitalSign.php:56; app/Providers/AppServiceProvider.php:9; app/Services/AuditLogger.php:10; app/Services/DigitalPrescriptions.php:5; app/Services/HealthCenterReport.php:5; app/Services/PatientClinicalHistory.php:5; app/Services/PatientMedicalRecordPdf.php:5; app/Services/QueueWorkflow.php:5; app/Services/SurveillanceEngine.php:5; app/Services/SurveillanceTestDataset.php:10; app/Services/SyndromeClassifier.php:5; database/factories/MedicalRecordFactory.php:5; database/factories/PrescriptionFactory.php:5; database/seeders/MedicalRecordSeeder.php:6; database/seeders/PrescriptionSeeder.php:5; database/seeders/SurveillanceDemoSeeder.php:5; database/seeders/SyndromicEarlyWarningSeeder.php:6; resources/views/livewire/medical-record-details.blade.php:154; tests/Feature/AuditLogsTest.php:135; tests/Feature/ConsultationQueueTest.php:6; tests/Feature/DesktopDevelopmentSeederTest.php:3; tests/Feature/DigitalPrescriptionTest.php:4; tests/Feature/EditPatientTest.php:5; tests/Feature/FamilyRecordsTest.php:11; tests/Feature/FormInteractionsTest.php:8; tests/Feature/IndividualTreatmentRecordTest.php:8; tests/Feature/MedicalRecordAddendumTest.php:5; tests/Feature/MedicalRecordsFormTest.php:5; tests/Feature/MedicalRecordsTableTest.php:6; tests/Feature/PatientMedicalRecordPdfTest.php:6; tests/Feature/PatientServiceRoutingRemovalTest.php:50; tests/Feature/QueueVisitIntegrationTest.php:7; tests/Feature/RealtimeSurveillanceTest.php:7; tests/Feature/ScheduledSurveillanceTest.php:5; tests/Feature/StructuredConsultationTest.php:5; tests/Feature/SurveillanceDemoTest.php:3; tests/Feature/SurveillanceTestDatasetTest.php:4; tests/Feature/SyndromicEarlyWarningSeederTest.php:5; tests/Feature/SyndromicSurveillanceTest.php:10; tests/Feature/SyntheticPatientWorkflowTest.php:14; tests/Unit/PatientWorkflowEntryTest.php:8
+Related migration references: database/migrations/2026_09_26_000000_create_medical_records_table.php:27; database/migrations/2026_10_09_151637_add_queue_id_to_visit_records.php:20; database/migrations/2026_10_14_105617_add_consultation_fields_to_medical_records_and_queues.php:21; database/migrations/2026_11_02_093324_create_follow_up_management_tables.php:17; database/migrations/2026_11_08_040801_add_structured_consultation_catalogs.php:57; database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:179; database/migrations/2026_11_15_160001_add_individual_treatment_record_fields.php:46; database/migrations/2026_11_21_165055_create_medical_record_addendums_table.php:16; database/migrations/2026_12_05_071933_create_prescriptions_tables.php:16
+Incoming FKs: follow_ups.medical_record_id -> medical_record_id; medical_record_addendums.medical_record_id -> medical_record_id; medical_record_symptoms.medical_record_id -> medical_record_id; prescriptions.medical_record_id -> medical_record_id; surveillance_classifications.medical_record_id -> medical_record_id
+Outgoing FKs: medical_records_diagnosis_id_foreign: diagnosis_id -> diagnoses(id), delete restrict, update no action; medical_records_handled_by_foreign: handled_by -> users(user_id), delete no action, update no action; medical_records_patient_id_foreign: patient_id -> patient_information(patient_id), delete no action, update no action; medical_records_queue_id_foreign: queue_id -> queues(queue_id), delete restrict, update no action; medical_records_vital_signs_id_foreign: vital_signs_id -> vital_signs(vital_id), delete no action, update no action
+Indexes: medical_records_diagnosis_id_foreign(diagnosis_id) INDEX; medical_records_encounter_at_index(encounter_at) INDEX; medical_records_handled_by_foreign(handled_by) INDEX; medical_records_patient_id_foreign(patient_id) INDEX; medical_records_queue_id_unique(queue_id) UNIQUE; medical_records_vital_signs_id_foreign(vital_signs_id) INDEX; primary(medical_record_id) PRIMARY
+Columns: medical_record_id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; vital_signs_id bigint unsigned NOT NULL; handled_by bigint unsigned NOT NULL; diagnosis text NOT NULL; prescription text NULL; treatment text NULL; consultation_notes text NULL; consultation_date date NOT NULL; created_at timestamp NOT NULL; queue_id bigint unsigned NULL; follow_up_date date NULL; diagnosis_id bigint unsigned NULL; chief_complaint text NULL; custom_symptoms json NULL; laboratory_requests text NULL; encounter_at timestamp NULL; past_medical_history text NULL; family_medical_history text NULL; past_surgical_history text NULL; other_history text NULL; subjective_notes text NULL; other_pe_findings text NULL; laboratory_results text NULL; ancillary_results text NULL; diagnostic_findings text NULL; assessment_notes text NULL; referrals text NULL; follow_up_instructions text NULL; physical_examination json NULL
+
+MIGRATIONS | E Required infrastructure | 42 rows | KEEP
+Purpose/current use: Laravel migration ledger; preserves forward-upgrade state and historical executions.
+Models: No dedicated model; see current use and query references.
+Source evidence: config/database.php:130
+Related migration references: database/migrations/0001_01_01_000000_create_users_table.php:41; database/migrations/0001_01_01_000001_create_cache_table.php:28; database/migrations/0001_01_01_000002_create_jobs_table.php:51; database/migrations/2026_09_10_132705_create_patient_information_table.php:33; database/migrations/2026_09_10_141711_create_vital_signs_table.php:42; database/migrations/2026_11_08_040801_add_structured_consultation_catalogs.php:52; database/migrations/2026_11_14_163809_add_patient_category_to_patient_information_table.php:21; database/migrations/2026_11_17_142419_make_patient_age_nullable.php:21; database/migrations/2026_11_19_142735_create_audit_logs_table.php:31; database/migrations/2026_11_21_142133_add_responsible_doctor_to_follow_ups.php:27; database/migrations/2026_11_21_150540_add_structured_emergency_contact_to_patient_information.php:23; database/migrations/2026_11_21_152632_drop_emergency_contact_other_relationship_from_patient_information.php:22; database/migrations/2026_11_21_153908_drop_emergency_contact_relationship_from_patient_information.php:22; database/migrations/2026_11_21_165055_create_medical_record_addendums_table.php:30; database/migrations/2026_11_21_180653_extend_medical_record_addendums_for_correction_workflow.php:30; database/migrations/2026_12_02_031440_add_trigger_key_to_surveillance_runs_table.php:20; database/migrations/2026_12_03_025924_add_chart_summary_to_surveillance_results_table.php:25; database/migrations/2026_12_04_070255_remove_unused_patient_service_routing.php:66; database/migrations/2026_12_05_005336_add_surveillance_notification_cursor_to_users_table.php:20; database/migrations/2026_12_05_050844_add_service_to_queues_table.php:21; database/migrations/2026_12_05_051653_create_patient_service_records_tables.php:33; database/migrations/2026_12_05_071933_create_prescriptions_tables.php:38; database/migrations/2026_12_05_180043_extend_prescriptions_to_clinical_services.php:32
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: primary(id) PRIMARY
+Columns: id int unsigned NOT NULL; migration varchar(255) NOT NULL; batch int NOT NULL
+
+PASSWORD_RESET_TOKENS | E Required infrastructure | 0 rows | KEEP
+Purpose/current use: Configured password broker backing store for password reset routes.
+Models: No dedicated model; see current use and query references.
+Source evidence: config/auth.php:98; tests/Feature/UsersRolesTest.php:199
+Related migration references: database/migrations/0001_01_01_000000_create_users_table.php:46
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: primary(email) PRIMARY
+Columns: email varchar(255) NOT NULL; token varchar(255) NOT NULL; created_at timestamp NULL
+
+PATIENT_CONDITIONS | A Actively used | 2 rows | KEEP
+Purpose/current use: Longitudinal patient condition history and review status.
+Models: PatientCondition
+Source evidence: app/Models/PatientCondition.php:9; app/Models/PatientInformation.php:115; app/Providers/AppServiceProvider.php:10; app/Services/AuditLogger.php:12; app/Services/SurveillanceTestDataset.php:692; database/factories/PatientConditionFactory.php:5; database/seeders/PatientConditionSeeder.php:5; tests/Feature/FamilyRecordsTest.php:12; tests/Feature/IndividualTreatmentRecordTest.php:9; tests/Feature/PatientMedicalRecordPdfTest.php:7; tests/Feature/PatientRegistrationProfileTest.php:8
+Related migration references: database/migrations/2026_11_14_130835_add_households_and_patient_registration_profiles.php:94
+Incoming FKs: None.
+Outgoing FKs: patient_conditions_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; patient_conditions_recorded_by_foreign: recorded_by -> users(user_id), delete restrict, update no action; patient_conditions_reviewed_by_foreign: reviewed_by -> users(user_id), delete restrict, update no action
+Indexes: patient_conditions_patient_id_ended_at_index(patient_id,ended_at) INDEX; patient_conditions_recorded_by_foreign(recorded_by) INDEX; patient_conditions_reviewed_by_foreign(reviewed_by) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; name varchar(255) NOT NULL; status varchar(255) NOT NULL; notes text NULL; recorded_by bigint unsigned NOT NULL; reviewed_by bigint unsigned NULL; ended_at timestamp NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+PATIENT_INFORMATION | A Actively used | 1,021 rows | KEEP
+Purpose/current use: Core patient registration and patient identity associations.
+Models: PatientInformation
+Source evidence: app/Console/Commands/SurveillanceDemo.php:6; app/Http/Controllers/PatientCardController.php:5; app/Http/Controllers/PatientMedicalRecordPdfController.php:6; app/Jobs/SendFollowUpSms.php:7; app/Livewire/AdminDashboard.php:7; app/Livewire/EditPatient.php:5; app/Livewire/FollowUps.php:8; app/Livewire/MedicalRecordDetails.php:7; app/Livewire/MedicalRecordsForm.php:7; app/Livewire/MedicalRecordsTable.php:6; app/Livewire/PatientFormFields.php:5; app/Livewire/PatientHouseholdContext.php:5; app/Livewire/PatientInformationForm.php:5; app/Livewire/PatientTable.php:5; app/Livewire/PatientVitalSignForm.php:5; app/Livewire/QueueManagement.php:6; app/Livewire/RegistrationProfileFields.php:6; app/Livewire/VitalSignsForm.php:5; app/Models/FollowUp.php:20; app/Models/Household.php:17; app/Models/ImmunizationDose.php:17; app/Models/MedicalRecord.php:96; app/Models/MedicalRecordAddendum.php:61; app/Models/PatientCondition.php:17; app/Models/PatientInformation.php:12; app/Models/PatientProfile.php:17; app/Models/PrenatalRecord.php:30; app/Models/Queue.php:53; app/Models/VaccineRecord.php:31; app/Models/VitalSign.php:48; app/Models/VitalSigns.php:17; app/Providers/AppServiceProvider.php:11; app/Services/AuditLogger.php:13; app/Services/FollowUpWorkflow.php:7; app/Services/HealthCenterReport.php:6; app/Services/PatientCard.php:5; app/Services/PatientClinicalHistory.php:6; app/Services/PatientMedicalRecordPdf.php:6; app/Services/PatientRegistration.php:6; app/Services/QueueWorkflow.php:6; app/Services/SurveillanceTestDataset.php:11; database/factories/ImmunizationDoseFactory.php:6; database/factories/PatientConditionFactory.php:6; database/factories/PatientInformationFactory.php:5; database/factories/PatientProfileAuditFactory.php:5; database/factories/PatientProfileFactory.php:5; database/factories/QueueFactory.php:5; database/factories/VitalSignFactory.php:5; database/seeders/MedicalRecordSeeder.php:7; database/seeders/PatientInformationSeeder.php:5; database/seeders/SurveillanceDemoSeeder.php:6; database/seeders/SyndromicEarlyWarningSeeder.php:7; database/seeders/VitalSignsSeeder.php:5; tests/Feature/AdminDashboardTest.php:5; tests/Feature/AuditLogsTest.php:5; tests/Feature/CrudRegressionTest.php:7; tests/Feature/DesktopDevelopmentSeederTest.php:4; tests/Feature/DynamicPatientAgeTest.php:9; tests/Feature/EditPatientTest.php:6; tests/Feature/FamilyMedicalRecordsTest.php:4; tests/Feature/FamilyRecordsTest.php:13; tests/Feature/FollowUpsTest.php:10; tests/Feature/FormInteractionsTest.php:9; tests/Feature/IndividualTreatmentRecordTest.php:10; tests/Feature/MedicalRecordsFormTest.php:6; tests/Feature/MedicalRecordsTableTest.php:7; tests/Feature/MixedSurveillanceDatasetTest.php:6; tests/Feature/PatientCardTest.php:5; tests/Feature/PatientCategoryRegistrationTest.php:7; tests/Feature/PatientContactDetailsTest.php:5; tests/Feature/PatientMedicalHistoryTest.php:3; tests/Feature/PatientMedicalRecordPdfTest.php:8; tests/Feature/PatientPagesFlowTest.php:5; tests/Feature/PatientRegistrationProfileTest.php:9; tests/Feature/PatientServiceClinicalTest.php:7; tests/Feature/PatientServiceQueueTest.php:8; tests/Feature/PatientServiceRoutingRemovalTest.php:4; tests/Feature/PatientTableTest.php:5; tests/Feature/PatientVitalSignFormTest.php:4; tests/Feature/QrQueueAssignmentTest.php:7; tests/Feature/QueueDisplayTest.php:5; tests/Feature/QueueManagementTest.php:6; tests/Feature/QueueVisitIntegrationTest.php:8; tests/Feature/QueueWorkflowTest.php:3; tests/Feature/ReportsAnalyticsTest.php:4; tests/Feature/ServicePrescriptionTest.php:6; tests/Feature/SharedVitalSignsWorkflowTest.php:7; tests/Feature/SidebarNavigationTest.php:3; tests/Feature/SurveillanceDemoTest.php:4; tests/Feature/SurveillanceTestDatasetTest.php:5; tests/Feature/SyndromicEarlyWarningSeederTest.php:6; tests/Feature/SyntheticPatientWorkflowTest.php:15; tests/Feature/UnifiedMedicalHistoryTest.php:5; tests/Feature/UsersRolesTest.php:4; tests/Feature/VitalSignsSearchWorkflowTest.php:5; tests/Unit/PatientWorkflowEntryTest.php:9; tests/Unit/QueueConcurrencyTest.php:3
+Related migration references: database/migrations/2026_09_10_132705_create_patient_information_table.php:37; database/migrations/2026_09_10_141711_create_vital_signs_table.php:19; database/migrations/2026_09_26_000000_create_medical_records_table.php:13; database/migrations/2026_10_09_141847_drop_qr_code_from_patient_information_table.php:18; database/migrations/2026_10_09_151634_create_queues_table.php:18; database/migrations/2026_11_02_093324_create_follow_up_management_tables.php:63; database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:183; database/migrations/2026_11_14_130835_add_households_and_patient_registration_profiles.php:96; database/migrations/2026_11_14_163809_add_patient_category_to_patient_information_table.php:25; database/migrations/2026_11_15_160001_add_individual_treatment_record_fields.php:30; database/migrations/2026_11_17_142419_make_patient_age_nullable.php:26; database/migrations/2026_11_21_150540_add_structured_emergency_contact_to_patient_information.php:27; database/migrations/2026_11_21_152632_drop_emergency_contact_other_relationship_from_patient_information.php:27; database/migrations/2026_11_21_153908_drop_emergency_contact_relationship_from_patient_information.php:27; database/migrations/2026_11_21_165055_create_medical_record_addendums_table.php:17; database/migrations/2026_12_05_051653_create_patient_service_records_tables.php:17
+Incoming FKs: clinical_record_audits.patient_id -> patient_id; follow_ups.patient_id -> patient_id; immunization_doses.patient_id -> patient_id; medical_record_addendums.patient_id -> patient_id; medical_records.patient_id -> patient_id; patient_conditions.patient_id -> patient_id; patient_profile_audits.patient_id -> patient_id; patient_profiles.patient_id -> patient_id; prenatal_records.patient_id -> patient_id; queues.patient_id -> patient_id; surveillance_intakes.patient_id -> patient_id; vaccine_records.patient_id -> patient_id; vital_signs.patient_id -> patient_id
+Outgoing FKs: patient_information_household_id_foreign: household_id -> households(id), delete restrict, update no action; patient_information_residence_verified_by_foreign: residence_verified_by -> users(user_id), delete restrict, update no action
+Indexes: patient_information_household_id_foreign(household_id) INDEX; patient_information_patient_category_index(patient_category) INDEX; patient_information_residence_verified_by_foreign(residence_verified_by) INDEX; patient_information_surveillance_residence_index(surveillance_residence) INDEX; primary(patient_id) PRIMARY
+Columns: patient_id bigint unsigned NOT NULL; first_name varchar(255) NOT NULL; middle_name varchar(255) NULL; last_name varchar(255) NOT NULL; birthdate date NOT NULL; age int NULL; sex enum('Male','Female') NOT NULL; address text NOT NULL; contact_number varchar(255) NULL; emergency_contact varchar(255) NULL; emergency_contact_first_name varchar(255) NULL; emergency_contact_last_name varchar(255) NULL; emergency_contact_middle_initial varchar(1) NULL; registration_date date NOT NULL; status varchar(255) NOT NULL; created_at timestamp NULL; updated_at timestamp NULL; sms_consent tinyint(1) NOT NULL; alabang_residency varchar(20) NOT NULL; surveillance_residence varchar(30) NOT NULL; residence_verified_at timestamp NULL; residence_verified_by bigint unsigned NULL; household_id bigint unsigned NULL; household_relationship varchar(255) NULL; patient_category varchar(30) NULL; category_override_reason text NULL
+
+PATIENT_PROFILE_AUDITS | E Required infrastructure | 269 rows | KEEP
+Purpose/current use: Encrypted registration/household change history written by PatientRegistration.
+Models: PatientProfileAudit
+Source evidence: app/Livewire/FamilyRecord.php:6; app/Livewire/PatientProfileForm.php:5; app/Models/PatientInformation.php:125; app/Models/PatientProfileAudit.php:8; app/Services/PatientRegistration.php:7; app/Services/SurveillanceTestDataset.php:692; database/factories/PatientProfileAuditFactory.php:6; database/seeders/PatientProfileAuditSeeder.php:5; tests/Feature/FamilyRecordsTest.php:15; tests/Feature/PatientCategoryRegistrationTest.php:9; tests/Feature/PatientRegistrationProfileTest.php:11
+Related migration references: database/migrations/2026_11_14_130835_add_households_and_patient_registration_profiles.php:92
+Incoming FKs: None.
+Outgoing FKs: patient_profile_audits_household_id_foreign: household_id -> households(id), delete restrict, update no action; patient_profile_audits_patient_id_foreign: patient_id -> patient_information(patient_id), delete set null, update no action; patient_profile_audits_user_id_foreign: user_id -> users(user_id), delete restrict, update no action
+Indexes: patient_profile_audits_action_index(action) INDEX; patient_profile_audits_household_id_foreign(household_id) INDEX; patient_profile_audits_patient_id_foreign(patient_id) INDEX; patient_profile_audits_user_id_foreign(user_id) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; patient_id bigint unsigned NULL; household_id bigint unsigned NULL; user_id bigint unsigned NOT NULL; action varchar(255) NOT NULL; details longtext NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+PATIENT_PROFILES | A Actively used | 963 rows | KEEP
+Purpose/current use: Structured registration profile with age/category-sensitive clinical context.
+Models: PatientProfile
+Source evidence: app/Models/PatientInformation.php:110; app/Models/PatientProfile.php:9; app/Providers/AppServiceProvider.php:12; app/Services/AuditLogger.php:14; app/Services/SurveillanceTestDataset.php:693; database/factories/PatientProfileFactory.php:6; database/seeders/PatientProfileSeeder.php:5; tests/Feature/DesktopDevelopmentSeederTest.php:56; tests/Feature/DynamicPatientAgeTest.php:10; tests/Feature/FamilyRecordsTest.php:14; tests/Feature/PatientCategoryRegistrationTest.php:8; tests/Feature/PatientMedicalRecordPdfTest.php:9; tests/Feature/PatientRegistrationProfileTest.php:10; tests/Feature/SyndromicEarlyWarningSeederTest.php:57
+Related migration references: database/migrations/2026_11_14_130835_add_households_and_patient_registration_profiles.php:95
+Incoming FKs: None.
+Outgoing FKs: patient_profiles_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; patient_profiles_prepared_by_foreign: prepared_by -> users(user_id), delete restrict, update no action
+Indexes: patient_profiles_patient_id_unique(patient_id) UNIQUE; patient_profiles_prepared_by_foreign(prepared_by) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; civil_status varchar(255) NULL; birthplace varchar(255) NULL; education varchar(255) NULL; education_other varchar(255) NULL; religion varchar(255) NULL; email varchar(255) NULL; landline varchar(255) NULL; mother_name varchar(255) NULL; philhealth_number varchar(255) NULL; four_ps varchar(255) NULL; four_ps_number varchar(255) NULL; pwd varchar(255) NULL; pwd_number varchar(255) NULL; senior_number varchar(255) NULL; vaccination_status varchar(255) NULL; nutrition_status varchar(255) NULL; smoking varchar(255) NULL; vaping varchar(255) NULL; vaping_duration varchar(255) NULL; alcohol varchar(255) NULL; sexually_active varchar(255) NULL; reproductive_applicable varchar(255) NULL; pregnant varchar(255) NULL; family_planning varchar(255) NULL; cervical_screening varchar(255) NULL; hpv_vaccine varchar(255) NULL; tetanus_vaccine varchar(255) NULL; menarche varchar(255) NULL; tuberculosis varchar(255) NULL; tb_treatment varchar(255) NULL; animal_bite varchar(255) NULL; rabies_vaccine varchar(255) NULL; dengue_vaccine varchar(255) NULL; delivery_manner varchar(255) NULL; delivery_location varchar(255) NULL; preparer_designation varchar(255) NULL; development_assessment text NULL; headss_home text NULL; headss_education text NULL; headss_activities text NULL; headss_drugs text NULL; headss_sexuality text NULL; headss_depression text NULL; headss_safety text NULL; headss_others text NULL; pertinent_information text NULL; ncd_notes text NULL; maternal_status text NULL; lmp date NULL; edc date NULL; cervical_date date NULL; hpv_date date NULL; tetanus_date date NULL; packs_per_year decimal(10,2) NULL; bottles_per_year decimal(10,2) NULL; gravida smallint unsigned NULL; para smallint unsigned NULL; prepared_by bigint unsigned NULL; completed_at timestamp NULL; version int unsigned NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+PRENATAL_RECORDS | A Actively used | 1 rows | KEEP
+Purpose/current use: Per-queue prenatal visit form and historical patient snapshot.
+Models: PrenatalRecord
+Source evidence: app/Http/Controllers/PatientMedicalRecordPdfController.php:7; app/Livewire/MedicalRecordDetails.php:8; app/Models/PatientInformation.php:95; app/Models/PrenatalRecord.php:11; app/Models/Prescription.php:28; app/Models/Queue.php:68; app/Services/DigitalPrescriptions.php:6; app/Services/PatientClinicalHistory.php:7; app/Services/PatientMedicalRecordPdf.php:7; app/Services/PatientServiceVisits.php:5; database/factories/PrenatalRecordFactory.php:5; database/seeders/PrenatalRecordSeeder.php:5; resources/views/medical-records/service-history-entry.blade.php:4; tests/Feature/PatientServiceClinicalTest.php:8; tests/Feature/UnifiedMedicalHistoryTest.php:6
+Related migration references: database/migrations/2026_12_05_051653_create_patient_service_records_tables.php:41; database/migrations/2026_12_05_180043_extend_prescriptions_to_clinical_services.php:44
+Incoming FKs: prescriptions.prenatal_record_id -> id
+Outgoing FKs: prenatal_records_handled_by_foreign: handled_by -> users(user_id), delete set null, update no action; prenatal_records_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; prenatal_records_queue_id_foreign: queue_id -> queues(queue_id), delete restrict, update no action
+Indexes: prenatal_records_handled_by_foreign(handled_by) INDEX; prenatal_records_patient_id_visit_date_index(patient_id,visit_date) INDEX; prenatal_records_queue_id_unique(queue_id) UNIQUE; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; queue_id bigint unsigned NOT NULL; handled_by bigint unsigned NULL; visit_date date NOT NULL; patient_snapshot json NOT NULL; form_data json NOT NULL; created_at timestamp NULL; updated_at timestamp NULL; prescription_decision varchar(3) NULL
+
+PRESCRIPTION_MEDICATIONS | A Actively used | 3 rows | KEEP
+Purpose/current use: Structured medication lines belonging to digital prescriptions.
+Models: PrescriptionMedication
+Source evidence: app/Livewire/ManagesPrescriptionEntry.php:5; app/Models/Prescription.php:63; app/Models/PrescriptionMedication.php:9; app/Services/DigitalPrescriptions.php:8; database/factories/PrescriptionMedicationFactory.php:6; database/seeders/PrescriptionSeeder.php:6; resources/views/components/prescription-form.blade.php:28; tests/Feature/DigitalPrescriptionTest.php:6; tests/Feature/ServicePrescriptionTest.php:8; tests/Feature/UnifiedMedicalHistoryTest.php:8
+Related migration references: database/migrations/2026_12_05_071933_create_prescriptions_tables.php:42
+Incoming FKs: None.
+Outgoing FKs: prescription_medications_prescription_id_foreign: prescription_id -> prescriptions(id), delete restrict, update no action
+Indexes: prescription_medications_prescription_id_foreign(prescription_id) INDEX; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; prescription_id bigint unsigned NOT NULL; name varchar(255) NOT NULL; strength varchar(255) NULL; dosage varchar(255) NOT NULL; route varchar(255) NULL; frequency varchar(255) NOT NULL; duration varchar(255) NOT NULL; quantity varchar(100) NOT NULL; instructions text NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+PRESCRIPTIONS | A Actively used | 3 rows | KEEP
+Purpose/current use: Digital prescription with exactly one application-validated clinical origin.
+Models: Prescription
+Source evidence: app/Http/Controllers/PrescriptionController.php:5; app/Livewire/MedicalRecordDetails.php:9; app/Livewire/MedicalRecordsForm.php:529; app/Livewire/PatientServiceQueue.php:70; app/Models/MedicalRecord.php:70; app/Models/MedicalRecordAddendum.php:56; app/Models/PrenatalRecord.php:20; app/Models/Prescription.php:11; app/Models/PrescriptionMedication.php:24; app/Models/VaccineRecord.php:21; app/Services/DigitalPrescriptions.php:7; app/Services/PatientMedicalRecordPdf.php:98; app/Services/PatientServiceVisits.php:6; routes/web.php:36; database/factories/PrescriptionFactory.php:6; database/factories/PrescriptionMedicationFactory.php:5; resources/views/components/medical-record-details.blade.php:38; resources/views/components/prescription-form.blade.php:19; resources/views/components/prescription-links.blade.php:4; resources/views/livewire/medical-record-details.blade.php:219; resources/views/livewire/medical-records-form.blade.php:35; resources/views/prescriptions/document.blade.php:6; resources/views/prescriptions/sheet.blade.php:1; resources/views/prescriptions/show.blade.php:7; tests/Feature/DigitalPrescriptionTest.php:5; tests/Feature/MedicalRecordsTableTest.php:109; tests/Feature/ServicePrescriptionTest.php:7; tests/Feature/UnifiedMedicalHistoryTest.php:7
+Related migration references: database/migrations/2026_12_05_071933_create_prescriptions_tables.php:43; database/migrations/2026_12_05_180043_extend_prescriptions_to_clinical_services.php:55
+Incoming FKs: medical_record_addendums.prescription_id -> id; prescription_medications.prescription_id -> id
+Outgoing FKs: prescriptions_doctor_id_foreign: doctor_id -> users(user_id), delete restrict, update no action; prescriptions_medical_record_id_foreign: medical_record_id -> medical_records(medical_record_id), delete restrict, update no action; prescriptions_prenatal_record_id_foreign: prenatal_record_id -> prenatal_records(id), delete restrict, update no action; prescriptions_vaccine_record_id_foreign: vaccine_record_id -> vaccine_records(id), delete restrict, update no action
+Indexes: prescriptions_doctor_id_foreign(doctor_id) INDEX; prescriptions_medical_record_id_unique(medical_record_id) UNIQUE; prescriptions_prenatal_record_id_unique(prenatal_record_id) UNIQUE; prescriptions_vaccine_record_id_unique(vaccine_record_id) UNIQUE; primary(id) PRIMARY
+Columns: id bigint unsigned NOT NULL; medical_record_id bigint unsigned NULL; doctor_id bigint unsigned NOT NULL; doctor_name varchar(255) NOT NULL; prescribed_on date NOT NULL; created_at timestamp NULL; updated_at timestamp NULL; prenatal_record_id bigint unsigned NULL; vaccine_record_id bigint unsigned NULL
+
+QUEUE_DAYS | E Required infrastructure | 107 rows | KEEP
+Purpose/current use: Per-date number counter and locking parent for queue allocation.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Livewire/QueueManagement.php:237; app/Services/QueueWorkflow.php:44; app/Services/SurveillanceTestDataset.php:413; database/factories/QueueFactory.php:16; database/seeders/SurveillanceDemoSeeder.php:130; database/seeders/SyndromicEarlyWarningSeeder.php:218; tests/Feature/AdminDashboardTest.php:45; tests/Feature/ConsultationQueueTest.php:35; tests/Feature/PatientServiceClinicalTest.php:132; tests/Feature/PatientServiceRoutingRemovalTest.php:50; tests/Feature/QrQueueAssignmentTest.php:28; tests/Feature/QueueManagementTest.php:21; tests/Feature/QueueVisitIntegrationTest.php:149; tests/Feature/QueueWorkflowTest.php:24; tests/Feature/ReportsAnalyticsTest.php:37; tests/Feature/SyndromicEarlyWarningSeederTest.php:57; tests/Unit/QueueConcurrencyTest.php:38
+Related migration references: database/migrations/2026_10_09_151634_create_queues_table.php:36
+Incoming FKs: queues.queue_date -> queue_date
+Outgoing FKs: None.
+Indexes: primary(queue_date) PRIMARY
+Columns: queue_date date NOT NULL; last_number int unsigned NOT NULL
+
+QUEUES | A Actively used | 1,084 rows | KEEP
+Purpose/current use: Patient/day/service routing, workflow state and encounter linkage.
+Models: Queue
+Source evidence: app/Console/Commands/DispatchFollowUpMessages.php:15; app/Http/Controllers/Auth/AuthenticatedSessionController.php:59; app/Http/Controllers/PatientMedicalRecordPdfController.php:8; app/Jobs/GenerateAlertExplanation.php:8; app/Jobs/RefreshFollowUpDelivery.php:7; app/Jobs/RefreshSurveillanceSms.php:5; app/Jobs/SendFollowUpSms.php:10; app/Jobs/SendSurveillanceEmail.php:8; app/Jobs/SendSurveillanceSms.php:5; app/Livewire/AdminDashboard.php:8; app/Livewire/MedicalRecordsForm.php:8; app/Livewire/PatientServiceQueue.php:6; app/Livewire/QueueDashboard.php:6; app/Livewire/QueueDisplay.php:5; app/Livewire/QueueManagement.php:7; app/Livewire/VitalSignsForm.php:6; app/Models/MedicalRecord.php:91; app/Models/PatientInformation.php:130; app/Models/PrenatalRecord.php:35; app/Models/Queue.php:11; app/Models/VaccineRecord.php:36; app/Models/VitalSign.php:42; app/Providers/AppServiceProvider.php:13; app/Services/AlertExplanation.php:57; app/Services/AuditLogger.php:15; app/Services/HealthCenterReport.php:7; app/Services/PatientClinicalHistory.php:8; app/Services/PatientServiceVisits.php:7; app/Services/QueueWorkflow.php:7; app/Services/SurveillanceTestDataset.php:12; routes/web.php:51; config/queue.php:7; database/factories/PrenatalRecordFactory.php:6; database/factories/QueueFactory.php:6; database/factories/VaccineRecordFactory.php:5; database/seeders/QueueSeeder.php:5; database/seeders/SurveillanceDemoSeeder.php:7; database/seeders/SyndromicEarlyWarningSeeder.php:8; resources/views/components/prescription-links.blade.php:6; resources/views/dashboard.blade.php:47; resources/views/layouts/navigation.blade.php:41; resources/views/layouts/queue-display.blade.php:7; resources/views/livewire/admin-dashboard.blade.php:52; resources/views/livewire/medical-record-details.blade.php:168; resources/views/livewire/medical-records-form.blade.php:18; resources/views/livewire/partials/patient-service-record.blade.php:4; resources/views/livewire/partials/service-workspace-summary.blade.php:23; resources/views/livewire/patient-information-form.blade.php:31; resources/views/livewire/patient-service-queue.blade.php:9; resources/views/livewire/patient-table.blade.php:29; resources/views/livewire/queue-dashboard.blade.php:3; resources/views/livewire/queue-management.blade.php:6; resources/views/livewire/vital-signs-form.blade.php:10; resources/views/medical-records/service-history-entry.blade.php:23; resources/views/medical-records/service-pdf.blade.php:32; resources/views/prescriptions/sheet.blade.php:20; tests/Feature/AdminDashboardTest.php:6; tests/Feature/AlertExplanationTest.php:16; tests/Feature/AuditLogsTest.php:95; tests/Feature/ConsultationQueueTest.php:7; tests/Feature/CrudRegressionTest.php:8; tests/Feature/DesktopDevelopmentSeederTest.php:18; tests/Feature/DigitalPrescriptionTest.php:7; tests/Feature/EditPatientTest.php:7; tests/Feature/FollowUpsTest.php:19; tests/Feature/FormInteractionsTest.php:10; tests/Feature/IndividualTreatmentRecordTest.php:11; tests/Feature/MedicalRecordAddendumTest.php:7; tests/Feature/MedicalRecordsFormTest.php:7; tests/Feature/MedicalRecordsTableTest.php:8; tests/Feature/MixedSurveillanceDatasetTest.php:19; tests/Feature/PatientMedicalRecordPdfTest.php:10; tests/Feature/PatientPagesFlowTest.php:6; tests/Feature/PatientServiceClinicalTest.php:9; tests/Feature/PatientServiceQueueTest.php:9; tests/Feature/PatientServiceRoutingRemovalTest.php:5; tests/Feature/QrQueueAssignmentTest.php:8; tests/Feature/QueueDisplayTest.php:6; tests/Feature/QueueManagementTest.php:7; tests/Feature/QueueVisitIntegrationTest.php:9; tests/Feature/QueueWorkflowTest.php:4; tests/Feature/RealtimeSurveillanceTest.php:9; tests/Feature/ReportsAnalyticsTest.php:5; tests/Feature/RoleAccessTest.php:21; tests/Feature/ScheduledSurveillanceTest.php:7; tests/Feature/ServicePrescriptionTest.php:9; tests/Feature/SharedVitalSignsWorkflowTest.php:8; tests/Feature/SidebarNavigationTest.php:4; tests/Feature/StructuredConsultationTest.php:6; tests/Feature/SurveillanceEmailTest.php:17; tests/Feature/SurveillanceSmsTest.php:7; tests/Feature/SurveillanceTestDatasetTest.php:21; tests/Feature/SurveillanceWarningTest.php:12; tests/Feature/SyndromicEarlyWarningSeederTest.php:25; tests/Feature/SyndromicSurveillanceTest.php:12; tests/Feature/SyntheticPatientWorkflowTest.php:16; tests/Feature/VitalSignsSearchWorkflowTest.php:6; tests/Unit/PatientWorkflowEntryTest.php:10; tests/Unit/QueueConcurrencyTest.php:4
+Related migration references: database/migrations/2026_10_09_151634_create_queues_table.php:35; database/migrations/2026_10_09_151637_add_queue_id_to_visit_records.php:13; database/migrations/2026_10_10_061945_add_assigned_by_to_queues_table.php:18; database/migrations/2026_10_14_105617_add_consultation_fields_to_medical_records_and_queues.php:24; database/migrations/2026_11_15_160001_add_individual_treatment_record_fields.php:43; database/migrations/2026_12_04_070255_remove_unused_patient_service_routing.php:56; database/migrations/2026_12_05_050844_add_service_to_queues_table.php:25; database/migrations/2026_12_05_051653_create_patient_service_records_tables.php:18
+Incoming FKs: clinical_record_audits.queue_id -> queue_id; medical_records.queue_id -> queue_id; prenatal_records.queue_id -> queue_id; surveillance_intakes.queue_id -> queue_id; vaccine_records.queue_id -> queue_id; vital_signs.queue_id -> queue_id
+Outgoing FKs: queues_assigned_by_foreign: assigned_by -> users(user_id), delete set null, update no action; queues_consulting_doctor_id_foreign: consulting_doctor_id -> users(user_id), delete restrict, update no action; queues_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; queues_queue_date_foreign: queue_date -> queue_days(queue_date), delete restrict, update no action
+Indexes: primary(queue_id) PRIMARY; queues_assigned_by_foreign(assigned_by) INDEX; queues_consulting_doctor_id_foreign(consulting_doctor_id) INDEX; queues_patient_id_foreign(patient_id) INDEX; queues_queue_date_active_patient_id_unique(queue_date,active_patient_id) UNIQUE; queues_queue_date_queue_number_unique(queue_date,queue_number) UNIQUE; queues_queue_date_service_status_index(queue_date,service,status) INDEX; queues_queue_date_status_index(queue_date,status) INDEX
+Columns: queue_id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; queue_number int unsigned NOT NULL; queue_date date NOT NULL; status enum('Waiting','Called','Vital Signs','Ready for Consultation','In Consultation','Completed','Cancelled','No Show') NOT NULL; called_at timestamp NULL; completed_at timestamp NULL; created_at timestamp NULL; updated_at timestamp NULL; active_patient_id bigint unsigned NULL GENERATED {"type":"virtual","expression":"(case when (`status` in (_utf8mb4\\'Completed\\',_utf8mb4\\'Cancelled\\',_utf8mb4\\'No Show\\')) then NULL else `patient_id` end)"}; assigned_by bigint unsigned NULL; consulting_doctor_id bigint unsigned NULL; consultation_draft json NULL; draft_saved_at timestamp NULL; consultation_version int unsigned NOT NULL; service varchar(40) NOT NULL
+
+SESSIONS | E Required infrastructure | 3 rows | KEEP
+Purpose/current use: Configured database-backed browser/authentication sessions.
+Models: No dedicated model; see current use and query references.
+Source evidence: config/session.php:71
+Related migration references: database/migrations/0001_01_01_000000_create_users_table.php:47
+Incoming FKs: None.
+Outgoing FKs: None.
+Indexes: primary(id) PRIMARY; sessions_last_activity_index(last_activity) INDEX; sessions_user_id_index(user_id) INDEX
+Columns: id varchar(255) NOT NULL; user_id bigint unsigned NULL; ip_address varchar(45) NULL; user_agent text NULL; payload longtext NOT NULL; last_activity int NOT NULL
+
+SURVEILLANCE_ALERT_REVIEWS | A Actively used | 1 rows | KEEP
+Purpose/current use: Alert investigation transitions, reviewer and notes history.
+Models: SurveillanceAlertReview
+Source evidence: app/Models/SurveillanceAlert.php:49; app/Models/SurveillanceAlertReview.php:8; app/Providers/AppServiceProvider.php:15; app/Services/AuditLogger.php:17; app/Services/SurveillanceTestDataset.php:686; tests/Feature/SyndromicSurveillanceTest.php:513
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:158
+Incoming FKs: None.
+Outgoing FKs: surveillance_alert_reviews_assigned_to_foreign: assigned_to -> users(user_id), delete restrict, update no action; surveillance_alert_reviews_surveillance_alert_id_foreign: surveillance_alert_id -> surveillance_alerts(id), delete restrict, update no action; surveillance_alert_reviews_user_id_foreign: user_id -> users(user_id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_alert_reviews_assigned_to_foreign(assigned_to) INDEX; surveillance_alert_reviews_surveillance_alert_id_foreign(surveillance_alert_id) INDEX; surveillance_alert_reviews_user_id_foreign(user_id) INDEX
+Columns: id bigint unsigned NOT NULL; surveillance_alert_id bigint unsigned NOT NULL; user_id bigint unsigned NOT NULL; from_status varchar(30) NOT NULL; to_status varchar(30) NOT NULL; notes text NOT NULL; outcome text NULL; assigned_to bigint unsigned NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SURVEILLANCE_ALERTS | A Actively used | 7 rows | KEEP
+Purpose/current use: Saved SEW alerts, investigation, evidence, explanation and notification histories.
+Models: SurveillanceAlert
+Source evidence: app/Console/Commands/ReconcileSurveillanceEmail.php:5; app/Console/Commands/SurveillanceDemo.php:7; app/Jobs/GenerateAlertExplanation.php:5; app/Jobs/SendSurveillanceEmail.php:6; app/Livewire/SurveillanceWarning.php:5; app/Livewire/SyndromicSurveillance.php:6; app/Models/SurveillanceAlert.php:13; app/Providers/AppServiceProvider.php:14; app/Services/AlertExplanation.php:6; app/Services/AuditLogger.php:16; app/Services/HealthCenterReport.php:8; app/Services/SurveillanceEmail.php:7; app/Services/SurveillanceEngine.php:6; app/Services/SurveillanceReview.php:5; app/Services/SurveillanceTestDataset.php:13; database/seeders/SurveillanceDemoSeeder.php:8; resources/views/layouts/app.blade.php:40; resources/views/livewire/syndromic-surveillance.blade.php:36; tests/Feature/AlertExplanationTest.php:5; tests/Feature/MixedSurveillanceDatasetTest.php:7; tests/Feature/RealtimeSurveillanceTest.php:10; tests/Feature/ReportsAnalyticsTest.php:6; tests/Feature/SurveillanceDemoTest.php:5; tests/Feature/SurveillanceEmailTest.php:9; tests/Feature/SurveillanceMigrationTest.php:10; tests/Feature/SurveillanceTestDatasetTest.php:6; tests/Feature/SurveillanceThresholdTest.php:104; tests/Feature/SurveillanceWarningTest.php:4; tests/Feature/SyndromicEarlyWarningSeederTest.php:7; tests/Feature/SyndromicSurveillanceTest.php:13
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:171; database/migrations/2026_11_23_005042_add_ai_explanation_to_surveillance_alerts_table.php:23; database/migrations/2026_11_30_142630_add_sms_notifications_to_surveillance_tables.php:23; database/migrations/2026_12_01_143012_add_monitoring_state_to_surveillance_tables.php:39; database/migrations/2026_12_06_052943_add_email_notifications_to_surveillance_alerts_table.php:18
+Incoming FKs: surveillance_alert_reviews.surveillance_alert_id -> id; surveillance_deliveries.surveillance_alert_id -> id
+Outgoing FKs: surveillance_alerts_assigned_to_foreign: assigned_to -> users(user_id), delete restrict, update no action; surveillance_alerts_reviewed_by_foreign: reviewed_by -> users(user_id), delete restrict, update no action; surveillance_alerts_surveillance_result_id_foreign: surveillance_result_id -> surveillance_results(id), delete restrict, update no action; surveillance_alerts_syndrome_category_id_foreign: syndrome_category_id -> syndrome_categories(id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_alerts_active_key_unique(active_key) UNIQUE; surveillance_alerts_assigned_to_foreign(assigned_to) INDEX; surveillance_alerts_detected_at_index(detected_at) INDEX; surveillance_alerts_fingerprint_unique(fingerprint) UNIQUE; surveillance_alerts_reference_unique(reference) UNIQUE; surveillance_alerts_reviewed_by_foreign(reviewed_by) INDEX; surveillance_alerts_sms_due_at_index(sms_due_at) INDEX; surveillance_alerts_sms_status_index(sms_status) INDEX; surveillance_alerts_surveillance_result_id_unique(surveillance_result_id) UNIQUE; surveillance_alerts_syndrome_category_id_foreign(syndrome_category_id) INDEX
+Columns: id bigint unsigned NOT NULL; reference varchar(255) NOT NULL; syndrome varchar(255) NOT NULL; mode varchar(20) NOT NULL; active_key varchar(255) NULL; status varchar(30) NOT NULL; snapshot json NOT NULL; case_keys text NULL; peak_count int unsigned NOT NULL; first_detected_at timestamp NOT NULL; last_qualifying_at timestamp NOT NULL; below_since timestamp NULL; acknowledged_at timestamp NULL; reviewed_by bigint unsigned NULL; review_notes text NULL; created_at timestamp NULL; updated_at timestamp NULL; syndrome_category_id bigint unsigned NULL; surveillance_result_id bigint unsigned NULL; fingerprint varchar(64) NULL; scope varchar(255) NOT NULL; version int unsigned NOT NULL; assigned_to bigint unsigned NULL; detected_at timestamp NULL; ai_status varchar(20) NULL; ai_generation_token char(36) NULL; ai_explanation json NULL; ai_model varchar(255) NULL; ai_generated_at timestamp NULL; ai_error text NULL; sms_status varchar(20) NULL; sms_due_at timestamp NULL; sms_notification text NULL; latest_monitoring json NULL; email_notifications longtext NULL
+
+SURVEILLANCE_CLASSIFICATIONS | A Actively used | 5,885 rows | KEEP
+Purpose/current use: Per-encounter syndrome-rule evidence used for historical results.
+Models: SurveillanceClassification
+Source evidence: app/Livewire/SyndromicSurveillance.php:315; app/Models/MedicalRecord.php:111; app/Models/SurveillanceClassification.php:8; app/Models/SurveillanceResult.php:25; app/Services/HealthCenterReport.php:9; app/Services/SurveillanceEngine.php:7; app/Services/SurveillanceTestDataset.php:15; app/Services/SyndromeClassifier.php:6; tests/Feature/IndividualTreatmentRecordTest.php:12; tests/Feature/ReportsAnalyticsTest.php:7; tests/Feature/ScheduledSurveillanceTest.php:8; tests/Feature/SyndromicEarlyWarningSeederTest.php:9; tests/Feature/SyndromicSurveillanceTest.php:14
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:176; database/migrations/2026_12_01_143012_add_monitoring_state_to_surveillance_tables.php:26
+Incoming FKs: surveillance_result_cases.surveillance_classification_id -> id
+Outgoing FKs: surveillance_classifications_medical_record_id_foreign: medical_record_id -> medical_records(medical_record_id), delete restrict, update no action; surveillance_classifications_syndrome_category_id_foreign: syndrome_category_id -> syndrome_categories(id), delete restrict, update no action; surveillance_classifications_syndrome_rule_version_id_foreign: syndrome_rule_version_id -> syndrome_rule_versions(id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_classification_unique(medical_record_id,syndrome_category_id) UNIQUE; surveillance_classifications_occurred_at_index(occurred_at) INDEX; surveillance_classifications_syndrome_category_id_foreign(syndrome_category_id) INDEX; surveillance_classifications_syndrome_rule_version_id_foreign(syndrome_rule_version_id) INDEX
+Columns: id bigint unsigned NOT NULL; medical_record_id bigint unsigned NOT NULL; syndrome_category_id bigint unsigned NOT NULL; syndrome_rule_version_id bigint unsigned NOT NULL; occurred_at timestamp NOT NULL; matches tinyint(1) NOT NULL; evidence json NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SURVEILLANCE_DELIVERIES | D Legacy / potentially unused | 0 rows | REVIEW
+Purpose/current use: Legacy per-alert/channel/recipient delivery attempts; see Review proposal.
+Models: No dedicated model; see current use and query references.
+Source evidence: No repository reference located.
+Related migration references: Historical origin or framework-managed; see main report.
+Incoming FKs: None.
+Outgoing FKs: surveillance_deliveries_surveillance_alert_id_foreign: surveillance_alert_id -> surveillance_alerts(id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_deliveries_status_due_at_index(status,due_at) INDEX; surveillance_notice_once(surveillance_alert_id,channel,recipient_hash) UNIQUE
+Columns: id bigint unsigned NOT NULL; surveillance_alert_id bigint unsigned NOT NULL; channel varchar(20) NOT NULL; recipient text NOT NULL; recipient_hash varchar(64) NOT NULL; status varchar(30) NOT NULL; attempts tinyint unsigned NOT NULL; due_at timestamp NOT NULL; attempted_at timestamp NULL; checked_at timestamp NULL; batch_id varchar(255) NULL; device_id varchar(255) NULL; outcome text NULL; attempt_history json NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SURVEILLANCE_EVENTS | E Required infrastructure | 43 rows | KEEP
+Purpose/current use: SurveillanceAudit model backing table; engine/admin/review accountability.
+Models: SurveillanceAudit
+Source evidence: app/Livewire/SyndromeManagement.php:5; app/Models/SurveillanceAudit.php:7; app/Services/SurveillanceAdministration.php:5; app/Services/SurveillanceTestDataset.php:14; database/seeders/SyndromicEarlyWarningSeeder.php:9; tests/Feature/DesktopDevelopmentSeederTest.php:5; tests/Feature/DetectionSettingsTest.php:4; tests/Feature/SurveillanceMigrationTest.php:23; tests/Feature/SurveillanceTestDatasetTest.php:7; tests/Feature/SurveillanceThresholdTest.php:4; tests/Feature/SyndromicEarlyWarningSeederTest.php:8
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:174
+Incoming FKs: None.
+Outgoing FKs: surveillance_events_actor_id_foreign: actor_id -> users(user_id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_events_actor_id_foreign(actor_id) INDEX
+Columns: id bigint unsigned NOT NULL; actor_id bigint unsigned NULL; action varchar(255) NOT NULL; subject_type varchar(40) NOT NULL; subject_id bigint unsigned NULL; details text NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SURVEILLANCE_INTAKES | A Actively used | 0 rows | KEEP
+Purpose/current use: Legacy intake table still queried to exclude synthetic encounters; keep.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Services/SurveillanceEngine.php:67; app/Services/SurveillanceTestDataset.php:694; tests/Feature/SyndromicSurveillanceTest.php:353
+Related migration references: Historical origin or framework-managed; see main report.
+Incoming FKs: None.
+Outgoing FKs: surveillance_intakes_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; surveillance_intakes_queue_id_foreign: queue_id -> queues(queue_id), delete restrict, update no action; surveillance_intakes_recorded_by_foreign: recorded_by -> users(user_id), delete restrict, update no action; surveillance_intakes_syndrome_model_id_foreign: syndrome_model_id -> syndrome_models(id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_intakes_patient_id_foreign(patient_id) INDEX; surveillance_intakes_queue_id_unique(queue_id) UNIQUE; surveillance_intakes_recorded_by_foreign(recorded_by) INDEX; surveillance_intakes_residency_encounter_at_index(residency,encounter_at) INDEX; surveillance_intakes_status_syndrome_model_id_index(status,syndrome_model_id) INDEX; surveillance_intakes_syndrome_model_id_foreign(syndrome_model_id) INDEX
+Columns: id bigint unsigned NOT NULL; queue_id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; recorded_by bigint unsigned NOT NULL; residency varchar(20) NOT NULL; chief_complaint text NOT NULL; symptoms text NOT NULL; encounter_at timestamp NOT NULL; status varchar(30) NOT NULL; syndrome_model_id bigint unsigned NULL; syndromes json NULL; classification text NULL; is_synthetic tinyint(1) NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SURVEILLANCE_RESULT_CASES | A Actively used | 74,954 rows | KEEP
+Purpose/current use: Result/classification evidence pivot loaded by SurveillanceResult::cases.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Livewire/SyndromicSurveillance.php:314; app/Models/SurveillanceResult.php:25; app/Services/SurveillanceTestDataset.php:687
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:176; database/migrations/2026_12_01_143012_add_monitoring_state_to_surveillance_tables.php:24
+Incoming FKs: None.
+Outgoing FKs: surveillance_result_cases_surveillance_classification_id_foreign: surveillance_classification_id -> surveillance_classifications(id), delete restrict, update no action; surveillance_result_cases_surveillance_result_id_foreign: surveillance_result_id -> surveillance_results(id), delete restrict, update no action
+Indexes: primary(surveillance_result_id,surveillance_classification_id) PRIMARY; surveillance_result_cases_surveillance_classification_id_foreign(surveillance_classification_id) INDEX
+Columns: surveillance_result_id bigint unsigned NOT NULL; surveillance_classification_id bigint unsigned NOT NULL
+
+SURVEILLANCE_RESULTS | A Actively used | 18,621 rows | KEEP
+Purpose/current use: Stored per-run/per-syndrome calculations and chart summaries.
+Models: SurveillanceResult
+Source evidence: app/Livewire/SyndromicSurveillance.php:7; app/Models/SurveillanceAlert.php:44; app/Models/SurveillanceResult.php:9; app/Models/SurveillanceRun.php:19; app/Services/SurveillanceEngine.php:8; app/Services/SurveillanceTestDataset.php:16; tests/Feature/SurveillanceSavedTrendTest.php:113; tests/Feature/SyndromicSurveillanceTest.php:15
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:176; database/migrations/2026_12_01_143012_add_monitoring_state_to_surveillance_tables.php:32; database/migrations/2026_12_03_025924_add_chart_summary_to_surveillance_results_table.php:29
+Incoming FKs: surveillance_alerts.surveillance_result_id -> id; surveillance_result_cases.surveillance_result_id -> id
+Outgoing FKs: surveillance_results_surveillance_run_id_foreign: surveillance_run_id -> surveillance_runs(id), delete restrict, update no action; surveillance_results_syndrome_category_id_foreign: syndrome_category_id -> syndrome_categories(id), delete restrict, update no action; surveillance_results_syndrome_rule_version_id_foreign: syndrome_rule_version_id -> syndrome_rule_versions(id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_result_unique(surveillance_run_id,syndrome_category_id) UNIQUE; surveillance_results_syndrome_category_id_foreign(syndrome_category_id) INDEX; surveillance_results_syndrome_rule_version_id_foreign(syndrome_rule_version_id) INDEX
+Columns: id bigint unsigned NOT NULL; surveillance_run_id bigint unsigned NOT NULL; syndrome_category_id bigint unsigned NOT NULL; syndrome_rule_version_id bigint unsigned NULL; syndrome_name varchar(255) NOT NULL; observed int unsigned NOT NULL; expected double NULL; probability double NULL; adjusted_probability double NULL; model varchar(40) NULL; outcome varchar(30) NOT NULL; reason text NOT NULL; calculation json NOT NULL; created_at timestamp NULL; updated_at timestamp NULL; chart_summary json NULL GENERATED {"type":"stored","expression":"json_object(_utf8mb4\\'observed\\',`observed`,_utf8mb4\\'expected\\',`expected`,_utf8mb4\\'outcome\\',`outcome`,_utf8mb4\\'minimum\\',json_extract(`calculation`,_utf8mb4\\'$.minimum_case_threshold\\'),_utf8mb4\\'threshold_reached\\',json_extract(`calculation`,_utf8mb4\\'$.threshold_reached\\'),_utf8mb4\\'rule\\',`syndrome_rule_version_id`,_utf8mb4\\'name\\',`syndrome_name`)"}
+
+SURVEILLANCE_RUNS | A Actively used | 1,718 rows | KEEP
+Purpose/current use: Scheduled/manual detection executions, time windows, settings and replay status.
+Models: SurveillanceRun
+Source evidence: app/Console/Commands/DetectSyndromes.php:5; app/Console/Commands/SurveillanceDemo.php:8; app/Livewire/SyndromicSurveillance.php:8; app/Models/SurveillanceResult.php:20; app/Models/SurveillanceRun.php:8; app/Services/HealthCenterReport.php:10; app/Services/SurveillanceEngine.php:9; app/Services/SurveillanceTestDataset.php:17; database/seeders/SurveillanceDemoSeeder.php:9; tests/Feature/AlertExplanationTest.php:6; tests/Feature/MixedSurveillanceDatasetTest.php:8; tests/Feature/RealtimeSurveillanceTest.php:11; tests/Feature/ReportsAnalyticsTest.php:8; tests/Feature/ScheduledSurveillanceTest.php:9; tests/Feature/SurveillanceDemoTest.php:6; tests/Feature/SurveillanceEmailTest.php:10; tests/Feature/SurveillanceSavedTrendTest.php:4; tests/Feature/SurveillanceTestDatasetTest.php:8; tests/Feature/SurveillanceThresholdTest.php:103; tests/Feature/SurveillanceWarningTest.php:5; tests/Feature/SyndromicEarlyWarningSeederTest.php:10; tests/Feature/SyndromicSurveillanceTest.php:16
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:176; database/migrations/2026_12_01_143012_add_monitoring_state_to_surveillance_tables.php:42; database/migrations/2026_12_02_031440_add_trigger_key_to_surveillance_runs_table.php:24
+Incoming FKs: surveillance_results.surveillance_run_id -> id
+Outgoing FKs: surveillance_runs_triggered_by_foreign: triggered_by -> users(user_id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_runs_is_replay_index(is_replay) INDEX; surveillance_runs_trigger_key_unique(trigger_key) UNIQUE; surveillance_runs_triggered_by_foreign(triggered_by) INDEX
+Columns: id bigint unsigned NOT NULL; source varchar(20) NOT NULL; triggered_by bigint unsigned NULL; status varchar(20) NOT NULL; window_start timestamp NOT NULL; window_end timestamp NOT NULL; settings json NOT NULL; eligible_cases int unsigned NOT NULL; error text NULL; finished_at timestamp NULL; created_at timestamp NULL; updated_at timestamp NULL; is_replay tinyint(1) NOT NULL; trigger_key varchar(255) NULL
+
+SURVEILLANCE_SETTINGS | A Actively used | 1 rows | KEEP
+Purpose/current use: Current engine settings, historical legacy flags and retained SMS configuration.
+Models: SurveillanceSetting
+Source evidence: app/Console/Commands/DetectSyndromes.php:6; app/Livewire/DetectionSettings.php:5; app/Livewire/SyndromicSurveillance.php:9; app/Models/SurveillanceSetting.php:7; app/Providers/AppServiceProvider.php:16; app/Services/AuditLogger.php:18; app/Services/SurveillanceAdministration.php:6; app/Services/SurveillanceEngine.php:10; app/Services/SurveillanceSimulation.php:5; app/Services/SurveillanceTestDataset.php:18; database/seeders/SurveillanceDemoSeeder.php:10; database/seeders/SyndromicEarlyWarningSeeder.php:10; resources/views/livewire/detection-settings.blade.php:22; tests/Feature/DetectionSettingsTest.php:5; tests/Feature/MixedSurveillanceDatasetTest.php:9; tests/Feature/ScheduledSurveillanceTest.php:10; tests/Feature/SurveillanceTestDatasetTest.php:9; tests/Feature/SurveillanceThresholdTest.php:5; tests/Feature/SyndromicEarlyWarningSeederTest.php:11; tests/Feature/SyndromicSurveillanceTest.php:17
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:176; database/migrations/2026_11_30_142630_add_sms_notifications_to_surveillance_tables.php:28
+Incoming FKs: None.
+Outgoing FKs: surveillance_settings_updated_by_foreign: updated_by -> users(user_id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; surveillance_settings_updated_by_foreign(updated_by) INDEX
+Columns: id bigint unsigned NOT NULL; values json NOT NULL; legacy_alerts tinyint(1) NOT NULL; legacy_events tinyint(1) NOT NULL; updated_by bigint unsigned NULL; created_at timestamp NULL; updated_at timestamp NULL; sms text NULL
+
+SYMPTOMS | A Actively used | 10 rows | KEEP
+Purpose/current use: Consultation symptom catalog and syndrome rule vocabulary.
+Models: Symptom
+Source evidence: app/Http/Controllers/ReportExportController.php:42; app/Livewire/MedicalRecordDetails.php:171; app/Livewire/MedicalRecordsForm.php:9; app/Livewire/SyndromeManagement.php:6; app/Models/MedicalRecord.php:80; app/Models/Symptom.php:10; app/Models/SyndromeRuleVersion.php:19; app/Services/HealthCenterReport.php:17; app/Services/PatientMedicalRecordPdf.php:33; app/Services/QueueWorkflow.php:184; app/Services/SurveillanceAdministration.php:7; app/Services/SurveillanceEngine.php:58; app/Services/SurveillanceTestDataset.php:19; app/Services/SyndromeClassifier.php:7; database/factories/SymptomFactory.php:5; database/seeders/MedicalRecordSeeder.php:8; database/seeders/SurveillanceDemoSeeder.php:11; database/seeders/SymptomSeeder.php:5; database/seeders/SyndromicEarlyWarningSeeder.php:11; resources/views/components/alert-explanation.blade.php:141; resources/views/livewire/medical-record-details.blade.php:207; resources/views/livewire/medical-records-form.blade.php:161; resources/views/livewire/reports-analytics.blade.php:45; resources/views/livewire/syndrome-management.blade.php:67; tests/Feature/AlertExplanationTest.php:72; tests/Feature/FormInteractionsTest.php:11; tests/Feature/IndividualTreatmentRecordTest.php:13; tests/Feature/MixedSurveillanceDatasetTest.php:10; tests/Feature/PatientMedicalRecordPdfTest.php:11; tests/Feature/RealtimeSurveillanceTest.php:12; tests/Feature/ReportsAnalyticsTest.php:9; tests/Feature/ScheduledSurveillanceTest.php:11; tests/Feature/StructuredConsultationTest.php:7; tests/Feature/SurveillanceTestDatasetTest.php:10; tests/Feature/SyndromicEarlyWarningSeederTest.php:12; tests/Feature/SyndromicSurveillanceTest.php:18; tests/Feature/SyntheticPatientWorkflowTest.php:17; tests/Unit/PatientWorkflowEntryTest.php:11
+Related migration references: database/migrations/2026_11_08_040801_add_structured_consultation_catalogs.php:61
+Incoming FKs: medical_record_symptoms.symptom_id -> id; syndrome_rule_symptoms.symptom_id -> id
+Outgoing FKs: None.
+Indexes: primary(id) PRIMARY; symptoms_name_unique(name) UNIQUE
+Columns: id bigint unsigned NOT NULL; name varchar(255) NOT NULL; description text NULL; is_active tinyint(1) NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SYNDROME_CATEGORIES | A Actively used | 12 rows | KEEP
+Purpose/current use: Syndrome definitions and active monitoring categories.
+Models: SyndromeCategory
+Source evidence: app/Livewire/DetectionSettings.php:6; app/Livewire/SyndromeManagement.php:7; app/Livewire/SyndromicSurveillance.php:10; app/Models/SyndromeCategory.php:9; app/Providers/AppServiceProvider.php:17; app/Services/AuditLogger.php:19; app/Services/HealthCenterReport.php:106; app/Services/SurveillanceAdministration.php:8; app/Services/SurveillanceEngine.php:11; app/Services/SurveillanceSimulation.php:6; app/Services/SurveillanceTestDataset.php:20; app/Services/SyndromeClassifier.php:8; database/factories/SyndromeCategoryFactory.php:5; database/seeders/SurveillanceDemoSeeder.php:12; database/seeders/SyndromeCategorySeeder.php:5; database/seeders/SyndromicEarlyWarningSeeder.php:12; tests/Feature/DetectionSettingsTest.php:6; tests/Feature/FormInteractionsTest.php:12; tests/Feature/SurveillanceEmailTest.php:11; tests/Feature/SurveillanceSavedTrendTest.php:5; tests/Feature/SurveillanceTestDatasetTest.php:11; tests/Feature/SurveillanceThresholdTest.php:6; tests/Feature/SurveillanceWarningTest.php:6; tests/Feature/SyndromicEarlyWarningSeederTest.php:13; tests/Feature/SyndromicSurveillanceTest.php:19
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:176
+Incoming FKs: surveillance_alerts.syndrome_category_id -> id; surveillance_classifications.syndrome_category_id -> id; surveillance_results.syndrome_category_id -> id; syndrome_rule_versions.syndrome_category_id -> id
+Outgoing FKs: None.
+Indexes: primary(id) PRIMARY; syndrome_categories_name_unique(name) UNIQUE
+Columns: id bigint unsigned NOT NULL; name varchar(255) NOT NULL; description text NULL; is_active tinyint(1) NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SYNDROME_MODELS | D Legacy / potentially unused | 0 rows | REVIEW
+Purpose/current use: Legacy serialized model artifacts; incoming intake FK remains; see Review proposal.
+Models: No dedicated model; see current use and query references.
+Source evidence: No repository reference located.
+Related migration references: Historical origin or framework-managed; see main report.
+Incoming FKs: surveillance_intakes.syndrome_model_id -> id
+Outgoing FKs: syndrome_models_approved_by_foreign: approved_by -> users(user_id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; syndrome_models_active_slot_unique(active_slot) UNIQUE; syndrome_models_approved_by_foreign(approved_by) INDEX; syndrome_models_version_unique(version) UNIQUE
+Columns: id bigint unsigned NOT NULL; version varchar(255) NOT NULL; source varchar(20) NOT NULL; active_slot varchar(20) NULL; artifact longtext NOT NULL; metrics json NOT NULL; example_count int unsigned NOT NULL; approved_by bigint unsigned NULL; approved_at timestamp NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SYNDROME_RULE_SYMPTOMS | A Actively used | 23 rows | KEEP
+Purpose/current use: Versioned syndrome-rule symptom pivot with historical wording.
+Models: No dedicated model; see current use and query references.
+Source evidence: app/Models/SyndromeRuleVersion.php:19; app/Services/SurveillanceTestDataset.php:176
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:176
+Incoming FKs: None.
+Outgoing FKs: syndrome_rule_symptoms_symptom_id_foreign: symptom_id -> symptoms(id), delete restrict, update no action; syndrome_rule_symptoms_syndrome_rule_version_id_foreign: syndrome_rule_version_id -> syndrome_rule_versions(id), delete restrict, update no action
+Indexes: primary(syndrome_rule_version_id,symptom_id) PRIMARY; syndrome_rule_symptoms_symptom_id_foreign(symptom_id) INDEX
+Columns: syndrome_rule_version_id bigint unsigned NOT NULL; symptom_id bigint unsigned NOT NULL; symptom_name varchar(255) NOT NULL
+
+SYNDROME_RULE_VERSIONS | A Actively used | 10 rows | KEEP
+Purpose/current use: Approved, effective-dated detection rules and rationale.
+Models: SyndromeRuleVersion
+Source evidence: app/Models/SyndromeCategory.php:22; app/Models/SyndromeRuleVersion.php:8; app/Providers/AppServiceProvider.php:18; app/Services/AuditLogger.php:20; app/Services/SurveillanceAdministration.php:9; app/Services/SurveillanceTestDataset.php:176; tests/Feature/MixedSurveillanceDatasetTest.php:50; tests/Feature/SurveillanceTestDatasetTest.php:68; tests/Feature/SyndromicEarlyWarningSeederTest.php:57; tests/Feature/SyndromicSurveillanceTest.php:20
+Related migration references: database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:176
+Incoming FKs: surveillance_classifications.syndrome_rule_version_id -> id; surveillance_results.syndrome_rule_version_id -> id; syndrome_rule_symptoms.syndrome_rule_version_id -> id
+Outgoing FKs: syndrome_rule_versions_approved_by_foreign: approved_by -> users(user_id), delete restrict, update no action; syndrome_rule_versions_syndrome_category_id_foreign: syndrome_category_id -> syndrome_categories(id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; syndrome_rule_versions_approved_by_foreign(approved_by) INDEX; syndrome_rule_versions_syndrome_category_id_version_unique(syndrome_category_id,version) UNIQUE
+Columns: id bigint unsigned NOT NULL; syndrome_category_id bigint unsigned NOT NULL; version int unsigned NOT NULL; minimum_matches int unsigned NOT NULL; applies_from timestamp NOT NULL; approved_at timestamp NULL; approved_by bigint unsigned NULL; rationale text NOT NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+SYNDROME_TRAINING_EXAMPLES | D Legacy / potentially unused | 0 rows | REVIEW
+Purpose/current use: Legacy reviewed classifier examples; see Review proposal.
+Models: No dedicated model; see current use and query references.
+Source evidence: No repository reference located.
+Related migration references: Historical origin or framework-managed; see main report.
+Incoming FKs: None.
+Outgoing FKs: syndrome_training_examples_reviewed_by_foreign: reviewed_by -> users(user_id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; syndrome_training_examples_fingerprint_unique(fingerprint) UNIQUE; syndrome_training_examples_reviewed_by_foreign(reviewed_by) INDEX
+Columns: id bigint unsigned NOT NULL; complaint text NOT NULL; syndromes json NOT NULL; fingerprint varchar(64) NOT NULL; source varchar(20) NOT NULL; reviewed_by bigint unsigned NULL; created_at timestamp NULL; updated_at timestamp NULL
+
+USERS | E Required infrastructure | 11 rows | KEEP
+Purpose/current use: Authentication, authorized role, active state, clinical authorship and reviewer references.
+Models: User
+Source evidence: app/Http/Controllers/Auth/NewPasswordController.php:6; app/Http/Controllers/Auth/RegisteredUserController.php:6; app/Http/Requests/Auth/LoginRequest.php:5; app/Http/Requests/ProfileUpdateRequest.php:5; app/Livewire/AdminDashboard.php:9; app/Livewire/AuditLogs.php:6; app/Livewire/DoctorSchedule.php:6; app/Livewire/FollowUps.php:9; app/Livewire/MedicalRecordDetails.php:10; app/Livewire/SyndromicSurveillance.php:11; app/Livewire/UsersRoles.php:5; app/Models/AuditLog.php:36; app/Models/FollowUp.php:40; app/Models/MedicalRecord.php:106; app/Models/MedicalRecordAddendum.php:66; app/Models/PatientProfile.php:22; app/Models/PrenatalRecord.php:40; app/Models/Prescription.php:58; app/Models/Queue.php:48; app/Models/SurveillanceAlert.php:54; app/Models/SurveillanceAlertReview.php:14; app/Models/User.php:9; app/Models/VaccineRecord.php:41; app/Models/VitalSign.php:61; app/Providers/AppServiceProvider.php:19; app/Services/AccountManagement.php:5; app/Services/AuditLogger.php:21; app/Services/FollowUpWorkflow.php:8; app/Services/SurveillanceReview.php:6; app/Services/SurveillanceTestDataset.php:21; routes/console.php:3; config/auth.php:3; database/factories/ImmunizationDoseFactory.php:7; database/factories/MedicalRecordFactory.php:6; database/factories/PatientConditionFactory.php:7; database/factories/PatientProfileAuditFactory.php:7; database/factories/PatientProfileFactory.php:7; database/factories/PrenatalRecordFactory.php:7; database/factories/PrescriptionFactory.php:7; database/factories/UserFactory.php:5; database/factories/VaccineRecordFactory.php:6; database/factories/VitalSignFactory.php:6; database/seeders/MedicalRecordSeeder.php:9; database/seeders/PatientInformationSeeder.php:6; database/seeders/SurveillanceDemoSeeder.php:13; database/seeders/SyndromicEarlyWarningSeeder.php:13; database/seeders/UserSeeder.php:5; database/seeders/VitalSignsSeeder.php:6; resources/views/auth/login.blade.php:52; resources/views/auth/register.blade.php:13; resources/views/layouts/navigation.blade.php:126; resources/views/livewire/audit-logs.blade.php:8; resources/views/livewire/users-roles.blade.php:26; tests/Feature/AdminDashboardTest.php:7; tests/Feature/AlertExplanationTest.php:7; tests/Feature/AuditLogsTest.php:6; tests/Feature/Auth/AuthenticationTest.php:3; tests/Feature/Auth/EmailVerificationTest.php:3; tests/Feature/Auth/PasswordConfirmationTest.php:3; tests/Feature/Auth/PasswordResetTest.php:3; tests/Feature/Auth/PasswordUpdateTest.php:3; tests/Feature/Auth/RegistrationTest.php:3; tests/Feature/ConsultationQueueTest.php:8; tests/Feature/CrudRegressionTest.php:9; tests/Feature/DesktopDevelopmentSeederTest.php:6; tests/Feature/DetectionSettingsTest.php:7; tests/Feature/DiagnosisManagementTest.php:5; tests/Feature/DigitalPrescriptionTest.php:8; tests/Feature/DynamicPatientAgeTest.php:11; tests/Feature/EditPatientTest.php:8; tests/Feature/FamilyMedicalRecordsTest.php:5; tests/Feature/FamilyRecordsTest.php:16; tests/Feature/FollowUpsTest.php:11; tests/Feature/FormExperienceTest.php:3; tests/Feature/FormInteractionsTest.php:13; tests/Feature/IndividualTreatmentRecordTest.php:14; tests/Feature/LoginAccessTest.php:3; tests/Feature/MedicalRecordAddendumTest.php:8; tests/Feature/MedicalRecordsFormTest.php:8; tests/Feature/MedicalRecordsTableTest.php:9; tests/Feature/MixedSurveillanceDatasetTest.php:11; tests/Feature/PatientCardTest.php:6; tests/Feature/PatientCategoryRegistrationTest.php:10; tests/Feature/PatientContactDetailsTest.php:6; tests/Feature/PatientMedicalHistoryTest.php:4; tests/Feature/PatientMedicalRecordPdfTest.php:12; tests/Feature/PatientPagesFlowTest.php:7; tests/Feature/PatientRegistrationProfileTest.php:12; tests/Feature/PatientServiceClinicalTest.php:10; tests/Feature/PatientServiceQueueTest.php:10; tests/Feature/PatientServiceRoutingRemovalTest.php:6; tests/Feature/PatientTableTest.php:6; tests/Feature/PatientVitalSignFormTest.php:5; tests/Feature/ProfileTest.php:3; tests/Feature/QrQueueAssignmentTest.php:9; tests/Feature/QueueDisplayTest.php:7; tests/Feature/QueueManagementTest.php:8; tests/Feature/QueueRoleCommandTest.php:3; tests/Feature/QueueVisitIntegrationTest.php:10; tests/Feature/QueueWorkflowTest.php:5; tests/Feature/RealtimeSurveillanceTest.php:13; tests/Feature/ReportsAnalyticsTest.php:10; tests/Feature/RoleAccessTest.php:11; tests/Feature/ScheduledSurveillanceTest.php:12; tests/Feature/ServicePrescriptionTest.php:10; tests/Feature/SharedVitalSignsWorkflowTest.php:9; tests/Feature/SidebarNavigationTest.php:5; tests/Feature/StructuredConsultationTest.php:8; tests/Feature/SurveillanceDemoTest.php:7; tests/Feature/SurveillanceEmailTest.php:12; tests/Feature/SurveillanceMigrationTest.php:25; tests/Feature/SurveillanceSavedTrendTest.php:6; tests/Feature/SurveillanceTestDatasetTest.php:12; tests/Feature/SurveillanceThresholdTest.php:7; tests/Feature/SurveillanceWarningTest.php:7; tests/Feature/SyndromicEarlyWarningSeederTest.php:14; tests/Feature/SyndromicSurveillanceTest.php:21; tests/Feature/SyntheticPatientWorkflowTest.php:18; tests/Feature/UnifiedMedicalHistoryTest.php:9; tests/Feature/UsersRolesTest.php:5; tests/Feature/VitalSignsSearchWorkflowTest.php:7; tests/Unit/PatientWorkflowEntryTest.php:12; tests/Unit/QueueConcurrencyTest.php:5
+Related migration references: database/migrations/0001_01_01_000000_create_users_table.php:45; database/migrations/2026_09_10_141711_create_vital_signs_table.php:24; database/migrations/2026_09_26_000000_create_medical_records_table.php:15; database/migrations/2026_10_09_151636_add_role_to_users_table.php:18; database/migrations/2026_10_10_061945_add_assigned_by_to_queues_table.php:12; database/migrations/2026_10_14_105617_add_consultation_fields_to_medical_records_and_queues.php:12; database/migrations/2026_10_31_161539_add_username_and_is_active_to_users_table.php:26; database/migrations/2026_10_31_163210_add_name_parts_to_users_table.php:20; database/migrations/2026_11_02_093324_create_follow_up_management_tables.php:51; database/migrations/2026_11_09_102818_create_syndromic_surveillance_tables.php:150; database/migrations/2026_11_14_130835_add_households_and_patient_registration_profiles.php:83; database/migrations/2026_11_15_160001_add_individual_treatment_record_fields.php:32; database/migrations/2026_11_21_142133_add_responsible_doctor_to_follow_ups.php:20; database/migrations/2026_11_21_165055_create_medical_record_addendums_table.php:18; database/migrations/2026_11_21_180653_extend_medical_record_addendums_for_correction_workflow.php:23; database/migrations/2026_12_05_005336_add_surveillance_notification_cursor_to_users_table.php:24; database/migrations/2026_12_05_051653_create_patient_service_records_tables.php:19; database/migrations/2026_12_05_071933_create_prescriptions_tables.php:17
+Incoming FKs: clinical_record_audits.user_id -> user_id; follow_up_events.actor_id -> user_id; follow_ups.created_by -> user_id; follow_ups.responsible_doctor_id -> user_id; immunization_doses.recorded_by -> user_id; medical_record_addendums.approved_by -> user_id; medical_record_addendums.supervising_physician_id -> user_id; medical_record_addendums.user_id -> user_id; medical_records.handled_by -> user_id; patient_conditions.recorded_by -> user_id; patient_conditions.reviewed_by -> user_id; patient_information.residence_verified_by -> user_id; patient_profile_audits.user_id -> user_id; patient_profiles.prepared_by -> user_id; prenatal_records.handled_by -> user_id; prescriptions.doctor_id -> user_id; queues.assigned_by -> user_id; queues.consulting_doctor_id -> user_id; surveillance_alert_reviews.assigned_to -> user_id; surveillance_alert_reviews.user_id -> user_id; surveillance_alerts.assigned_to -> user_id; surveillance_alerts.reviewed_by -> user_id; surveillance_events.actor_id -> user_id; surveillance_intakes.recorded_by -> user_id; surveillance_runs.triggered_by -> user_id; surveillance_settings.updated_by -> user_id; syndrome_models.approved_by -> user_id; syndrome_rule_versions.approved_by -> user_id; syndrome_training_examples.reviewed_by -> user_id; vaccine_records.handled_by -> user_id; vital_signs.recorded_by -> user_id
+Outgoing FKs: None.
+Indexes: primary(user_id) PRIMARY; users_email_unique(email) UNIQUE; users_is_active_index(is_active) INDEX; users_username_unique(username) UNIQUE
+Columns: user_id bigint unsigned NOT NULL; name varchar(255) NOT NULL; email varchar(255) NOT NULL; email_verified_at timestamp NULL; password varchar(255) NOT NULL; remember_token varchar(100) NULL; created_at timestamp NULL; updated_at timestamp NULL; role enum('Admin','Local Health Unit Staff','Doctor') NOT NULL; username varchar(60) NULL; is_active tinyint(1) NOT NULL; first_name varchar(80) NULL; last_name varchar(80) NULL; middle_name varchar(80) NULL; surveillance_notification_cursor bigint unsigned NOT NULL
+
+VACCINE_RECORDS | A Actively used | 1 rows | KEEP
+Purpose/current use: Per-queue vaccine-service visit form and historical patient snapshot.
+Models: VaccineRecord
+Source evidence: app/Http/Controllers/PatientMedicalRecordPdfController.php:9; app/Livewire/MedicalRecordDetails.php:11; app/Models/ImmunizationDose.php:22; app/Models/PatientInformation.php:100; app/Models/Prescription.php:33; app/Models/Queue.php:73; app/Models/VaccineRecord.php:12; app/Services/DigitalPrescriptions.php:9; app/Services/PatientClinicalHistory.php:9; app/Services/PatientMedicalRecordPdf.php:8; app/Services/PatientServiceVisits.php:8; database/factories/VaccineRecordFactory.php:7; database/seeders/VaccineRecordSeeder.php:5; tests/Feature/PatientServiceClinicalTest.php:11; tests/Feature/UnifiedMedicalHistoryTest.php:10
+Related migration references: database/migrations/2026_12_05_051653_create_patient_service_records_tables.php:40; database/migrations/2026_12_05_180043_extend_prescriptions_to_clinical_services.php:44
+Incoming FKs: immunization_doses.vaccine_record_id -> id; prescriptions.vaccine_record_id -> id
+Outgoing FKs: vaccine_records_handled_by_foreign: handled_by -> users(user_id), delete set null, update no action; vaccine_records_patient_id_foreign: patient_id -> patient_information(patient_id), delete restrict, update no action; vaccine_records_queue_id_foreign: queue_id -> queues(queue_id), delete restrict, update no action
+Indexes: primary(id) PRIMARY; vaccine_records_handled_by_foreign(handled_by) INDEX; vaccine_records_patient_id_visit_date_index(patient_id,visit_date) INDEX; vaccine_records_queue_id_unique(queue_id) UNIQUE
+Columns: id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; queue_id bigint unsigned NOT NULL; handled_by bigint unsigned NULL; visit_date date NOT NULL; patient_snapshot json NOT NULL; form_data json NOT NULL; created_at timestamp NULL; updated_at timestamp NULL; prescription_decision varchar(3) NULL
+
+VITAL_SIGNS | A Actively used | 1,065 rows | KEEP
+Purpose/current use: Shared encounter observations linked to patient, queue and recorder.
+Models: VitalSign
+Source evidence: app/Livewire/MedicalRecordDetails.php:176; app/Livewire/MedicalRecordsForm.php:253; app/Livewire/PatientServiceQueue.php:208; app/Livewire/PatientVitalSignForm.php:6; app/Livewire/VitalSignsForm.php:7; app/Models/MedicalRecord.php:101; app/Models/PatientInformation.php:135; app/Models/Queue.php:58; app/Models/User.php:75; app/Models/VitalSign.php:9; app/Models/VitalSigns.php:8; app/Providers/AppServiceProvider.php:20; app/Services/AuditLogger.php:22; app/Services/PatientClinicalHistory.php:10; app/Services/QueueWorkflow.php:8; app/Services/SurveillanceTestDataset.php:22; database/factories/MedicalRecordFactory.php:7; database/factories/VitalSignFactory.php:7; database/seeders/SyndromicEarlyWarningSeeder.php:14; database/seeders/VitalSignsSeeder.php:7; resources/views/livewire/medical-record-details.blade.php:436; resources/views/medical-records/pdf.blade.php:57; tests/Feature/ConsultationQueueTest.php:9; tests/Feature/CrudRegressionTest.php:10; tests/Feature/DesktopDevelopmentSeederTest.php:7; tests/Feature/EditPatientTest.php:9; tests/Feature/FamilyRecordsTest.php:17; tests/Feature/IndividualTreatmentRecordTest.php:15; tests/Feature/MedicalRecordAddendumTest.php:9; tests/Feature/MedicalRecordsFormTest.php:9; tests/Feature/MedicalRecordsTableTest.php:10; tests/Feature/PatientMedicalRecordPdfTest.php:68; tests/Feature/PatientPagesFlowTest.php:76; tests/Feature/PatientServiceClinicalTest.php:12; tests/Feature/PatientServiceQueueTest.php:11; tests/Feature/PatientServiceRoutingRemovalTest.php:50; tests/Feature/PatientVitalSignFormTest.php:6; tests/Feature/QueueDisplayTest.php:8; tests/Feature/QueueManagementTest.php:9; tests/Feature/QueueVisitIntegrationTest.php:11; tests/Feature/SharedVitalSignsWorkflowTest.php:10; tests/Feature/SyndromicEarlyWarningSeederTest.php:57; tests/Feature/SyntheticPatientWorkflowTest.php:181; tests/Feature/UnifiedMedicalHistoryTest.php:98; tests/Feature/UsersRolesTest.php:6; tests/Feature/VitalSignsSearchWorkflowTest.php:8; tests/Unit/PatientWorkflowEntryTest.php:13; tests/Unit/QueueConcurrencyTest.php:6
+Related migration references: database/migrations/2026_09_10_141711_create_vital_signs_table.php:46; database/migrations/2026_09_26_000000_create_medical_records_table.php:14; database/migrations/2026_10_09_151637_add_queue_id_to_visit_records.php:20; database/migrations/2026_11_15_160001_add_individual_treatment_record_fields.php:49
+Incoming FKs: medical_records.vital_signs_id -> vital_id
+Outgoing FKs: vital_signs_patient_id_foreign: patient_id -> patient_information(patient_id), delete cascade, update no action; vital_signs_queue_id_foreign: queue_id -> queues(queue_id), delete restrict, update no action; vital_signs_recorded_by_foreign: recorded_by -> users(user_id), delete cascade, update no action
+Indexes: primary(vital_id) PRIMARY; vital_signs_patient_id_foreign(patient_id) INDEX; vital_signs_queue_id_unique(queue_id) UNIQUE; vital_signs_recorded_by_foreign(recorded_by) INDEX
+Columns: vital_id bigint unsigned NOT NULL; patient_id bigint unsigned NOT NULL; recorded_by bigint unsigned NOT NULL; blood_pressure varchar(255) NULL; temperature decimal(4,1) NULL; pulse_rate int NULL; respiratory_rate int NULL; height decimal(5,2) NULL; weight decimal(5,2) NULL; bmi decimal(4,1) NULL; recorded_at timestamp NULL; created_at timestamp NULL; updated_at timestamp NULL; queue_id bigint unsigned NULL; oxygen_saturation decimal(5,2) NULL; waistline decimal(5,2) NULL; nutritional_status varchar(255) NULL; nutrition_assessment_method varchar(255) NULL

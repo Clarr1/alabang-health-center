@@ -4,6 +4,9 @@ import reportChart from './report-chart';
 import { installFormExperience } from './form-experience';
 import formProgress from './form-progress';
 import { installFloatingLabels } from './floating-labels';
+import queueQrScanner from './queue-qr-scanner';
+
+Alpine.data('queueQrScanner', queueQrScanner);
 
 Alpine.data('formProgress', formProgress);
 

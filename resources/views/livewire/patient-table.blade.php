@@ -25,10 +25,12 @@
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
                     Search
                 </button>
-                <button type="button" disabled aria-describedby="qr-unavailable" class="patient-button cursor-not-allowed bg-white text-muted">
+                @can('queue-register')
+                <a href="{{ route('queues.index', ['scan' => 1]) }}" wire:navigate class="patient-button bg-white">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M7 12h10"/></svg>
                     Scan QR
-                </button>
+                </a>
+                @endcan
             </div>
             <div class="mt-4 grid gap-4 sm:grid-cols-3">
                 <div>
@@ -59,7 +61,6 @@
                     </select>
                 </div>
             </div>
-            <p id="qr-unavailable" class="mt-3 text-xs text-muted">QR scanning is not available yet. Search using the ID printed on the patient card.</p>
         </form>
     </section>
 

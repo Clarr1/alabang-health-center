@@ -108,7 +108,7 @@ it('keeps individual patient QR codes distinct for patients sharing a family num
     $second = createCardPatient(['household_id' => $household->id]);
     $data = app(PatientCard::class)->data($first);
     $expected = (new Generator)->format('svg')->size(240)->margin(4)->errorCorrection('M')
-        ->generate((string) $first->patient_id);
+        ->generate(app(PatientCard::class)->qrPayload($first));
 
     expect($data['familyNumber'])->toBe($household->family_number)
         ->and(app(PatientCard::class)->data($second)['familyNumber'])->toBe($household->family_number)

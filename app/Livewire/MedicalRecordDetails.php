@@ -10,6 +10,7 @@ use App\Models\Prescription;
 use App\Models\User;
 use App\Models\VaccineRecord;
 use App\Services\AuditLogger;
+use App\Services\PatientClinicalHistory;
 use App\Services\PatientRegistration;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -67,6 +68,8 @@ class MedicalRecordDetails extends Component
 
         return $prescription;
     }
+
+    public string $serviceFilter = '';
 
     public string $addendumReason = '';
 
@@ -383,14 +386,12 @@ class MedicalRecordDetails extends Component
         Gate::authorize('medical-records-view');
 
         $patient = $this->contextPatientQuery()->with([
-            'prenatalRecords.digitalPrescription.medications', 'prenatalRecords.digitalPrescription.addendums.author',
-            'vaccineRecords.digitalPrescription.medications', 'vaccineRecords.digitalPrescription.addendums.author',
+            'prenatalRecords.queue', 'prenatalRecords.clinician', 'prenatalRecords.digitalPrescription.medications', 'prenatalRecords.digitalPrescription.addendums.author',
+            'vaccineRecords.queue', 'vaccineRecords.clinician', 'vaccineRecords.digitalPrescription.medications', 'vaccineRecords.digitalPrescription.addendums.author',
             'household',
             'medicalRecords' => function (HasMany $records): void {
-                $records->with(['digitalPrescription', 'handledBy', 'vitalSign' => function (BelongsTo $measurements): void {
-                    if ($this->familyHouseholdId !== null) {
-                        $measurements->where('patient_id', $this->patientId);
-                    }
+                $records->with(['digitalPrescription.medications', 'digitalPrescription.addendums.author', 'handledBy', 'vitalSign' => function (BelongsTo $measurements): void {
+                    $measurements->where('patient_id', $this->patientId);
                     $measurements->with('recordedBy');
                 }, 'queue', 'symptoms', 'addendums.author', 'addendums.approvedBy', 'addendums.supervisingPhysician'])
                     ->orderByDesc('consultation_date')->orderByRaw('COALESCE(encounter_at, created_at) DESC')->orderByDesc('medical_record_id');
@@ -405,7 +406,23 @@ class MedicalRecordDetails extends Component
             },
         ])->findOrFail($this->patientId);
 
+        $history = app(PatientClinicalHistory::class);
+        $encounters = $history->encounters($patient);
+        $filteredEncounters = $encounters->filter(fn ($record): bool => $this->serviceFilter === '' || PatientClinicalHistory::service($record) === $this->serviceFilter);
+        $visibleEncounters = $this->fullHistory ? $filteredEncounters : $filteredEncounters->take(1);
+        foreach ($visibleEncounters as $encounter) {
+            if ($encounter instanceof MedicalRecord && $encounter->vitalSign !== null && $encounter->queue_id !== null
+                && (int) $encounter->vitalSign->queue_id !== (int) $encounter->queue_id) {
+                $encounter->setRelation('vitalSign', null);
+            }
+            if (! $encounter instanceof MedicalRecord) {
+                $history->loadService($encounter);
+            }
+        }
+
         return view('livewire.medical-record-details', [
+            'encounters' => $encounters,
+            'visibleEncounters' => $visibleEncounters,
             'patient' => $patient,
             'latestQueue' => $patient->queues()->orderByDesc('queue_date')->orderByDesc('queue_id')->first(),
             'supervisingPhysicians' => User::query()->where('role', 'Doctor')->where('is_active', true)->orderBy('name')->get(),

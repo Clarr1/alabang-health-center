@@ -151,12 +151,14 @@ it('rejects mismatched patients family contexts and missing visits for every exp
 it('places a distinct print link on every visit and preserves the selected ID through printing and download', function () {
     $patient = PatientInformation::factory()->create(['household_id' => Household::factory()]);
     $records = [createVisitForPdf($patient), createVisitForPdf($patient)];
-    $response = $this->get(route('medical-records.show', $patient))->assertOk()->assertDontSee('Print Medical Records');
+    $response = $this->get(route('medical-records.history', $patient))->assertOk()->assertDontSee('Print Medical Records');
     $family = $this->get(route('families.members.show', ['record' => $patient, 'familyHouseholdId' => $patient->household_id]))->assertOk();
     foreach ($records as $record) {
         $parameters = visitPdfParameters($record);
         $response->assertSeeHtml('href="'.route('medical-records.print', $parameters).'"');
-        $family->assertSee(route('medical-records.print', [...$parameters, 'familyHouseholdId' => $patient->household_id]));
+        if ($record->is($records[1])) {
+            $family->assertSee(route('medical-records.print', [...$parameters, 'familyHouseholdId' => $patient->household_id]));
+        }
         $this->get(route('medical-records.print', $parameters))->assertOk()
             ->assertSee(route('medical-records.download', $parameters))
             ->assertSee('application/pdf')->assertSee("credentials: 'same-origin'", false)

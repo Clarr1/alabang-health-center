@@ -27,10 +27,12 @@
             <h2 class="text-sm font-semibold text-ink">Check in a returning patient</h2>
             <p class="mt-1 text-[11px] text-muted">Identify the patient using their health card ID.</p>
             <div class="mt-4 flex flex-wrap gap-2">
-                <button type="button" class="inline-flex items-center gap-2 rounded-md border border-transparent bg-brand-pink px-4 py-2.5 text-xs font-medium text-ink hover:bg-pink-200">
+                @can('queue-register')
+                <a href="{{ route('queues.index', ['scan' => 1]) }}" wire:navigate class="inline-flex items-center gap-2 rounded-md border border-transparent bg-brand-pink px-4 py-2.5 text-xs font-medium text-ink hover:bg-pink-200">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4h4M4 4v4M20 4h-4M20 4v4M4 20h4M4 20v-4M20 20h-4M20 20v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
                     Scan healthcare QR
-                </button>
+                </a>
+                @endcan
                 <button type="button" class="inline-flex items-center gap-2 rounded-md border border-line bg-white px-3 py-2.5 text-xs font-medium text-ink">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
                     Search patient

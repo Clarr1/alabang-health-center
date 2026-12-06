@@ -12,6 +12,8 @@ use Tests\TestCase;
 uses(TestCase::class);
 
 it('allocates unique sequential numbers under simultaneous MySQL assignments', function (string $scenario) {
+    $usesQr = str_starts_with($scenario, 'QR ');
+    $scenario = str_replace('QR ', '', $scenario);
     $schema = 'ahc_queue_test_'.bin2hex(random_bytes(6));
     $defaultConnection = DB::getDefaultConnection();
     $mysql = array_replace(config('database.connections.mysql'), ['database' => null, 'url' => null]);
@@ -47,6 +49,19 @@ Illuminate\Support\Facades\Auth::onceUsingId((int) getenv('QUEUE_TEST_USER'));
 echo "ready\n";
 flush();
 try {
+    if (getenv('QUEUE_TEST_QR') === '1') {
+        $patient = App\Models\PatientInformation::findOrFail((int) getenv('QUEUE_TEST_PATIENT'));
+        $component = Livewire\Livewire::test(App\Livewire\QueueManagement::class)
+            ->call('scanQr', app(App\Services\PatientCard::class)->qrPayload($patient))
+            ->set('selectedService', 'Vaccine')->call('addPatient');
+        if ($component->get('scanState') === 'Patient Already Queued') {
+            echo 'patient-conflict:This patient already has an active queue entry today.';
+        } else {
+            $component->assertHasNoErrors()->assertSet('scanState', 'Successfully Assigned');
+            echo App\Models\Queue::findOrFail($component->get('scanQueueId'))->queue_number;
+        }
+        exit;
+    }
     $queue = app(App\Services\QueueWorkflow::class)->addPatient((int) getenv('QUEUE_TEST_PATIENT'));
     echo $queue->queue_number;
 } catch (Illuminate\Validation\ValidationException $exception) {
@@ -59,6 +74,7 @@ PHP;
                 'DB_USERNAME' => (string) $mysql['username'], 'DB_PASSWORD' => (string) $mysql['password'],
                 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'PAO_DISABLE' => '1',
                 'QUEUE_TEST_USER' => (string) $staffIds[$index % 2], 'QUEUE_TEST_PATIENT' => (string) $patientId,
+                'QUEUE_TEST_QR' => $usesQr ? '1' : '0',
             ]);
             $process->setTimeout(30);
             $process->start();
@@ -113,7 +129,7 @@ PHP;
         $server->statement("DROP DATABASE `{$schema}`");
         DB::purge('queue_test_server');
     }
-})->with(['new day', 'existing day', 'same patient'])->group('mysql')->skip(fn (): bool => ! filter_var(getenv('QUEUE_MYSQL_TESTS'), FILTER_VALIDATE_BOOLEAN), 'Set QUEUE_MYSQL_TESTS=1 to run against a disposable MySQL schema.');
+})->with(['new day', 'existing day', 'same patient', 'QR new day', 'QR existing day', 'QR same patient'])->group('mysql')->skip(fn (): bool => ! filter_var(getenv('QUEUE_MYSQL_TESTS'), FILTER_VALIDATE_BOOLEAN), 'Set QUEUE_MYSQL_TESTS=1 to run against a disposable MySQL schema.');
 
 it('allows only one doctor to claim a consultation under simultaneous MySQL requests', function () {
     $schema = 'ahc_consultation_test_'.bin2hex(random_bytes(6));

@@ -1,4 +1,4 @@
-<div x-data="{ checkInOpen: @js($selectedPatientId !== null || trim($patientSearch) !== '') }" wire:poll.10s class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
+<div x-data="{ checkInOpen: @js(request()->boolean('scan') || $selectedPatientId !== null || trim($patientSearch) !== ''), scannerOpen: @js($scanPatientId === null) }" wire:poll.10s class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
     @php($queues = $this->queues)
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -29,9 +29,53 @@
     @can('queue-register')
         <section x-cloak x-show="checkInOpen" x-ref="checkInSection" id="queue-check-in" class="patient-card relative mb-6" aria-labelledby="check-in-title">
             <div class="mb-5 flex items-center justify-between gap-3"><h2 id="check-in-title" class="text-base font-semibold">Check in patient</h2><button type="button" x-on:click="checkInOpen = false; $refs.checkInToggle.focus()" class="patient-button px-3 py-2 text-xs">Close check-in</button></div>
+            <button type="button" x-show="!scannerOpen" x-on:click="scannerOpen = true" class="patient-button mb-4">Scan another patient</button>
+            <div x-show="scannerOpen" x-data="queueQrScanner" x-effect="if (!checkInOpen || !scannerOpen) stop()" x-on:livewire:navigating.document="stop()" x-on:pagehide.window="stop()" class="mb-5 rounded-lg border border-line p-4" aria-labelledby="queue-scan-title">
+                <h3 id="queue-scan-title" class="text-sm font-semibold">Scan QR</h3>
+                <p class="mt-2 text-xs text-muted">Scan a healthcare QR to identify and select the patient. Then review their details, choose a service, and click Add to Queue.</p>
+                <p class="mt-1 text-xs text-muted">Older unsigned healthcare cards must be reprinted using Generate ID Card.</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" x-on:click="start" x-bind:disabled="busy || scanning || starting" class="patient-button bg-brand-blue">Start Scanner</button>
+                    <button type="button" x-show="scanning || starting" x-on:click="stop" class="patient-button">Stop Scanner</button>
+                </div>
+                <div x-show="cameras.length > 1" x-cloak class="mt-3">
+                    <label for="queue-qr-camera" class="patient-label">Camera</label>
+                    <select id="queue-qr-camera" x-model="selectedCamera" x-on:change="changeCamera" x-bind:disabled="busy" class="patient-input w-full">
+                        <option value="">Prefer rear camera</option>
+                        <template x-for="camera in cameras" x-bind:key="camera.id"><option x-bind:value="camera.id" x-text="camera.label"></option></template>
+                    </select>
+                </div>
+                <p class="mt-3 text-xs text-muted">Position the patient QR inside the frame in good light and hold the card steady. Move it closer if it is not detected. Camera access requires HTTPS and your permission.</p>
+                <div wire:ignore x-show="scanning" x-cloak class="relative mt-3 overflow-hidden rounded-lg bg-black">
+                    <video x-ref="video" muted playsinline class="max-h-64 w-full" aria-label="QR camera preview"></video>
+                    <div aria-hidden="true" class="pointer-events-none absolute inset-0 flex items-center justify-center"><div class="h-40 w-40 rounded-xl border-2 border-brand-pink"></div></div>
+                </div>
+                <label for="queue-qr-payload" class="patient-label mt-3">QR reader input</label>
+                <input id="queue-qr-payload" x-ref="payload" x-model="payload" x-on:keydown.enter.prevent="submit()" x-bind:disabled="busy" autocomplete="off" maxlength="128" class="patient-input w-full" placeholder="Scan the card using a QR reader, then press Enter">
+                <p x-show="message || $wire.scanState !== 'Successfully Assigned'" role="status" aria-live="polite" class="mt-3 text-sm font-semibold"><span x-text="message || $wire.scanState"></span></p>
+                <p role="alert" x-show="cameraError" x-cloak x-text="cameraError" class="mt-2 text-sm text-red-700"></p>
+                @if ($this->scanPatient)
+                    @php($scannedPatient = $this->scanPatient)
+                    <div class="mt-3 rounded-lg bg-blush p-3 text-sm" aria-label="Identified patient and queue result">
+                        <p class="font-semibold">Patient Identified: {{ trim(implode(' ', array_filter([$scannedPatient->first_name, $scannedPatient->middle_name, $scannedPatient->last_name]))) }}</p>
+                        <p>Patient ID: {{ $scannedPatient->patient_id }} · Family Number: {{ $scannedPatient->household?->family_number ?: 'Not assigned' }}</p>
+                        <p>Age: {{ $scannedPatient->age ?? 'Not available' }} · Sex: {{ $scannedPatient->sex ?: 'Not recorded' }} · Born: {{ $scannedPatient->birthdate ?: 'Not recorded' }}</p>
+                        @if ($this->scanQueue)
+                            <p class="mt-2 font-semibold">Queue number: {{ $this->scanQueue->formattedQueueNumber() }}</p>
+                            <p>Assigned service: {{ $this->scanQueue->service }}</p>
+                            <p>Current queue status: {{ $this->scanQueue->statusLabel() }}</p>
+                        @else
+                            <p class="mt-2">Verify the patient, select a valid service below, then use Add to Queue to continue.</p>
+                        @endif
+                    </div>
+                @endif
+            </div>
             <form wire:submit="addPatient" class="space-y-4">
-                <x-disclosure name="queue-patient-assignment" :open="true" class="queue-check-in-section">
+                <x-disclosure name="queue-patient-assignment" id="queue-patient-assignment" :open="true" class="queue-check-in-section">
                     <summary class="text-sm font-semibold">Patient and queue assignment</summary>
+                    @if ($scanPatientId !== null && $scanPatientId === $selectedPatientId)
+                        <p role="status" class="mb-4 text-sm font-medium text-green-800" x-data x-init="$nextTick(() => { $el.closest('details').open = true; $el.closest('details').scrollIntoView({ block: 'start' }); document.getElementById('queue-selected-service')?.focus({ preventScroll: true }); })">Patient identified successfully through QR scanning. Review the patient and choose a service before adding them to the queue.</p>
+                    @endif
                     <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
                         <div class="min-w-0">
                             <h3 class="mb-4 text-sm font-semibold">Patient selection</h3>
@@ -104,6 +148,17 @@
                                     <div class="min-w-0 flex-1"><p class="break-words text-base font-semibold">{{ $selectedPatient->first_name }} {{ $selectedPatient->middle_name }} {{ $selectedPatient->last_name }}</p><p class="mt-1 text-[11px] text-muted">Patient #{{ $selectedPatient->patient_id }} &middot; {{ $selectedPatient->age }} years &middot; {{ $selectedPatient->sex }}</p><p class="mt-1 text-[11px] text-muted">Born {{ $selectedPatient->birthdate }}</p></div>
                                     <span class="rounded-full bg-[#e8f5ee] px-3 py-1 text-[10px] font-medium text-[#216847]">&#10003; Selected</span>
                                 </div>
+                                @if ($scanPatientId === $selectedPatientId)
+                                    <p class="mt-3 text-xs font-semibold text-[#216847]">Selected through QR scanning</p>
+                                @endif
+                                <p class="mt-3 text-xs">Family Number: {{ $selectedPatient->household?->family_number ?: 'Not assigned' }}</p>
+                                @if ($this->selectedActiveQueue)
+                                    <div role="status" class="mt-3 rounded-lg bg-yellow-100 p-3 text-sm text-yellow-800">
+                                        <p class="font-semibold">Patient Already Queued · Queue number: {{ $this->selectedActiveQueue->formattedQueueNumber() }}</p>
+                                        <p>Assigned service: {{ $this->selectedActiveQueue->service }}</p>
+                                        <p>Current queue status: {{ $this->selectedActiveQueue->statusLabel() }}</p>
+                                    </div>
+                                @endif
                                 <div class="mt-4 space-y-3 border-t border-pink-100 pt-4 text-xs leading-relaxed">
                                     <p class="flex items-start gap-2"><svg class="h-4 w-4 shrink-0 text-muted" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="break-words">{{ $selectedPatient->address ?: 'Address not provided' }}</span></p>
                                     <p class="flex items-center gap-2"><svg class="h-4 w-4 shrink-0 text-muted" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linejoin="round" d="m5 3 4 1 1 5-3 2a14 14 0 0 0 6 6l2-3 5 1 1 4c-1 6-9 1-13-3S0 4 5 3Z"/></svg>{{ $selectedPatient->contact_number ?: 'No contact number' }}</p>
@@ -124,6 +179,7 @@
                             <div class="mt-4">
                                 <label for="queue-selected-service" class="patient-label">Patient service</label>
                                 <select id="queue-selected-service" wire:model="selectedService" class="patient-input w-full" required>
+                                    <option value="">Choose a service</option>
                                     @foreach (\App\Models\Queue::SERVICES as $serviceName)<option value="{{ $serviceName }}">{{ $serviceName }}</option>@endforeach
                                 </select>
                                 @error('selectedService')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
@@ -145,7 +201,7 @@
                 </x-disclosure>
                 <footer class="justify-between">
                     <div class="text-xs"><p class="font-medium">{{ $this->selectedPatient ? trim($this->selectedPatient->first_name.' '.$this->selectedPatient->last_name).' selected' : 'No patient selected' }}</p><p class="mt-1 text-[11px] text-muted">A queue number will be assigned after check-in.</p></div>
-                    <button type="submit" wire:loading.attr="disabled" @disabled($selectedPatientId === null) class="patient-button border-transparent bg-brand-pink px-6 text-xs disabled:cursor-not-allowed" wire:target="addPatient">Add to Queue <span aria-hidden="true">&rarr;</span></button>
+                    <button type="submit" wire:loading.attr="disabled" @disabled($selectedPatientId === null || $this->selectedActiveQueue !== null) class="patient-button border-transparent bg-brand-pink px-6 text-xs disabled:cursor-not-allowed" wire:target="addPatient,scanQr">Add to Queue <span aria-hidden="true">&rarr;</span></button>
                 </footer>
             </form>
 

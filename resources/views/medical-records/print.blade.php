@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Print Medical Record - {{ $record->consultation_date?->format('d M Y') ?: 'Undated visit' }} - {{ $patient->first_name }} {{ $patient->last_name }}</title>
+    <title>Print Medical Record - {{ \App\Services\PatientClinicalHistory::date($record)?->format('d M Y') ?: 'Undated visit' }} - {{ $patient->first_name }} {{ $patient->last_name }}</title>
     <style>
         body { margin: 0; font-family: Arial, sans-serif; color: #293952; background: #f5f7fb; }
         .toolbar { padding: 16px 24px; background: white; border-bottom: 1px solid #dfe5ed; }
@@ -17,7 +17,7 @@
 </head>
 <body>
     <div class="toolbar">
-        <h1>Medical record: {{ $patient->first_name }} {{ $patient->middle_name }} {{ $patient->last_name }} | {{ $record->consultation_date?->format('d M Y') ?: 'Consultation date not recorded' }}</h1>
+        <h1>{{ \App\Services\PatientClinicalHistory::service($record) }} medical record: {{ $patient->first_name }} {{ $patient->middle_name }} {{ $patient->last_name }} | {{ \App\Services\PatientClinicalHistory::date($record)?->format('d M Y') ?: 'Consultation date not recorded' }}</h1>
         <div class="actions">
             <button id="print-button" type="button" disabled>Print</button>
             <a href="{{ route('medical-records.download', $parameters) }}">Download PDF</a>
