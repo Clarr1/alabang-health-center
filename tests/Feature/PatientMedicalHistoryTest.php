@@ -33,11 +33,12 @@ it('links to a separate complete history scoped to the selected patient', functi
 
     $overview = $this->get(route('medical-records.show', $older->patient_id))->assertOk()
         ->assertSee('View full medical history')->assertSeeHtml('href="'.$historyUrl.'"')
-        ->assertSee('2 consultations')
+        ->assertSee('2 general check-ups')
         ->assertSeeHtml('id="consultation-title-'.$newer->getKey().'"')
-        ->assertDontSeeHtml('id="consultation-title-'.$older->getKey().'"')
+        ->assertSeeHtml('id="consultation-title-'.$older->getKey().'"')
+        ->assertDontSee('Another patient private consultation')
         ->assertSeeInOrder(['Supplementary addendums', 'View full medical history']);
-    expect(substr_count($overview->getContent(), 'wire:key="consultation-row-'))->toBe(1);
+    expect(substr_count($overview->getContent(), 'wire:key="consultation-row-'))->toBe(2);
 
     $response = $this->get($historyUrl)->assertOk()
         ->assertSee('Full medical history')->assertSee('Back to patient medical record')
@@ -62,7 +63,7 @@ it('links to a separate complete history scoped to the selected patient', functi
 it('shows an empty history for a patient without consultations', function () {
     $this->actingAs(User::factory()->create(['role' => 'Admin']))
         ->get(route('medical-records.history', PatientInformation::factory()->create()))
-        ->assertOk()->assertSee('0 consultations')->assertSee('No medical records found.');
+        ->assertOk()->assertSee('0 general check-ups')->assertSee('No medical records found.');
 });
 
 it('requires authentication and existing medical record viewing permission', function () {

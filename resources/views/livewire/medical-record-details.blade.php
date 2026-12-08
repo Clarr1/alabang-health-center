@@ -104,7 +104,7 @@
                 @else
                     <p class="mt-4 text-xs text-muted">No medical records found.</p>
                 @endif
-                <p class="mt-4 text-[11px] leading-relaxed text-muted">Review the saved visits for documented history. New consultations begin from today's consultation queue.</p>
+                <p class="mt-4 text-[11px] leading-relaxed text-muted">Review the saved visits for documented history. New general check-ups begin from today's general check-up queue.</p>
             </section>
         </aside>
         @endunless
@@ -151,7 +151,7 @@
                         <h2 id="medical-history-title" class="text-xl font-semibold tracking-tight sm:text-2xl">Medical history</h2>
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
-                        <span class="rounded-full bg-[#f6f7fa] px-4 py-2 text-[11px] font-medium">{{ $encounters->count() }} {{ $encounters->contains(fn ($visit) => ! $visit instanceof \App\Models\MedicalRecord) ? 'encounters' : ($encounters->count() === 1 ? 'consultation' : 'consultations') }}</span>
+                        <span class="rounded-full bg-[#f6f7fa] px-4 py-2 text-[11px] font-medium">{{ $encounters->count() }} {{ $encounters->contains(fn ($visit) => ! $visit instanceof \App\Models\MedicalRecord) ? 'encounters' : ($encounters->count() === 1 ? 'general check-up' : 'general check-ups') }}</span>
                     </div>
                 </div>
                 @if ($addendumSuccessMessage)
@@ -159,13 +159,13 @@
                 @endif
                 <p class="mt-5 flex items-start gap-3 rounded-lg bg-[#f6f7fa] px-3 py-3 text-xs leading-relaxed text-muted">
                     <svg class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path stroke-linecap="round" d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
-                    <span>Original consultations are immutable. Supplementary addendums are shown separately.</span>
+                    <span>Original general check-ups are immutable. Supplementary addendums are shown separately.</span>
                 </p>
                 <div class="mt-6 flex items-center justify-between gap-3">
                     <label class="text-sm font-semibold">Service
                         <select wire:model.live="serviceFilter" class="ml-2 rounded-lg border-line text-sm">
                             <option value="">All Services</option>
-                            @foreach (\App\Models\Queue::SERVICES as $service)<option value="{{ $service }}">{{ $service }}</option>@endforeach
+                            @foreach (\App\Models\Queue::SERVICES as $service)<option value="{{ $service }}">{{ \App\Models\Queue::serviceLabel($service) }}</option>@endforeach
                         </select>
                     </label>
                     <span class="inline-flex items-center gap-2 text-xs text-muted"><svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16m-3-3 3 3 3-3m3-12h7m-7 5h5m-5 5h3"/></svg>Newest first</span>
@@ -189,7 +189,7 @@
                                                 @endif
                                             </div>
                                             <div class="min-w-0 pt-1">
-                                                <p class="mb-2 text-xs font-semibold text-muted">Doctor's Consultation @if ($record->queue) &middot; Queue {{ $record->queue->formattedQueueNumber() }} @endif</p>
+                                                <p class="mb-2 text-xs font-semibold text-muted">General Check-up @if ($record->queue) &middot; Queue {{ $record->queue->formattedQueueNumber() }} @endif</p>
                                                 <h4 id="consultation-title-{{ $record->medical_record_id }}" class="break-words text-lg font-semibold leading-snug sm:text-xl">{{ filled($record->effectiveValue('diagnosis')) ? $record->effectiveValue('diagnosis') : 'Not provided.' }}</h4>
                                                 <p class="mt-2 text-xs leading-relaxed text-muted">{{ $record->handledBy?->name ?: 'Not provided.' }} &middot; Saved {{ $record->created_at?->timezone('Asia/Manila')->format('d M Y') ?: 'Not provided.' }}</p>
                                             </div>
@@ -335,10 +335,10 @@
                     @endforelse
                 </div>
                 <h2 class="text-base font-semibold">Recorded follow-ups</h2>
-                <p class="mt-1 text-[11px] text-muted">Dates documented in saved consultations.</p>
+                <p class="mt-1 text-[11px] text-muted">Dates documented in saved general check-ups.</p>
                 <div class="mt-4 divide-y divide-line">
                     @forelse ($followUps as $followUp)
-                        <article wire:key="patient-follow-up-{{ $followUp->medical_record_id }}" class="py-4 first:pt-0 last:pb-0"><h3 class="text-sm font-semibold">{{ $followUp->follow_up_date->format('d M Y') }}</h3><p class="mt-2 break-words text-xs">{{ $followUp->diagnosis ?: 'Not provided.' }}</p><p class="mt-1 text-[11px] text-muted">Consultation: {{ $followUp->consultation_date?->format('d M Y') ?: 'Not provided.' }} &middot; {{ $followUp->handledBy?->name ?: 'Not provided.' }}</p><button type="button" x-on:click="$el.focus(); $dispatch('open-consultation-modal', { id: {{ $followUp->medical_record_id }} })" class="patient-button mt-3 px-3 py-2 text-xs">View associated visit</button> @can('follow-ups-manage')<a href="{{ route('follow-ups.index', ['consultation' => $followUp->medical_record_id]) }}" class="patient-button mt-3 px-3 py-2 text-xs">Manage follow-up</a>@endcan</article>
+                        <article wire:key="patient-follow-up-{{ $followUp->medical_record_id }}" class="py-4 first:pt-0 last:pb-0"><h3 class="text-sm font-semibold">{{ $followUp->follow_up_date->format('d M Y') }}</h3><p class="mt-2 break-words text-xs">{{ $followUp->diagnosis ?: 'Not provided.' }}</p><p class="mt-1 text-[11px] text-muted">General Check-up: {{ $followUp->consultation_date?->format('d M Y') ?: 'Not provided.' }} &middot; {{ $followUp->handledBy?->name ?: 'Not provided.' }}</p><button type="button" x-on:click="$el.focus(); $dispatch('open-consultation-modal', { id: {{ $followUp->medical_record_id }} })" class="patient-button mt-3 px-3 py-2 text-xs">View associated visit</button> @can('follow-ups-manage')<a href="{{ route('follow-ups.index', ['consultation' => $followUp->medical_record_id]) }}" class="patient-button mt-3 px-3 py-2 text-xs">Manage follow-up</a>@endcan</article>
                     @empty
                         <p class="text-xs text-muted">No follow-ups recorded.</p>
                     @endforelse
@@ -366,13 +366,13 @@
                                 <div class="flex items-start justify-between gap-4 border-b border-line pb-4">
                                     <div>
                                         <h3 id="addendum-form-title" class="text-lg font-semibold text-ink">Add Addendum</h3>
-                                        <p class="mt-1 text-xs text-muted">Add supplementary information or corrections for medical records and consultation vital signs.</p>
+                                        <p class="mt-1 text-xs text-muted">Add supplementary information or corrections for medical records and general check-up vital signs.</p>
                                     </div>
                                     <button type="button" wire:click="closeAddendum" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-ink hover:bg-blush">Close</button>
                                 </div>
 
                                 <x-disclosure name="addendum-context" :open="true" class="patient-card">
-                                    <summary class="text-sm font-semibold">Patient and original consultation</summary>
+                                    <summary class="text-sm font-semibold">Patient and original general check-up</summary>
                                     <div class="mt-4 space-y-4">
                                         <dl class="mt-5 grid gap-4 text-xs sm:grid-cols-2">
                                             <div><dt class="text-muted">Patient Name</dt><dd class="mt-1 font-medium">{{ trim(implode(' ', array_filter([$patient->effectiveValue('first_name'), $patient->effectiveValue('middle_name'), $patient->effectiveValue('last_name')]))) }}</dd></div>
@@ -511,17 +511,17 @@
                             <div x-trap.inert.noscroll="open" class="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
                                 <div class="flex items-start justify-between gap-4 border-b border-line pb-4">
                                     <div>
-                                        <h3 id="consultation-modal-title-{{ $record->medical_record_id }}" class="text-lg font-semibold text-ink">Consultation Details</h3>
+                                        <h3 id="consultation-modal-title-{{ $record->medical_record_id }}" class="text-lg font-semibold text-ink">General Check-up Details</h3>
                                         <p class="mt-1 text-sm text-muted">Record #{{ $record->medical_record_id }} · {{ $record->consultation_date?->format('M j, Y') ?: 'Not provided.' }}</p>
                                     </div>
                                     <button x-ref="closeButton" type="button" x-on:click="open = false" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-ink hover:bg-blush focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">Close</button>
                                 </div>
 
                                 <section class="mt-5">
-                                    <h4 class="text-base font-semibold text-ink">Doctor's Consultation</h4>
+                                    <h4 class="text-base font-semibold text-ink">General Check-up</h4>
                                     <dl class="mt-4 grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
                                         @foreach ([
-                                            'Consultation date' => $record->consultation_date?->format('M j, Y'),
+                                            'General Check-up date' => $record->consultation_date?->format('M j, Y'),
                                             'Attending doctor' => $record->handledBy?->name,
                                             'Chief complaint' => $record->effectiveValue('chief_complaint', $record->chief_complaint ?? $record->consultation_notes),
                                             'Symptoms' => $record->effectiveValue('symptoms', implode(', ', $record->symptomNames())),
@@ -529,10 +529,10 @@
                                             'Treatment plan' => $record->effectiveValue('treatment'),
                                             'Prescription' => $record->effectiveValue('prescription') ?: ($record->digitalPrescription ? 'See saved digital prescription below.' : null),
                                             'Laboratory requests' => $record->laboratory_requests,
-                                            'Consultation notes' => $record->effectiveValue('consultation_notes'),
+                                            'General Check-up notes' => $record->effectiveValue('consultation_notes'),
                                             'Follow-up date' => $record->follow_up_date?->format('M j, Y'),
                                         ] as $label => $value)
-                                            <div @class(['min-w-0', 'sm:col-span-2 lg:col-span-3' => in_array($label, ['Chief complaint', 'Symptoms', 'Diagnosis', 'Treatment plan', 'Prescription', 'Laboratory requests', 'Consultation notes'], true)])>
+                                            <div @class(['min-w-0', 'sm:col-span-2 lg:col-span-3' => in_array($label, ['Chief complaint', 'Symptoms', 'Diagnosis', 'Treatment plan', 'Prescription', 'Laboratory requests', 'General Check-up notes'], true)])>
                                                 <dt class="font-medium text-muted">{{ $label }}</dt>
                                                 <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ filled($value) ? $value : 'Not provided.' }}</dd>
                                             </div>

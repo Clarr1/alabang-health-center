@@ -11,15 +11,15 @@
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">{{ $prescriptionStep ? 'Consultation prescription' : 'Consultation workspace' }}</h1>
-            <p class="mt-2 text-sm text-muted">{{ $prescriptionStep ? 'Consultation details saved. Choose whether this patient needs a prescription to finish the visit.' : "Document today's care, then continue to the prescription step." }}</p>
+            <h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">{{ $prescriptionStep ? 'General Check-up prescription' : 'General Check-up' }}</h1>
+            <p class="mt-2 text-sm text-muted">{{ $prescriptionStep ? 'General Check-up details saved. Choose whether this patient needs a prescription to finish the visit.' : "Document today's care, then continue to the prescription step." }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             @can('medical-records-view')
-                <x-clinical-records-link route="consultation.records" label="View Consultation Records" />
+                <x-clinical-records-link route="consultation.records" label="View General Check-up Records" />
             @endcan
             <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
-            <button type="button" x-on:click="queueOpen = !queueOpen" x-bind:aria-expanded="queueOpen" aria-controls="consultation-patient-selection" class="patient-button bg-white text-xs">Consultation queue</button>
+            <button type="button" x-on:click="queueOpen = !queueOpen" x-bind:aria-expanded="queueOpen" aria-controls="consultation-patient-selection" class="patient-button bg-white text-xs">General Check-up queue</button>
             @if ($queueId)<span class="inline-flex items-center gap-1.5 rounded-full bg-[#fff2f7] px-3 py-2 text-[10px] font-medium text-[#a33864]"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $currentQueue?->draft_saved_at ? 'Draft saved '.$currentQueue->draft_saved_at->timezone('Asia/Manila')->format('h:i A') : 'Unsaved' }}</span>@endif
         </div>
     </div>
@@ -43,30 +43,30 @@
     <section x-cloak x-show="queueOpen" id="consultation-patient-selection" class="patient-card relative mb-5" aria-labelledby="consultation-queue-title">
         <div wire:poll.5s>
             <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-                <div><h2 id="consultation-queue-title" class="text-base font-semibold">Doctor&#039;s Consultation Queue</h2><p class="mt-1 text-xs text-muted">Select a patient whose assessment is ready, or resume your consultation.</p></div>
-                <span wire:loading.delay wire:target="startConsultation,resumeConsultation" role="status" class="text-xs text-muted">Opening consultation...</span>
+                <div><h2 id="consultation-queue-title" class="text-base font-semibold">General Check-up Queue</h2><p class="mt-1 text-xs text-muted">Select a patient whose assessment is ready, or resume your general check-up.</p></div>
+                <span wire:loading.delay wire:target="startConsultation,resumeConsultation" role="status" class="text-xs text-muted">Opening general check-up...</span>
             </div>
             <div class="max-h-72 space-y-2 overflow-y-auto">
                 @forelse ($this->consultationQueue as $entry)
                     <div wire:key="consultation-queue-{{ $entry->queue_id }}" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
-                        <div class="min-w-0"><p class="text-sm font-semibold">#{{ $entry->formattedQueueNumber() }} &middot; {{ $entry->patient->first_name }} {{ $entry->patient->middle_name }} {{ $entry->patient->last_name }}</p><span class="mt-1 inline-block rounded bg-brand-blue px-2 py-1 text-[11px]">{{ $entry->status }}</span></div>
-                        <button type="button" wire:click="startConsultation({{ $entry->queue_id }})" wire:loading.attr="disabled" @disabled($queueId !== null) class="patient-button bg-brand-pink text-xs disabled:cursor-not-allowed">Start Consultation</button>
+                        <div class="min-w-0"><p class="text-sm font-semibold">#{{ $entry->formattedQueueNumber() }} &middot; {{ $entry->patient->first_name }} {{ $entry->patient->middle_name }} {{ $entry->patient->last_name }}</p><span class="mt-1 inline-block rounded bg-brand-blue px-2 py-1 text-[11px]">{{ $entry->statusLabel() }}</span></div>
+                        <button type="button" wire:click="startConsultation({{ $entry->queue_id }})" wire:loading.attr="disabled" @disabled($queueId !== null) class="patient-button bg-brand-pink text-xs disabled:cursor-not-allowed">Start General Check-up</button>
                     </div>
                 @empty
-                    <p class="rounded-lg bg-blush px-4 py-5 text-xs text-muted">No patients ready for consultation today.</p>
+                    <p class="rounded-lg bg-blush px-4 py-5 text-xs text-muted">No patients ready for general check-up today.</p>
                 @endforelse
                 @foreach ($this->activeConsultations as $entry)
                     <div wire:key="active-consultation-{{ $entry->queue_id }}" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-blush p-3">
-                        <div class="min-w-0"><p class="text-sm font-semibold">Queue #{{ $entry->formattedQueueNumber() }} &middot; {{ $entry->patient->first_name }} {{ $entry->patient->last_name }}</p><span class="mt-1 inline-block rounded bg-brand-pink px-2 py-1 text-[11px]">In Consultation</span></div>
+                        <div class="min-w-0"><p class="text-sm font-semibold">Queue #{{ $entry->formattedQueueNumber() }} &middot; {{ $entry->patient->first_name }} {{ $entry->patient->last_name }}</p><span class="mt-1 inline-block rounded bg-brand-pink px-2 py-1 text-[11px]">In General Check-up</span></div>
                         @if ($queueId !== $entry->queue_id)
-                            <button type="button" wire:click="resumeConsultation({{ $entry->queue_id }})" wire:loading.attr="disabled" @disabled($queueId !== null) class="patient-button bg-white text-xs disabled:cursor-not-allowed">Resume Consultation</button>
+                            <button type="button" wire:click="resumeConsultation({{ $entry->queue_id }})" wire:loading.attr="disabled" @disabled($queueId !== null) class="patient-button bg-white text-xs disabled:cursor-not-allowed">Resume General Check-up</button>
                         @else
                             <span class="text-xs text-muted">Currently selected</span>
                         @endif
                     </div>
                 @endforeach
             </div>
-            @if ($queueId)<p class="mt-3 text-xs text-muted">Complete the selected consultation before starting another.</p>@endif
+            @if ($queueId)<p class="mt-3 text-xs text-muted">Complete the selected general check-up before starting another.</p>@endif
         </div>
     </section>
 
@@ -85,7 +85,7 @@
             @endif
         </section>
 
-        <form aria-label="Doctor&#039;s Consultation Form" wire:submit="{{ $prescriptionStep ? 'saveMedicalRecord' : 'continueToPrescription' }}" wire:confirm="{{ $prescriptionStep ? 'Save this medical record and complete the visit?' : 'Save consultation details and continue to prescription?' }}" class="relative">
+        <form aria-label="General Check-up Form" wire:submit="{{ $prescriptionStep ? 'saveMedicalRecord' : 'continueToPrescription' }}" wire:confirm="{{ $prescriptionStep ? 'Save this medical record and complete the visit?' : 'Save general check-up details and continue to prescription?' }}" class="relative">
             @if (! $prescriptionStep)
             <div class="mb-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
                 <x-latest-vitals :vital="$visitVital" heading-id="consultation-vitals-title" />
@@ -112,7 +112,7 @@
                     </section>
                 </aside>
             </div>
-            <x-form-progress title="Consultation details" class="consultation-progress" />
+            <x-form-progress title="General Check-up details" class="consultation-progress" />
             <div class="space-y-5">
                 <div class="min-w-0 space-y-5">
                     <section x-cloak x-show="historyOpen" x-ref="historySection" id="consultation-history" class="patient-card scroll-mt-5" aria-labelledby="previous-records-title">
@@ -127,7 +127,7 @@
                                     <p class="mt-2 whitespace-pre-line break-words text-xs">{{ $record->treatment ?: 'No treatment recorded.' }}</p>
                                     <p class="mt-2 whitespace-pre-line break-words text-xs"><span class="font-medium">Chief complaint:</span> {{ $record->chief_complaint ?? $record->consultation_notes ?: 'Not recorded' }}</p>
                                     <p class="mt-2 break-words text-xs"><span class="font-medium">Symptoms:</span> {{ implode(', ', $record->symptomNames()) ?: 'Not recorded' }}</p>
-                                    <p class="mt-1 whitespace-pre-line break-words text-xs text-muted">{{ $record->consultation_notes ?: 'No consultation notes.' }}</p>
+                                    <p class="mt-1 whitespace-pre-line break-words text-xs text-muted">{{ $record->consultation_notes ?: 'No general check-up notes.' }}</p>
                                 </article>
                             @empty
                                 <p class="text-xs text-muted">No previous medical records.</p>
@@ -234,7 +234,7 @@
                                 @if ($diagnosisSelection === 'other')
                                     <label for="diagnosis" class="patient-label mt-3">New diagnosis wording *</label>
                                     <input id="diagnosis" wire:model="diagnosis" maxlength="255" class="patient-input w-full">
-                                    <p class="mt-1 text-[11px] text-muted">Your wording is saved with this consultation. New catalog entries require review.</p>
+                                    <p class="mt-1 text-[11px] text-muted">Your wording is saved with this general check-up. New catalog entries require review.</p>
                                 @endif
                                 <x-input-error :messages="$errors->get('diagnosisSelection')" class="mt-2" />
                                 <x-input-error :messages="$errors->get('diagnosis')" class="mt-2" />
@@ -275,21 +275,21 @@
             @endif
 
             <footer class="mt-5 flex flex-wrap items-center justify-between gap-4">
-                <p id="consultation-draft-help" class="max-w-md text-[11px] leading-relaxed text-muted">{{ $prescriptionStep ? 'Finish the prescription decision to complete the visit. Choosing No creates no prescription.' : 'Completing consultation details opens the prescription step. Your entries are saved as a draft until the visit is finalized.' }}</p>
+                <p id="consultation-draft-help" class="max-w-md text-[11px] leading-relaxed text-muted">{{ $prescriptionStep ? 'Finish the prescription decision to complete the visit. Choosing No creates no prescription.' : 'Completing general check-up details opens the prescription step. Your entries are saved as a draft until the visit is finalized.' }}</p>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" wire:click="saveDraft" wire:loading.attr="disabled" aria-describedby="consultation-draft-help" class="patient-button bg-white text-xs">Save Draft</button>
                     @if ($prescriptionStep)
-                        <button type="button" wire:click="backToConsultation" wire:loading.attr="disabled" class="patient-button bg-white text-xs">Back to Consultation</button>
+                        <button type="button" wire:click="backToConsultation" wire:loading.attr="disabled" class="patient-button bg-white text-xs">Back to General Check-up</button>
                     @endif
-                    <button type="submit" wire:loading.attr="disabled" wire:target="continueToPrescription,saveMedicalRecord,saveDraft" aria-label="{{ $prescriptionStep ? 'Save Medical Record and Complete Consultation' : 'Complete Consultation and Continue to Prescription' }}" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed">
-                        <span wire:loading.remove wire:target="continueToPrescription,saveMedicalRecord">{{ $prescriptionStep ? ($prescriptionDecision === 'yes' ? 'Save & view prescription' : 'Complete visit') : 'Complete consultation & continue' }}</span>
+                    <button type="submit" wire:loading.attr="disabled" wire:target="continueToPrescription,saveMedicalRecord,saveDraft" aria-label="{{ $prescriptionStep ? 'Save Medical Record and Complete General Check-up' : 'Complete General Check-up and Continue to Prescription' }}" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed">
+                        <span wire:loading.remove wire:target="continueToPrescription,saveMedicalRecord">{{ $prescriptionStep ? ($prescriptionDecision === 'yes' ? 'Save & view prescription' : 'Complete visit') : 'Complete general check-up & continue' }}</span>
                         <span wire:loading wire:target="continueToPrescription,saveMedicalRecord">Saving...</span>
                     </button>
                 </div>
             </footer>
         </form>
     @else
-        <section class="patient-card relative py-12 text-center"><h2 class="text-sm font-semibold">No consultation selected</h2><p class="mt-2 text-xs text-muted">Select a patient from the queue to start consultation.</p></section>
+        <section class="patient-card relative py-12 text-center"><h2 class="text-sm font-semibold">No general check-up selected</h2><p class="mt-2 text-xs text-muted">Select a patient from the queue to start general check-up.</p></section>
     @endif
 
     @can('diagnoses-manage')

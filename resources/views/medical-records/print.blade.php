@@ -17,7 +17,7 @@
 </head>
 <body>
     <div class="toolbar">
-        <h1>{{ \App\Services\PatientClinicalHistory::service($record) }} medical record: {{ $patient->first_name }} {{ $patient->middle_name }} {{ $patient->last_name }} | {{ \App\Services\PatientClinicalHistory::date($record)?->format('d M Y') ?: 'Consultation date not recorded' }}</h1>
+        <h1>{{ \App\Models\Queue::serviceLabel(\App\Services\PatientClinicalHistory::service($record)) }} medical record: {{ $patient->first_name }} {{ $patient->middle_name }} {{ $patient->last_name }} | {{ \App\Services\PatientClinicalHistory::date($record)?->format('d M Y') ?: 'General Check-up date not recorded' }}</h1>
         <div class="actions">
             <button id="print-button" type="button" disabled>Print</button>
             <a href="{{ route('medical-records.download', $parameters) }}">Download PDF</a>

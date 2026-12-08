@@ -90,7 +90,7 @@
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <h1 class="text-xl font-semibold text-ink">Clinical dashboard</h1>
-                    <p class="mt-1 text-[11px] text-muted">Good morning, Dr. {{ $firstName }}. Your consultation room is ready.</p>
+                    <p class="mt-1 text-[11px] text-muted">Good morning, Dr. {{ $firstName }}. Your general check-up room is ready.</p>
                 </div>
                 @can('patient-records-view')
                     <a href="{{ route('patients.index') }}" wire:navigate
@@ -109,12 +109,12 @@
 
             <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <article class="rounded-xl border border-line bg-white px-4 py-5">
-                    <p class="text-xs text-muted">My completed consultations</p>
+                    <p class="text-xs text-muted">My completed general check-ups</p>
                     <p class="mt-2 text-[28px] font-semibold leading-none text-ink">{{ $completedConsultations }}</p>
                     <p class="mt-3 text-[10px] text-muted">Today · Dr. {{ $firstName }}</p>
                 </article>
                 <article class="rounded-xl border border-line bg-white px-4 py-5">
-                    <p class="text-xs text-muted">Ready for consultation</p>
+                    <p class="text-xs text-muted">Ready for general check-up</p>
                     <p class="mt-2 text-[28px] font-semibold leading-none text-ink">{{ $readyQueues->count() }}</p>
                     <p class="mt-3 text-[10px] text-muted">Part of today's {{ $readyQueues->count() + $activeConsultations->count() }} waiting</p>
                 </article>
@@ -138,14 +138,14 @@
                             $patientName = trim(implode(' ', array_filter([$nextPatient->patient?->first_name, $nextPatient->patient?->middle_name, $nextPatient->patient?->last_name])));
                             $isActive = $nextPatient->status === 'In Consultation';
                         @endphp
-                        <p class="mt-1 text-[11px] text-muted">{{ $isActive ? 'Currently in consultation' : 'Ready for consultation' }} · A-{{ $nextPatient->formattedQueueNumber() }}</p>
+                        <p class="mt-1 text-[11px] text-muted">{{ $isActive ? 'Currently in general check-up' : 'Ready for general check-up' }} · A-{{ $nextPatient->formattedQueueNumber() }}</p>
                         <p class="mt-4 text-lg font-semibold text-ink">{{ $patientName ?: 'Patient unavailable' }}</p>
                         <p class="mt-2 text-[11px] text-muted">
                             {{ $nextPatient->patient?->age }} years · {{ $nextPatient->patient?->sex ?: 'Sex not recorded' }} · AHC-{{ $nextPatient->patient?->patient_id }}
                         </p>
                         <p class="mt-4 text-[11px] text-muted">
                             @if ($isActive)
-                                Consultation in progress. Open the active visit to continue notes and treatment.
+                                General Check-up in progress. Open the active visit to continue notes and treatment.
                             @else
                                 Assessment completed. Vitals and prior visits are available for review.
                             @endif
@@ -153,11 +153,11 @@
                         <div class="mt-4 flex flex-wrap gap-2">
                             @if ($isActive)
                                 <a href="{{ route('queues.consultation', [$nextPatient->queue_id, $nextPatient->patient_id]) }}" wire:navigate class="rounded-md bg-[#f6a3c1] px-3 py-2 text-xs font-semibold text-ink">
-                                    Resume consultation
+                                    Resume general check-up
                                 </a>
                             @else
                                 <a href="{{ route('doctors-consultation.index') }}?queue_id={{ $nextPatient->queue_id }}&amp;patient_id={{ $nextPatient->patient_id }}" wire:navigate class="rounded-md bg-[#f6a3c1] px-3 py-2 text-xs font-semibold text-ink">
-                                    Start consultation
+                                    Start general check-up
                                 </a>
                             @endif
                             @can('medical-records-view')
@@ -168,7 +168,7 @@
                         </div>
                     @else
                         <p class="mt-4 text-lg font-semibold text-muted">No patient waiting</p>
-                        <p class="mt-2 text-[11px] text-muted">Ready and active consultations will appear here.</p>
+                        <p class="mt-2 text-[11px] text-muted">Ready and active general check-ups will appear here.</p>
                     @endif
                 </section>
 
@@ -188,8 +188,8 @@
             </div>
 
             <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(220px,1fr)]">
-                <section class="rounded-xl border border-line bg-white p-5" aria-label="Today's consultation list">
-                    <h2 class="text-sm font-semibold text-ink">Today's consultation list</h2>
+                <section class="rounded-xl border border-line bg-white p-5" aria-label="Today's general check-up list">
+                    <h2 class="text-sm font-semibold text-ink">Today's general check-up list</h2>
                     <p class="mt-1 text-[11px] text-muted">Assigned to Dr. {{ $firstName }} · Room 1</p>
                     <div class="mt-5 overflow-x-auto">
                         <table class="w-full min-w-[560px] text-left text-[11px]">
@@ -210,7 +210,7 @@
                                             @elseif ($queue->status === 'In Consultation')
                                                 <span class="rounded bg-[#f6adc9] px-2 py-1 text-[9px] font-semibold text-[#7f3d58]">Consulting</span>
                                             @else
-                                                <span class="rounded bg-[#b9dcf1] px-2 py-1 text-[9px] font-semibold text-[#315b74]">Ready for consultation</span>
+                                                <span class="rounded bg-[#b9dcf1] px-2 py-1 text-[9px] font-semibold text-[#315b74]">Ready for general check-up</span>
                                             @endif
                                         </td>
                                         <td class="py-3 text-right">
@@ -226,7 +226,7 @@
                                         </td>
                                     </tr>
                                 @empty
-                                    <tr><td colspan="4" class="py-6 text-center text-muted">No consultations scheduled today.</td></tr>
+                                    <tr><td colspan="4" class="py-6 text-center text-muted">No general check-ups scheduled today.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
@@ -280,7 +280,7 @@
                 <a href="{{ route('medical-records.index') }}" wire:navigate class="patient-button">Medical Records</a>
             @endcan
             @can('queue-consult')
-                <a href="{{ route('doctors-consultation.index') }}" wire:navigate class="patient-button">Doctor's Consultation</a>
+                <a href="{{ route('doctors-consultation.index') }}" wire:navigate class="patient-button">General Check-up</a>
             @endcan
             @can('follow-ups-manage')
                 <a href="{{ route('follow-ups.index') }}" wire:navigate class="patient-button">Follow-ups</a>

@@ -211,7 +211,7 @@ class QueueManagement extends Component
         $this->selectedService = $selectedService;
         $this->resetPage();
         unset($this->queues, $this->patientResults, $this->selectedPatient, $this->selectedActiveQueue, $this->assignedNumbers, $this->nextQueueNumber);
-        session()->flash('success', "Patient added successfully. Assigned queue number: {$queue->formattedQueueNumber()}. Service: {$queue->service}.");
+        session()->flash('success', "Patient added successfully. Assigned queue number: {$queue->formattedQueueNumber()}. Service: ".Queue::serviceLabel($queue->service).'.');
     }
 
     #[Computed]

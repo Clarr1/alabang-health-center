@@ -40,7 +40,7 @@
                 <div wire:key="service-visit-{{ $queue->queue_id }}" @class(['flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3', 'bg-blush' => $queue->status === 'In Consultation'])>
                     <div class="min-w-0 text-sm">
                         <p class="break-words font-semibold">#{{ $queue->formattedQueueNumber() }} &middot; {{ $queue->patient?->first_name }} {{ $queue->patient?->middle_name }} {{ $queue->patient?->last_name }}</p>
-                        <p class="mt-1 text-xs text-muted">Patient #{{ $queue->patient_id }} &middot; {{ $queue->service }}</p>
+                        <p class="mt-1 text-xs text-muted">Patient #{{ $queue->patient_id }} &middot; {{ \App\Models\Queue::serviceLabel($queue->service) }}</p>
                         <span class="mt-1 inline-block rounded px-2 py-1 text-[11px] {{ $queue->badgeClasses() }}">{{ $queue->statusLabel() }}</span>
                         <p class="mt-2 text-[11px] text-muted">{{ $queue->queue_date->format('M j, Y') }} &middot; {{ $queue->created_at->timezone('Asia/Manila')->format('h:i A') }}</p>
                     </div>

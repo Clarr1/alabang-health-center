@@ -62,8 +62,8 @@
                     <div wire:key="vital-queue-{{ $entry->queue_id }}-{{ $entry->statusLabel() }}" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
                         <div class="min-w-0 text-sm">
                             <p class="font-semibold">#{{ $entry->formattedQueueNumber() }} &middot; {{ $entry->patient->first_name }} {{ $entry->patient->middle_name }} {{ $entry->patient->last_name }}</p>
-                            <p class="mt-1 text-xs text-muted">Patient #{{ $entry->patient_id }} &middot; {{ $entry->service }}</p>
-                            <span class="mt-1 inline-block rounded bg-brand-blue px-2 py-1 text-[11px]">{{ $entry->status }}</span>
+                            <p class="mt-1 text-xs text-muted">Patient #{{ $entry->patient_id }} &middot; {{ \App\Models\Queue::serviceLabel($entry->service) }}</p>
+                            <span class="mt-1 inline-block rounded bg-brand-blue px-2 py-1 text-[11px]">{{ $entry->statusLabel() }}</span>
                         </div>
                         <button type="button" wire:click="selectQueue({{ $entry->queue_id }}, '{{ $entry->status }}')" wire:loading.attr="disabled" wire:target="selectQueue,selectSearchPatient,saveVitalSigns" class="patient-button bg-brand-blue text-xs">Record Vital Signs</button>
                     </div>
@@ -95,7 +95,7 @@
         @endif
     </section>
 
-    <form wire:submit.prevent="saveVitalSigns" x-ref="vitalSignsForm" wire:confirm="{{ $queueId ? 'Save these vital signs and send this queue visit to consultation?' : 'Save these vital signs?' }}" class="relative scroll-mt-5">
+    <form wire:submit.prevent="saveVitalSigns" x-ref="vitalSignsForm" wire:confirm="{{ $queueId ? 'Save these vital signs and send this queue visit to its assigned service?' : 'Save these vital signs?' }}" class="relative scroll-mt-5">
         <x-form-progress title="Vital signs" />
         <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_260px]">
             <div class="min-w-0 space-y-5">
@@ -171,10 +171,10 @@
                     <span class="mt-4 inline-block rounded bg-brand-blue px-2 py-1 text-[11px] font-medium">{{ $currentQueue?->statusLabel() ?: ($patient ? 'Standalone measurement' : 'Select a patient') }}</span>
                     @if ($currentQueue)
                         <p class="mt-4 text-xs">Queue {{ $currentQueue->formattedQueueNumber() }}</p>
-                        <p class="mt-2 text-xs">Assigned service: {{ $currentQueue->service }}</p>
-                        <p class="mt-3 text-xs text-muted">Saving will send this visit to {{ $currentQueue->service }}.</p>
+                        <p class="mt-2 text-xs">Assigned service: {{ \App\Models\Queue::serviceLabel($currentQueue->service) }}</p>
+                        <p class="mt-3 text-xs text-muted">Saving will send this visit to {{ \App\Models\Queue::serviceLabel($currentQueue->service) }}.</p>
                     @else
-                        <p class="mt-4 text-xs leading-relaxed text-muted">{{ $patient ? 'No queue visit selected. Select a queue patient to continue to consultation.' : 'Choose a patient from the queue or patient search.' }}</p>
+                        <p class="mt-4 text-xs leading-relaxed text-muted">{{ $patient ? 'No queue visit selected. Select a queue patient to continue to their assigned service.' : 'Choose a patient from the queue or patient search.' }}</p>
                     @endif
                     <p class="mt-5 text-[11px] text-muted">Recording as</p>
                     <p class="mt-2 text-xs font-semibold">{{ Auth::user()->name }}</p>
@@ -189,7 +189,7 @@
                 </section>
                 <section class="flex gap-3 rounded-lg border border-line bg-blush/80 px-4 py-4 text-xs">
                     <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>
-                    <div><h3 class="font-semibold">Before you save</h3><p class="mt-2 text-[11px] leading-relaxed text-muted">Confirm measurements and patient identity. Saving a queue visit sends it to consultation.</p></div>
+                    <div><h3 class="font-semibold">Before you save</h3><p class="mt-2 text-[11px] leading-relaxed text-muted">Confirm measurements and patient identity. Saving a queue visit sends it to its assigned service.</p></div>
                 </section>
             </aside>
         </div>
@@ -199,7 +199,7 @@
             <div class="flex flex-wrap gap-2">
                 <button type="button" disabled aria-describedby="vital-draft-help" class="patient-button cursor-not-allowed bg-white text-xs">Save draft</button>
                 <button type="submit" wire:loading.attr="disabled" wire:target="saveVitalSigns,selectQueue,selectPatient" @disabled(! $patient) aria-label="{{ $queueId ? 'Save Vital Signs and Send to Assigned Service' : 'Save Vital Signs' }}" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba] disabled:cursor-not-allowed">
-                    <span wire:loading.remove wire:target="saveVitalSigns">{{ $queueId ? 'Save & send to consultation' : 'Save vital signs' }}</span>
+                    <span wire:loading.remove wire:target="saveVitalSigns">{{ $queueId ? 'Save & send to assigned service' : 'Save vital signs' }}</span>
                     <span wire:loading wire:target="saveVitalSigns">Saving measurements...</span>
                 </button>
             </div>

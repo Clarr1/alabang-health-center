@@ -22,7 +22,7 @@
     </style>
 </head>
 <body>
-    <h1>{{ \App\Services\PatientClinicalHistory::service($record) }} Medical Record</h1>
+    <h1>{{ \App\Models\Queue::serviceLabel(\App\Services\PatientClinicalHistory::service($record)) }} Medical Record</h1>
     <p><strong>{{ $fullName }}</strong> | Patient #{{ $patient->getKey() }}</p>
     <p>Family Number: {{ $familyNumber ?: 'Not assigned' }}</p>
     <p>Date of birth: {{ $patient->birthdate }} | Sex: {{ $patient->sex }} | Age at visit: {{ $ageAtVisit ?? 'Not recorded' }}</p>

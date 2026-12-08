@@ -1,5 +1,5 @@
 <section class="mt-6 border-t border-line pt-5">
-    <h3 class="font-semibold">Consultation details</h3>
+    <h3 class="font-semibold">General Check-up details</h3>
     <dl class="mt-3 grid gap-4 text-sm sm:grid-cols-2">
         <div><dt class="font-medium text-muted">Encounter At (PHT)</dt><dd class="mt-1">{{ $record->encounter_at?->timezone('Asia/Manila')->format('M d, Y h:i A') ?? 'Not recorded' }}</dd></div>
         <div><dt class="font-medium text-muted">Symptoms</dt><dd class="mt-1">{{ implode(', ', $record->symptomNames()) ?: 'Not recorded' }}</dd></div>
@@ -13,7 +13,7 @@
             'diagnostic_findings' => 'Diagnostic Findings', 'assessment_notes' => 'Assessment Notes',
             'referrals' => 'Referrals', 'follow_up_instructions' => 'Follow-up Instructions',
             'follow_up_date' => 'Follow-up Date', 'prescription' => 'Recorded Prescription',
-            'consultation_notes' => 'Consultation Notes',
+            'consultation_notes' => 'General Check-up Notes',
         ] as $field => $label)
             @php($value = $record->effectiveValue($field))
             <div class="min-w-0"><dt class="font-medium text-muted">{{ $label }}</dt><dd class="mt-1 whitespace-pre-line break-words">{{ $value instanceof \DateTimeInterface ? $value->format('M d, Y') : (filled($value) ? (is_array($value) ? json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) : $value) : 'Not recorded') }}</dd></div>

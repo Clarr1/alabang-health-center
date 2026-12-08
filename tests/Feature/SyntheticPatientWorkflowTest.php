@@ -289,7 +289,7 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
             ->assertViewHas('statistics', fn (array $statistics): bool => $statistics['Total Patients Queued Today'] === 20
                 && $statistics['Completed Patients'] === 20 && $statistics['Waiting Patients'] === 0);
         Livewire::actingAs($staff[0])->test(VitalSignsForm::class)->assertSee('No patients waiting for vital signs today.');
-        Livewire::actingAs($doctors[0])->test(MedicalRecordsForm::class)->assertSee('No patients ready for consultation today.');
+        Livewire::actingAs($doctors[0])->test(MedicalRecordsForm::class)->assertSee('No patients ready for general check-up today.');
         Livewire::actingAs($staff[0])->test(QueueDisplay::class)->assertViewHas('stages', fn (array $stages): bool => $stages['vital-signs']['serving'] === [] && $stages['vital-signs']['waiting'] === []
             && $stages['consultation']['serving'] === [] && $stages['consultation']['waiting'] === []);
 

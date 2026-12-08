@@ -768,7 +768,7 @@ it('refreshes saved malaria counts after a completed consultation while enforcin
     $queue->patient->update(['surveillance_residence' => $residence]);
     VitalSignFactory::new()->create(['patient_id' => $queue->patient_id, 'queue_id' => $queue->getKey(), 'recorded_by' => $doctor->getKey()]);
     expect(app(SurveillanceEngine::class)->run()->results()->sole()->observed)->toBe(9);
-    Livewire::test(SyndromicSurveillance::class)->assertDontSee('New completed consultations are awaiting a detection check.');
+    Livewire::test(SyndromicSurveillance::class)->assertDontSee('New completed general check-ups are awaiting a detection check.');
     $this->travel(2)->minutes();
     $consultation = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('startConsultation', $queue->getKey());
     foreach ($symptoms as $symptom) {
@@ -782,10 +782,10 @@ it('refreshes saved malaria counts after a completed consultation while enforcin
         ->and(SurveillanceResult::latest('id')->first()->observed)->toBe(9);
     $this->actingAs($admin);
     $overview = Livewire::test(SyndromicSurveillance::class)
-        ->assertSee('New completed consultations are awaiting a detection check.')->assertSee('Refresh case counts');
+        ->assertSee('New completed general check-ups are awaiting a detection check.')->assertSee('Refresh case counts');
     $this->travel(1)->minutes();
     $overview->call('detect')->assertHasNoErrors()
-        ->assertDontSee('New completed consultations are awaiting a detection check.');
+        ->assertDontSee('New completed general check-ups are awaiting a detection check.');
     expect(SurveillanceResult::latest('id')->first()->observed)->toBe($expectedCount);
 })->with([
     'verified Alabang consultation increases nine to ten' => ['Alabang', 10],

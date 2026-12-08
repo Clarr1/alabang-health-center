@@ -24,7 +24,7 @@
     </section>
     <section class="patient-card mt-5" aria-labelledby="family-members-title">
         <h2 id="family-members-title" class="text-base font-semibold">{{ $medicalContext ? 'Family member medical records' : 'Registered family members' }}</h2>
-        <p class="mt-2 text-xs text-muted">Select one member to view their own profile, consultations, vital signs, and follow-ups. Household membership does not combine medical records.</p>
+        <p class="mt-2 text-xs text-muted">Select one member to view their own profile, general check-ups, vital signs, and follow-ups. Household membership does not combine medical records.</p>
         <div class="mt-5 overflow-x-auto rounded-t-md" tabindex="0" role="region" aria-label="Registered family members table, scroll horizontally for all columns">
             <table class="w-full min-w-[850px] text-left text-xs">
                 <thead class="bg-blush text-[11px]">

@@ -64,14 +64,14 @@ class FollowUpWorkflow
             }
             $consultationId = filled($data['medical_record_id']) ? (int) $data['medical_record_id'] : null;
             if ($consultationId && ! $patient->medicalRecords()->whereKey($consultationId)->exists()) {
-                throw ValidationException::withMessages(['medical_record_id' => 'Choose a consultation for this patient.']);
+                throw ValidationException::withMessages(['medical_record_id' => 'Choose a general check-up for this patient.']);
             }
             if ($id && $appointment->medical_record_id !== $consultationId) {
-                throw ValidationException::withMessages(['medical_record_id' => 'The original consultation link must be preserved.']);
+                throw ValidationException::withMessages(['medical_record_id' => 'The original general check-up link must be preserved.']);
             }
             if (FollowUp::where('patient_id', $patient->patient_id)->where('status', 'Scheduled')->where('scheduled_at', $scheduledAt)->when($id, fn ($query) => $query->where('id', '!=', $id))->exists()
                 || ($consultationId && FollowUp::where('medical_record_id', $consultationId)->when($id, fn ($query) => $query->where('id', '!=', $id))->exists())) {
-                throw ValidationException::withMessages(['appointment' => 'An appointment already exists for this time or consultation. Open the existing appointment.']);
+                throw ValidationException::withMessages(['appointment' => 'An appointment already exists for this time or general check-up. Open the existing appointment.']);
             }
             if ($id && $appointment->scheduled_at->equalTo($scheduledAt) && $appointment->purpose === $data['purpose']
                 && ($appointment->internal_notes ?? '') === ($data['internal_notes'] ?? '') && $appointment->mobile === $mobile

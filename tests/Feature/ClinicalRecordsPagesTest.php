@@ -24,7 +24,7 @@ use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyExceptio
 use Livewire\Livewire;
 
 dataset('clinical history pages', [
-    'consultation' => [ConsultationRecords::class, 'consultation.records', 'Consultation Records'],
+    'consultation' => [ConsultationRecords::class, 'consultation.records', 'General Check-up Records'],
     'prenatal' => [PrenatalRecords::class, 'pre-natal.records', 'Pre-Natal Records'],
     'vaccine' => [VaccineRecords::class, 'vaccine.records', 'Vaccine Records'],
 ]);
@@ -52,7 +52,7 @@ function clinicalHistoryRecord(string $component, ?PatientInformation $patient =
 it('links each workspace to its dedicated records page', function () {
     $doctor = User::factory()->create(['role' => 'Doctor']);
     Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)
-        ->assertSee('View Consultation Records')->assertSee(route('consultation.records'), false);
+        ->assertSee('View General Check-up Records')->assertSee(route('consultation.records'), false);
     foreach (['Pre-Natal' => 'pre-natal.records', 'Vaccine' => 'vaccine.records'] as $service => $route) {
         Livewire::test(PatientServiceQueue::class, ['service' => $service])
             ->assertSee('View '.$service.' Records')->assertSee(route($route), false);

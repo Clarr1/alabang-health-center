@@ -3,14 +3,17 @@
 namespace App\Livewire;
 
 use App\Models\PatientInformation;
+use App\Services\PatientCard;
 use App\Services\PatientRecordsExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -38,6 +41,24 @@ class PatientTable extends Component
     public ?int $cardPatientId = null;
 
     public bool $showCardModal = false;
+
+    public function scanQr(string $payload): bool
+    {
+        Gate::authorize('patient-records-view');
+        $this->resetErrorBag('qr');
+
+        try {
+            $patient = app(PatientCard::class)->resolveQrPatient($payload);
+        } catch (ValidationException $exception) {
+            $this->addError('qr', $exception->errors()['qr'][0]);
+
+            return false;
+        }
+
+        $this->viewPatient($patient->patient_id);
+
+        return true;
+    }
 
     public function generateIdCard(int $patientId): void
     {
@@ -67,6 +88,14 @@ class PatientTable extends Component
         Gate::authorize('patient-records-view');
         $this->reset('search', 'recordStatus', 'sex', 'lastVisit');
         $this->resetPage();
+    }
+
+    #[On('patient-information-saved')]
+    public function refreshPatients(): void
+    {
+        Gate::authorize('patient-records-view');
+        $this->resetPage();
+        unset($this->patients, $this->recordStatuses, $this->activePatientCount);
     }
 
     /** @return Collection<int, string> */
@@ -169,10 +198,8 @@ class PatientTable extends Component
                 ->whereRaw("{$lastVisitExpression} >= ?", [$visitCutoff->toDateString()])
                 ->whereRaw("{$lastVisitExpression} < ?", [now('Asia/Manila')->addDay()->startOfDay()->toDateString()]))
             ->when($this->lastVisit === 'never', fn (Builder $query): Builder => $query->whereRaw("{$lastVisitExpression} IS NULL"))
-            ->orderByDesc('last_visit_at')
-            ->orderBy('last_name')
-            ->orderBy('first_name')
-            ->orderBy('patient_id');
+            ->orderByDesc('created_at')
+            ->orderByDesc('patient_id');
     }
 
     public function viewPatient(int $patientId): void
@@ -183,6 +210,7 @@ class PatientTable extends Component
         }
 
         $this->selectedPatientId = $patientId;
+        unset($this->selectedPatient);
         $this->showPatientModal = true;
     }
 

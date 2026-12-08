@@ -120,19 +120,19 @@ class HealthCenterReport
                 'status' => $run->status, 'source' => $run->source, 'categories' => $run->results_count, 'eligible' => $run->eligible_cases,
             ])->all();
         $charts = [
-            'activity' => $this->chart('Visits and consultation trends', 'line', array_keys($timeline), [
-                ['label' => 'Visits', 'data' => array_values($visits)], ['label' => 'Saved consultations', 'data' => array_values($consultations)],
+            'activity' => $this->chart('Visits and general check-up trends', 'line', array_keys($timeline), [
+                ['label' => 'Visits', 'data' => array_values($visits)], ['label' => 'Saved general check-ups', 'data' => array_values($consultations)],
             ], $monthly ? 'Monthly totals' : 'Daily totals'),
             'diagnoses' => $this->ranking('Commonly recorded diagnoses', $diagnoses, 'Top 10 exact diagnosis wordings'),
             'registrations' => $this->chart('Patient registration trends', 'line', array_keys($timeline), [['label' => 'Registered patients', 'data' => array_values($registrations)]], $monthly ? 'Monthly totals' : 'Daily totals'),
             'age' => $this->chart('Patient age categories', 'bar', array_keys($ageGroups), [['label' => 'Patients', 'data' => array_values($ageGroups)]], 'Registered in range; age at range end'),
             'sex' => $this->chart('Patient distribution by sex', 'doughnut', array_keys($sexGroups), [['label' => 'Patients', 'data' => array_values($sexGroups)]], 'Registered in range; recorded sex'),
-            'symptoms' => $this->ranking('Most common symptoms', $symptoms, 'Top 10; each symptom counted once per consultation'),
+            'symptoms' => $this->ranking('Most common symptoms', $symptoms, 'Top 10; each symptom counted once per general check-up'),
             'syndromes' => $this->ranking('Detected syndrome distribution', $syndromes, 'Top 10 categories by matching encounters'),
             'cases' => $this->chart('Syndromic encounter trends', 'line', array_keys($timeline), [['label' => 'Matching encounters', 'data' => array_values($caseTrend)]], 'Encounter-category matches, not illness episodes'),
         ];
         $summary = [
-            'Registered patients' => array_sum($sexGroups), 'Saved consultations' => $recordCount,
+            'Registered patients' => array_sum($sexGroups), 'Saved general check-ups' => $recordCount,
             'Completed visits' => $stages['Completed'] ?? 0, 'Unique visiting patients' => (clone $queues)->distinct()->count('patient_id'),
             'Total visits' => array_sum($stages), 'Service days' => (clone $queues)->where('status', 'Completed')->distinct()->count('queue_date'),
             'Detected alerts' => array_sum($alertStatuses), 'Matching syndrome encounters' => $matchedEncounters,
@@ -145,9 +145,9 @@ class HealthCenterReport
             'complaints' => $this->top($complaints), 'stages' => $stages, 'alertStatuses' => $alertStatuses, 'history' => $runs,
             'notes' => [
                 'Patient statistics use registration date; age categories are calculated from birthdate at the selected range end. All-time registered patients is a separate lifetime count.',
-                'Saved consultations use consultation date and include historical saved records. Draft consultations are excluded. Approved correction addendums are applied to clinical wording. Rankings group exact wordings; blank values are omitted.',
-                'Visits use queue date. Completed visits and service days reflect the current status of visits in that range; they may differ from saved consultation counts.',
-                'Syndrome statistics count saved matching encounter-category classifications by encounter time, including historical categories. Repeat visits are separate encounters; a consultation may match multiple syndromes. These are not deduplicated illness episodes or confirmed diseases.',
+                'Saved general check-ups use general check-up date and include historical saved records. Draft general check-ups are excluded. Approved correction addendums are applied to clinical wording. Rankings group exact wordings; blank values are omitted.',
+                'Visits use queue date. Completed visits and service days reflect the current status of visits in that range; they may differ from saved general check-up counts.',
+                'Syndrome statistics count saved matching encounter-category classifications by encounter time, including historical categories. Repeat visits are separate encounters; a general check-up may match multiple syndromes. These are not deduplicated illness episodes or confirmed diseases.',
                 'Alerts use detection time (first detection for legacy alerts). Historical checks use monitoring-window end time. Overlapping 48-hour snapshots are never added together. All times use Asia/Manila; daily gaps are shown as zero.',
             ],
         ];

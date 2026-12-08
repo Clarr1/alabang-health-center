@@ -128,12 +128,12 @@ it('combines database record status and sex filters and resets pagination', func
         ->assertSee('OtherStatus');
 });
 
-it('sorts by the latest recorded visit and filters visit dates in Manila', function () {
+it('sorts by registration while preserving last visit date filters in Manila', function () {
     $this->travelTo(Carbon::parse('2026-10-28 00:30:00', 'Asia/Manila'));
     $user = User::factory()->create();
-    $recent = PatientInformation::factory()->create(['first_name' => 'RecentPatient']);
-    $older = PatientInformation::factory()->create(['first_name' => 'OlderPatient']);
-    $unvisited = PatientInformation::factory()->create(['first_name' => 'UnvisitedPatient']);
+    $recent = PatientInformation::factory()->create(['first_name' => 'RecentPatient', 'created_at' => '2026-10-20 09:00:00']);
+    $older = PatientInformation::factory()->create(['first_name' => 'OlderPatient', 'created_at' => '2026-10-19 09:00:00']);
+    $unvisited = PatientInformation::factory()->create(['first_name' => 'UnvisitedPatient', 'created_at' => '2026-10-21 09:00:00']);
     $vitalSign = $older->vitalSigns()->create(['recorded_by' => $user->user_id, 'recorded_at' => '2026-09-01 09:00:00']);
     $older->medicalRecords()->create([
         'vital_signs_id' => $vitalSign->vital_id,
@@ -145,7 +145,7 @@ it('sorts by the latest recorded visit and filters visit dates in Manila', funct
     $recent->vitalSigns()->create(['recorded_by' => $user->user_id, 'recorded_at' => '2026-10-28 00:15:00']);
 
     Livewire::actingAs($user)->test(PatientTable::class)
-        ->assertSeeInOrder(['RecentPatient', 'OlderPatient', 'UnvisitedPatient'])
+        ->assertSeeInOrder(['UnvisitedPatient', 'RecentPatient', 'OlderPatient'])
         ->assertSee('28 Oct 2026')
         ->assertSee('22 Oct 2026')
         ->set('lastVisit', 'today')
@@ -181,4 +181,71 @@ it('searches full names, unique IDs, and contact numbers without bypassing filte
         ->set('search', (string) $patient->patient_id)->assertSee('UniqueMaria')
         ->set('search', '09998887777')->assertSee('UniqueMaria')->assertDontSee('UnrelatedName')
         ->set('sex', 'Male')->assertSee('No patients found.');
+});
+
+it('shows successful registrations first after refresh and reopening without requiring clinical visits', function () {
+    $this->travelTo(Carbon::parse('2026-12-09 09:00:00', 'Asia/Manila'));
+    $staff = User::factory()->create();
+    $oldest = PatientInformation::factory()->create(['created_at' => now()->subWeek()]);
+    $before = $oldest->fresh()->getAttributes();
+    $directory = Livewire::actingAs($staff)->test(PatientTable::class)->assertSee('wire:poll.60s', false);
+    $registeredIds = [];
+    foreach (['FirstRegistration', 'SecondRegistration'] as $name) {
+        $this->travel(1)->minutes();
+        $form = Livewire::actingAs($staff)->test(PatientInformationForm::class)
+            ->set('first_name', $name)->set('last_name', 'TestPatient')->set('birthdate', '1995-02-14')
+            ->set('address', 'Alabang, Muntinlupa City')->set('contact_number', '09171234567')
+            ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
+            ->call('savePatient')->assertHasNoErrors()->assertDispatched('patient-information-saved');
+        $registeredIds[] = $form->get('registeredPatientId');
+        $directory->dispatch('patient-information-saved')->assertSet('paginators.page', 1);
+        expect($directory->get('patients')->first()->patient_id)->toBe(end($registeredIds));
+    }
+    $expected = [$registeredIds[1], $registeredIds[0], $oldest->patient_id];
+    $directory->call('$refresh');
+    expect($directory->get('patients')->modelKeys())->toBe($expected)
+        ->and(Livewire::actingAs($staff)->test(PatientTable::class)->get('patients')->modelKeys())->toBe($expected)
+        ->and(PatientInformation::count())->toBe(3)
+        ->and($oldest->fresh()->getAttributes())->toBe($before);
+    $this->get(route('patients.index'))->assertOk()->assertSeeInOrder(['SecondRegistration', 'FirstRegistration']);
+});
+
+it('keeps registration ordering across pages regardless of IDs names registration dates or later edits', function () {
+    $patients = collect();
+    foreach (range(1, 12) as $number) {
+        $patients->push(PatientInformation::factory()->create([
+            'first_name' => 'Registration'.$number, 'last_name' => $number === 1 ? 'Zulu' : 'Alpha',
+            'created_at' => Carbon::parse('2026-12-09 09:00:00')->subMinutes($number),
+            'updated_at' => Carbon::parse('2026-12-09 09:00:00')->addMinutes($number),
+            'registration_date' => '2020-01-01',
+        ]));
+    }
+    $before = $patients->map(fn (PatientInformation $patient): array => $patient->fresh()->getAttributes())->all();
+    $page = Livewire::actingAs(User::factory()->create())->test(PatientTable::class);
+    expect($page->get('patients')->modelKeys())->toBe($patients->take(10)->pluck('patient_id')->all());
+    $page->call('nextPage')->call('$refresh');
+    expect($page->get('patients')->modelKeys())->toBe($patients->slice(10)->pluck('patient_id')->all());
+    $page->call('previousPage');
+    expect($page->get('patients')->modelKeys())->toBe($patients->take(10)->pluck('patient_id')->all())
+        ->and($patients->map(fn (PatientInformation $patient): array => $patient->fresh()->getAttributes())->all())->toBe($before);
+});
+
+it('uses descending patient IDs to break identical registration timestamps', function () {
+    $patients = PatientInformation::factory()->count(3)->create(['created_at' => '2026-12-09 09:00:00']);
+    $page = Livewire::actingAs(User::factory()->create())->test(PatientTable::class);
+    expect($page->get('patients')->modelKeys())->toBe($patients->reverse()->values()->modelKeys());
+});
+
+it('retains registration ordering and active filters when refreshing after a patient is saved', function () {
+    $older = PatientInformation::factory()->create(['first_name' => 'MatchingPatient', 'sex' => 'Female', 'status' => 'Active', 'created_at' => '2026-12-08 09:00:00']);
+    $newer = PatientInformation::factory()->create(['first_name' => 'MatchingPatient', 'sex' => 'Female', 'status' => 'Active', 'created_at' => '2026-12-09 09:00:00']);
+    PatientInformation::factory()->create(['first_name' => 'MatchingPatient', 'sex' => 'Male', 'status' => 'Active']);
+    PatientInformation::factory()->create(['first_name' => 'MatchingPatient', 'sex' => 'Female', 'status' => 'Inactive']);
+    $page = Livewire::actingAs(User::factory()->create())->test(PatientTable::class)
+        ->set('search', 'MatchingPatient')->set('recordStatus', 'Active')->set('sex', 'Female')->set('lastVisit', 'never');
+    expect($page->get('patients')->modelKeys())->toBe([$newer->patient_id, $older->patient_id]);
+    $page->call('setPage', 2)->dispatch('patient-information-saved')
+        ->assertSet('paginators.page', 1)->assertSet('search', 'MatchingPatient')->assertSet('recordStatus', 'Active')
+        ->assertSet('sex', 'Female')->assertSet('lastVisit', 'never');
+    expect($page->get('patients')->modelKeys())->toBe([$newer->patient_id, $older->patient_id]);
 });

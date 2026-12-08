@@ -34,7 +34,7 @@ class QueueDisplay extends Component
                 'waiting' => $serviceQueues->where('status', 'Waiting')->pluck('queue_number')->map(fn (mixed $number): int => (int) $number)->values()->all(),
             ],
             'consultation' => [
-                'name' => 'Doctor Consultation',
+                'name' => 'General Check-up',
                 'serving' => $queues->where('status', 'In Consultation')->map(fn (Queue $queue): array => [
                     'number' => (int) $queue->queue_number,
                     'highlighted' => $queue->updated_at->gte($today->copy()->subSeconds(15)),

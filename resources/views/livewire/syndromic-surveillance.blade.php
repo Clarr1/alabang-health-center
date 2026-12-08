@@ -17,7 +17,7 @@
         <div role="status" class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-200 bg-[#fffaed] px-5 py-5 text-xs text-[#9b681c]">
             <div class="flex min-w-0 flex-1 items-start gap-3">
                 <svg class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linejoin="round" d="m12 3 10 18H2L12 3Z"/><path stroke-linecap="round" d="M12 9v5m0 3h.01"/></svg>
-                <div><p class="font-semibold">New completed consultations are awaiting a detection check.</p><p class="mt-2 text-[11px] leading-relaxed">Displayed case counts reflect the last saved check. A new check will include eligible visits with verified Alabang residence; repeat visits in the same illness episode count once.</p>
+                <div><p class="font-semibold">New completed general check-ups are awaiting a detection check.</p><p class="mt-2 text-[11px] leading-relaxed">Displayed case counts reflect the last saved check. A new check will include eligible visits with verified Alabang residence; repeat visits in the same illness episode count once.</p>
                 @cannot('surveillance-manage')<p class="mt-2">Ask an administrator to refresh case counts, or wait for the next scheduled check.</p>@endcannot</div>
             </div>
             @can('surveillance-manage')

@@ -63,9 +63,9 @@ test('a newly completed consultation increases saved cases through manual detect
         const saved = consultation.waitForResponse(response => new URL(response.url()).pathname === '/livewire/update'
             && response.request().postData()?.includes('saveMedicalRecord'));
         evidence.saved_at = new Date().toISOString();
-        await consultation.getByRole('button', { name: 'Save Medical Record and Complete Consultation', exact: true }).click();
+        await consultation.getByRole('button', { name: 'Save Medical Record and Complete General Check-up', exact: true }).click();
         assert.equal((await saved).status(), 200);
-        await consultation.getByRole('heading', { name: 'No consultation selected', exact: true }).waitFor();
+        await consultation.getByRole('heading', { name: 'No general check-up selected', exact: true }).waitFor();
         // Saving classifies the encounter; statistical counts stay at the last saved check.
         assert.equal(await count(sessions.admin.page), 9);
         const control = await sessions.admin.context.newPage();

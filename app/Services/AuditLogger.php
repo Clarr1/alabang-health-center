@@ -24,6 +24,20 @@ use Illuminate\Database\Eloquent\Model;
 
 class AuditLogger
 {
+    /** @param array<string, int> $counts */
+    public function recordMedicalExport(array $counts): void
+    {
+        $actor = auth()->user();
+        AuditLog::forceCreate([
+            'user_id' => $actor->getKey(), 'user_name' => $actor->name,
+            'action' => 'EXPORT', 'module' => 'Medical Records',
+            'record_type' => 'MedicalRecord', 'record_id' => null,
+            'record_description' => 'Generated medical records Excel export',
+            'changed_fields' => [], 'previous_values' => [], 'new_values' => ['record_counts' => $counts],
+            'created_at' => now(),
+        ]);
+    }
+
     public function recordPatientExport(int $count): void
     {
         $actor = auth()->user();
@@ -111,7 +125,7 @@ class AuditLogger
             'module' => 'Medical Records',
             'record_type' => 'MedicalRecordAddendum',
             'record_id' => (string) $addendum->getKey(),
-            'record_description' => 'Approved medical record correction addendum #'.$addendum->getKey().' for Consultation #'.$addendum->medical_record_id.' and Patient #'.$addendum->patient_id,
+            'record_description' => 'Approved medical record correction addendum #'.$addendum->getKey().' for General Check-up #'.$addendum->medical_record_id.' and Patient #'.$addendum->patient_id,
             'changed_fields' => ['status', 'approved_by', 'approved_at'],
             'previous_values' => ['status' => 'pending'],
             'new_values' => [
@@ -185,7 +199,7 @@ class AuditLogger
             Queue::class => 'Queue #'.$id.' for Patient #'.$model->patient_id,
             VitalSign::class => 'Vital signs #'.$id.' for Patient #'.$model->patient_id,
             MedicalRecord::class => 'Medical record #'.$id.' for Patient #'.$model->patient_id,
-            MedicalRecordAddendum::class => 'Medical record addendum #'.$id.' for Consultation #'.$model->medical_record_id.' and Patient #'.$model->patient_id,
+            MedicalRecordAddendum::class => 'Medical record addendum #'.$id.' for General Check-up #'.$model->medical_record_id.' and Patient #'.$model->patient_id,
             FollowUp::class => 'Follow-up #'.$id.' for Patient #'.$model->patient_id,
             PatientProfile::class => 'Registration profile for Patient #'.$model->patient_id,
             Diagnosis::class => 'Diagnosis #'.$id.($name !== '' ? ': '.$name : ''),

@@ -2,26 +2,47 @@
 
 namespace App\Livewire;
 
-use App\Models\MedicalRecord;
 use App\Models\PatientInformation;
+use App\Models\Queue;
+use App\Services\MedicalRecordsExport;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('layouts.app')]
 class MedicalRecordsTable extends Component
 {
     use WithPagination;
 
+    /** @var array<string, string> */
+    private const RECORD_DATES = [
+        'medicalRecords' => 'consultation_date',
+        'prenatalRecords' => 'visit_date',
+        'vaccineRecords' => 'visit_date',
+    ];
+
+    /** @var array<string, string> */
+    private const RECORD_SERVICES = [
+        'medicalRecords' => Queue::CONSULTATION_SERVICE,
+        'prenatalRecords' => 'Pre-Natal',
+        'vaccineRecords' => 'Vaccine',
+    ];
+
     #[Url(except: '')]
     public string $search = '';
+
+    #[Url(except: '')]
+    public string $service = '';
 
     #[Url(except: '')]
     public string $fromDate = '';
@@ -40,7 +61,7 @@ class MedicalRecordsTable extends Component
 
     public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'fromDate', 'toDate'], true)) {
+        if (in_array($property, ['search', 'service', 'fromDate', 'toDate'], true)) {
             $this->resetPage();
             $this->resetValidation();
             unset($this->patients, $this->medicalRecords);
@@ -50,10 +71,40 @@ class MedicalRecordsTable extends Component
     public function clearFilters(): void
     {
         Gate::authorize('medical-records-view');
-        $this->reset('search', 'fromDate', 'toDate');
+        $this->reset('search', 'service', 'fromDate', 'toDate');
         $this->resetPage();
         $this->resetValidation();
         unset($this->patients, $this->medicalRecords);
+    }
+
+    public function exportToExcel(): ?StreamedResponse
+    {
+        Gate::authorize('medical-records-view');
+        $this->resetErrorBag('export');
+
+        try {
+            $file = app(MedicalRecordsExport::class)->generate();
+        } catch (ValidationException $exception) {
+            $this->addError('export', $exception->errors()['export'][0]);
+
+            return null;
+        } catch (\Throwable) {
+            $this->addError('export', 'The medical records export could not be generated. Please try again.');
+
+            return null;
+        }
+
+        return response()->streamDownload(function () use ($file): void {
+            try {
+                fpassthru($file);
+            } finally {
+                fclose($file);
+            }
+        }, 'Alabang_Health_Center_Medical_Records_'.now('Asia/Manila')->toDateString().'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     #[Computed]
@@ -66,9 +117,10 @@ class MedicalRecordsTable extends Component
         }
 
         $validator = Validator::make([
-            'search' => $this->search, 'fromDate' => $this->fromDate, 'toDate' => $this->toDate,
+            'search' => $this->search, 'service' => $this->service, 'fromDate' => $this->fromDate, 'toDate' => $this->toDate,
         ], [
             'search' => ['string', 'max:255'],
+            'service' => ['nullable', Rule::in(Queue::SERVICES)],
             'fromDate' => ['nullable', 'date_format:Y-m-d'],
             'toDate' => $toDateRules,
         ], [], ['fromDate' => 'from date', 'toDate' => 'to date']);
@@ -76,18 +128,20 @@ class MedicalRecordsTable extends Component
         if ($validator->fails()) {
             $this->setErrorBag($validator->errors());
 
-            return MedicalRecord::query()->whereRaw('1 = 0')->paginate(10);
+            return PatientInformation::query()->whereRaw('1 = 0')->paginate(10);
         }
 
         $search = trim($this->search);
 
-        return PatientInformation::query()
-            ->withCount(['medicalRecords' => function (Builder $query): void {
-                $this->applyRecordFilters($query);
-            }])
-            ->withMax(['medicalRecords' => function (Builder $query): void {
-                $this->applyRecordFilters($query);
-            }], 'consultation_date')
+        $patients = PatientInformation::query();
+        foreach (self::RECORD_DATES as $relationship => $dateColumn) {
+            $filter = function (Builder $query) use ($relationship): void {
+                $this->applyRecordFilters($query, $relationship);
+            };
+            $patients->withCount([$relationship => $filter])->withMax([$relationship => $filter], $dateColumn);
+        }
+
+        return $patients
             ->when($search !== '', function (Builder $query) use ($search): void {
                 if (ctype_digit($search)) {
                     $query->whereKey($search);
@@ -96,19 +150,31 @@ class MedicalRecordsTable extends Component
                 }
 
                 $query->where(function (Builder $query) use ($search): void {
-                    foreach (preg_split('/\\s+/', $search) as $term) {
-                        $query->where(function (Builder $query) use ($term): void {
-                            $query->where('first_name', 'like', "%{$term}%")
-                                ->orWhere('middle_name', 'like', "%{$term}%")
-                                ->orWhere('last_name', 'like', "%{$term}%");
-                        });
-                    }
+                    $query->where(function (Builder $query) use ($search): void {
+                        foreach (preg_split('/\\s+/', $search) as $term) {
+                            $query->where(function (Builder $query) use ($term): void {
+                                $query->where('first_name', 'like', "%{$term}%")
+                                    ->orWhere('middle_name', 'like', "%{$term}%")
+                                    ->orWhere('last_name', 'like', "%{$term}%");
+                            });
+                        }
+                    })->orWhereHas('household', fn (Builder $query): Builder => $query->where('family_number', 'like', "%{$search}%"));
                 });
             })
-            ->whereHas('medicalRecords', function (Builder $query): void {
-                $this->applyRecordFilters($query);
+            ->where(function (Builder $query): void {
+                foreach (self::RECORD_DATES as $relationship => $dateColumn) {
+                    $query->orWhereHas($relationship, function (Builder $query) use ($relationship): void {
+                        $this->applyRecordFilters($query, $relationship);
+                    });
+                }
             })
-            ->orderByDesc('medical_records_max_consultation_date')
+            ->orderByRaw("CASE
+                WHEN COALESCE(medical_records_max_consultation_date, '') >= COALESCE(prenatal_records_max_visit_date, '')
+                    AND COALESCE(medical_records_max_consultation_date, '') >= COALESCE(vaccine_records_max_visit_date, '')
+                    THEN medical_records_max_consultation_date
+                WHEN COALESCE(prenatal_records_max_visit_date, '') >= COALESCE(vaccine_records_max_visit_date, '')
+                    THEN prenatal_records_max_visit_date
+                ELSE vaccine_records_max_visit_date END DESC")
             ->orderByDesc('patient_id')
             ->paginate(10);
     }
@@ -119,11 +185,13 @@ class MedicalRecordsTable extends Component
         return $this->patients();
     }
 
-    private function applyRecordFilters(Builder $query): void
+    private function applyRecordFilters(Builder $query, string $relationship): void
     {
+        $dateColumn = self::RECORD_DATES[$relationship];
         $query
-            ->when($this->fromDate !== '', fn (Builder $query): Builder => $query->whereDate('consultation_date', '>=', $this->fromDate))
-            ->when($this->toDate !== '', fn (Builder $query): Builder => $query->whereDate('consultation_date', '<=', $this->toDate));
+            ->when($this->service !== '' && $this->service !== self::RECORD_SERVICES[$relationship], fn (Builder $query): Builder => $query->whereRaw('1 = 0'))
+            ->when($this->fromDate !== '', fn (Builder $query): Builder => $query->whereDate($dateColumn, '>=', $this->fromDate))
+            ->when($this->toDate !== '', fn (Builder $query): Builder => $query->whereDate($dateColumn, '<=', $this->toDate));
     }
 
     public function render(): View

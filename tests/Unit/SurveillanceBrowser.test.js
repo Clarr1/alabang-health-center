@@ -71,7 +71,7 @@ test('Admin and Doctor receive the same consultation update without navigation',
         await consultation.locator('#diagnosis').fill('FICTIONAL TEST ONLY');
         await consultation.locator('#chief_complaint').fill(`SYNTHETIC SURVEILLANCE BATCH ${batch}`);
         evidence.saved_at = new Date().toISOString();
-        await consultation.getByRole('button', { name: 'Save Medical Record and Complete Consultation', exact: true }).click();
+        await consultation.getByRole('button', { name: 'Save Medical Record and Complete General Check-up', exact: true }).click();
         for (const role of ['admin', 'doctor']) {
             const session = sessions[role];
             await session.page.waitForFunction((syndrome) => {

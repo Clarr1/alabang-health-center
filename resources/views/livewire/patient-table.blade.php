@@ -1,4 +1,4 @@
-<div wire:poll.60s class="patient-page relative isolate {{ $showPatientModal || $showCardModal ? 'z-50' : '' }} mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
+<div x-data="{ scannerOpen: false }" wire:poll.60s class="patient-page relative isolate {{ $showPatientModal || $showCardModal ? 'z-50' : '' }} mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 -z-10 w-[440px] rounded-full max-w-[70%] opacity-[0.035]">
     <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -25,11 +25,11 @@
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
                     Search
                 </button>
-                @can('queue-register')
-                <a href="{{ route('queues.index', ['scan' => 1]) }}" wire:navigate class="patient-button bg-white">
+                @can('patient-records-view')
+                <button type="button" x-on:click="scannerOpen = true" class="patient-button bg-white">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M7 12h10"/></svg>
                     Scan QR
-                </a>
+                </button>
                 @endcan
             </div>
             <div class="mt-4 grid gap-4 sm:grid-cols-3">
@@ -62,13 +62,25 @@
                 </div>
             </div>
         </form>
+        @can('patient-records-view')
+        <div x-data="queueQrScanner" x-init="$watch('scannerOpen', open => { if (open) start(); else stop(); })" x-show="scannerOpen" x-cloak x-on:patient-qr-found="scannerOpen = false" x-on:livewire:navigating.document="stop()" x-on:pagehide.window="stop()" class="mt-4 rounded-lg border border-line p-4" aria-labelledby="patient-scan-title">
+            <div class="flex items-center justify-between gap-3">
+                <h2 id="patient-scan-title" class="text-sm font-semibold">Scan patient QR</h2>
+                <button type="button" x-on:click="scannerOpen = false; stop()" class="patient-button">Close scanner</button>
+            </div>
+            <p class="mt-2 text-xs text-muted">Scan a current healthcare ID card to view the patient's existing details. Older unsigned cards must be reprinted using Generate ID Card.</p>
+            <x-patient-qr-controls prefix="patient" />
+            <p x-show="message" x-text="message" role="status" aria-live="polite" class="mt-3 text-sm font-semibold"></p>
+            @error('qr')<p role="alert" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+        </div>
+        @endcan
     </section>
 
     <section class="patient-card" aria-labelledby="patient-directory-title">
         <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
                 <h2 id="patient-directory-title" class="text-base font-semibold">Patient directory</h2>
-                <p class="mt-1 text-xs text-muted">{{ number_format($this->activePatientCount) }} active patient records · Sorted by latest visit</p>
+                <p class="mt-1 text-xs text-muted">{{ number_format($this->activePatientCount) }} active patient records · Newest registered first</p>
             </div>
             <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
                 <span wire:loading.delay role="status" class="text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,search,recordStatus,sex,lastVisit,viewPatient,generateIdCard,resetFilters,closePatientModal,closeCardModal">Loading patients…</span>

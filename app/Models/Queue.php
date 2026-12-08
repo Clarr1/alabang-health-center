@@ -79,10 +79,15 @@ class Queue extends Model
             'Waiting' => 'Waiting for Vital Signs',
             'Called' => 'Called for Vital Signs',
             'Vital Signs' => 'Vital Signs in Progress',
-            'Ready for Consultation' => 'Waiting for '.$this->service,
-            'In Consultation' => $this->service === self::CONSULTATION_SERVICE ? 'In Consultation' : 'In '.$this->service,
+            'Ready for Consultation' => 'Waiting for '.self::serviceLabel($this->service),
+            'In Consultation' => 'In '.self::serviceLabel($this->service),
             default => $this->status,
         };
+    }
+
+    public static function serviceLabel(string $service): string
+    {
+        return $service === self::CONSULTATION_SERVICE ? 'General Check-up' : $service;
     }
 
     /** @return array<string, string> */
@@ -96,7 +101,7 @@ class Queue extends Model
             'Waiting' => ['Called' => 'Call Patient', 'Cancelled' => 'Cancel'],
             'Called' => ['Vital Signs' => 'Start Vital Signs', 'No Show' => 'Mark No Show', 'Cancelled' => 'Cancel'],
             'Vital Signs' => ['Ready for Consultation' => 'Waiting for Assigned Service', 'Cancelled' => 'Cancel'],
-            'Ready for Consultation' => ['In Consultation' => 'Start '.($this->service === self::CONSULTATION_SERVICE ? 'Consultation' : $this->service), 'Cancelled' => 'Cancel'],
+            'Ready for Consultation' => ['In Consultation' => 'Start '.self::serviceLabel($this->service), 'Cancelled' => 'Cancel'],
             'In Consultation' => ['Completed' => 'Complete', 'Cancelled' => 'Cancel'],
             default => [],
         };

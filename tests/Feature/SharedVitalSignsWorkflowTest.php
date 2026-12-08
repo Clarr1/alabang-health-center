@@ -26,7 +26,7 @@ it('routes each assigned service through the shared encounter assessment and com
         expect(Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => $service])->viewData('queues')->total())->toBe(0);
     }
     $assessment = Livewire::actingAs($staff)->test(VitalSignsForm::class)
-        ->call('selectQueue', $queue->queue_id, 'Waiting')->assertSee($service)
+        ->call('selectQueue', $queue->queue_id, 'Waiting')->assertSee(Queue::serviceLabel($service))
         ->set('blood_pressure', '111/71')->set('temperature', 36.5)
         ->call('saveVitalSigns')->assertHasNoErrors();
     expect($assessment->get('vitalSignsQueue')->modelKeys())->not->toContain($queue->queue_id);

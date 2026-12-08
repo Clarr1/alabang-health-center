@@ -4,7 +4,7 @@
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">Queue management</h1>
-            <p class="mt-2 text-sm text-muted">Coordinate Pre-Natal, Vaccine, and Doctor's Consultation visits.</p>
+            <p class="mt-2 text-sm text-muted">Coordinate Pre-Natal, Vaccine, and General Check-up visits.</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a href="{{ route('queues.display') }}" target="_blank" rel="noopener noreferrer" class="patient-button bg-white text-xs">Open Queue Display</a>
@@ -34,26 +34,8 @@
                 <h3 id="queue-scan-title" class="text-sm font-semibold">Scan QR</h3>
                 <p class="mt-2 text-xs text-muted">Scan a healthcare QR to identify and select the patient. Then review their details, choose a service, and click Add to Queue.</p>
                 <p class="mt-1 text-xs text-muted">Older unsigned healthcare cards must be reprinted using Generate ID Card.</p>
-                <div class="mt-3 flex flex-wrap gap-2">
-                    <button type="button" x-on:click="start" x-bind:disabled="busy || scanning || starting" class="patient-button bg-brand-blue">Start Scanner</button>
-                    <button type="button" x-show="scanning || starting" x-on:click="stop" class="patient-button">Stop Scanner</button>
-                </div>
-                <div x-show="cameras.length > 1" x-cloak class="mt-3">
-                    <label for="queue-qr-camera" class="patient-label">Camera</label>
-                    <select id="queue-qr-camera" x-model="selectedCamera" x-on:change="changeCamera" x-bind:disabled="busy" class="patient-input w-full">
-                        <option value="">Prefer rear camera</option>
-                        <template x-for="camera in cameras" x-bind:key="camera.id"><option x-bind:value="camera.id" x-text="camera.label"></option></template>
-                    </select>
-                </div>
-                <p class="mt-3 text-xs text-muted">Position the patient QR inside the frame in good light and hold the card steady. Move it closer if it is not detected. Camera access requires HTTPS and your permission.</p>
-                <div wire:ignore x-show="scanning" x-cloak class="relative mt-3 overflow-hidden rounded-lg bg-black">
-                    <video x-ref="video" muted playsinline class="max-h-64 w-full" aria-label="QR camera preview"></video>
-                    <div aria-hidden="true" class="pointer-events-none absolute inset-0 flex items-center justify-center"><div class="h-40 w-40 rounded-xl border-2 border-brand-pink"></div></div>
-                </div>
-                <label for="queue-qr-payload" class="patient-label mt-3">QR reader input</label>
-                <input id="queue-qr-payload" x-ref="payload" x-model="payload" x-on:keydown.enter.prevent="submit()" x-bind:disabled="busy" autocomplete="off" maxlength="128" class="patient-input w-full" placeholder="Scan the card using a QR reader, then press Enter">
+                <x-patient-qr-controls prefix="queue" />
                 <p x-show="message || $wire.scanState !== 'Successfully Assigned'" role="status" aria-live="polite" class="mt-3 text-sm font-semibold"><span x-text="message || $wire.scanState"></span></p>
-                <p role="alert" x-show="cameraError" x-cloak x-text="cameraError" class="mt-2 text-sm text-red-700"></p>
                 @if ($this->scanPatient)
                     @php($scannedPatient = $this->scanPatient)
                     <div class="mt-3 rounded-lg bg-blush p-3 text-sm" aria-label="Identified patient and queue result">
@@ -62,7 +44,7 @@
                         <p>Age: {{ $scannedPatient->age ?? 'Not available' }} · Sex: {{ $scannedPatient->sex ?: 'Not recorded' }} · Born: {{ $scannedPatient->birthdate ?: 'Not recorded' }}</p>
                         @if ($this->scanQueue)
                             <p class="mt-2 font-semibold">Queue number: {{ $this->scanQueue->formattedQueueNumber() }}</p>
-                            <p>Assigned service: {{ $this->scanQueue->service }}</p>
+                            <p>Assigned service: {{ \App\Models\Queue::serviceLabel($this->scanQueue->service) }}</p>
                             <p>Current queue status: {{ $this->scanQueue->statusLabel() }}</p>
                         @else
                             <p class="mt-2">Verify the patient, select a valid service below, then use Add to Queue to continue.</p>
@@ -155,7 +137,7 @@
                                 @if ($this->selectedActiveQueue)
                                     <div role="status" class="mt-3 rounded-lg bg-yellow-100 p-3 text-sm text-yellow-800">
                                         <p class="font-semibold">Patient Already Queued · Queue number: {{ $this->selectedActiveQueue->formattedQueueNumber() }}</p>
-                                        <p>Assigned service: {{ $this->selectedActiveQueue->service }}</p>
+                                        <p>Assigned service: {{ \App\Models\Queue::serviceLabel($this->selectedActiveQueue->service) }}</p>
                                         <p>Current queue status: {{ $this->selectedActiveQueue->statusLabel() }}</p>
                                     </div>
                                 @endif
@@ -180,7 +162,7 @@
                                 <label for="queue-selected-service" class="patient-label">Patient service</label>
                                 <select id="queue-selected-service" wire:model="selectedService" class="patient-input w-full" required>
                                     <option value="">Choose a service</option>
-                                    @foreach (\App\Models\Queue::SERVICES as $serviceName)<option value="{{ $serviceName }}">{{ $serviceName }}</option>@endforeach
+                                    @foreach (\App\Models\Queue::SERVICES as $serviceName)<option value="{{ $serviceName }}">{{ \App\Models\Queue::serviceLabel($serviceName) }}</option>@endforeach
                                 </select>
                                 @error('selectedService')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
                                 <p class="mt-2 text-[11px] text-muted">The selected service is saved with this patient's queue visit.</p>
@@ -189,7 +171,7 @@
                                 <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-xs font-semibold">Today's assigned queue numbers</h4><span class="rounded-full bg-[#f6f7fa] px-3 py-1 text-[10px] text-muted">{{ $this->assignedNumbers->count() }} assigned</span></div>
                                 <div class="mt-4 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
                                     @forelse ($this->assignedNumbers as $assignedQueue)
-                                        <span wire:key="assigned-number-{{ $assignedQueue->queue_id }}" title="{{ $assignedQueue->status }}" class="rounded-full bg-blush px-3 py-1 text-xs font-semibold text-ink">{{ $assignedQueue->formattedQueueNumber() }}</span>
+                                        <span wire:key="assigned-number-{{ $assignedQueue->queue_id }}" title="{{ $assignedQueue->statusLabel() }}" class="rounded-full bg-blush px-3 py-1 text-xs font-semibold text-ink">{{ $assignedQueue->formattedQueueNumber() }}</span>
                                     @empty
                                         <p class="text-[11px] leading-relaxed text-muted">No queue numbers have been assigned today.</p>
                                     @endforelse
@@ -238,7 +220,7 @@
                 <label for="queue-service" class="patient-label">Service</label>
                 <select id="queue-service" wire:model.live="service" class="patient-input w-full">
                     <option value="">All Services</option>
-                    @foreach (\App\Models\Queue::SERVICES as $serviceName)<option value="{{ $serviceName }}">{{ $serviceName }}</option>@endforeach
+                    @foreach (\App\Models\Queue::SERVICES as $serviceName)<option value="{{ $serviceName }}">{{ \App\Models\Queue::serviceLabel($serviceName) }}</option>@endforeach
                 </select>
             </div>
             <div>
@@ -269,7 +251,7 @@
                                     <span class="mt-1 block text-[11px] text-muted">Patient #{{ $queue->patient_id }}</span>
                                 </td>
                                 <td class="whitespace-nowrap px-3 py-4">{{ $queue->queue_date->format('M j, Y') }}<span class="mt-1 block text-muted">{{ $queue->created_at->timezone('Asia/Manila')->format('h:i A') }}</span></td>
-                                <td class="px-3 py-4"><span class="rounded-full bg-blush px-3 py-1 text-xs font-medium">{{ $queue->service }}</span></td>
+                                <td class="px-3 py-4"><span class="rounded-full bg-blush px-3 py-1 text-xs font-medium">{{ \App\Models\Queue::serviceLabel($queue->service) }}</span></td>
                                 <td class="px-3 py-4">
                                     <span @class(['inline-block min-w-20 whitespace-nowrap rounded-full px-3 py-1.5 text-center text-[10px] font-medium',
                                         'bg-[#fff2f7] text-[#a33864]' => $queue->status === 'In Consultation',
@@ -283,7 +265,7 @@
                                     <div class="flex flex-wrap items-center gap-2">
                                         @if ($queue->service !== \App\Models\Queue::CONSULTATION_SERVICE)
                                             @can('queue-consult')
-                                                <a href="{{ route($queue->service === 'Pre-Natal' ? 'pre-natal.index' : 'vaccine.index', ['patient' => $queue->patient_id]) }}" wire:navigate class="patient-button px-3 py-2 text-xs">View {{ $queue->service }} queue</a>
+                                                <a href="{{ route($queue->service === 'Pre-Natal' ? 'pre-natal.index' : 'vaccine.index', ['patient' => $queue->patient_id]) }}" wire:navigate class="patient-button px-3 py-2 text-xs">View {{ \App\Models\Queue::serviceLabel($queue->service) }} queue</a>
                                             @endcan
                                         @endif
                                         @foreach ($queue->actions() as $nextStatus => $label)
@@ -291,7 +273,7 @@
                                                 @if ($nextStatus === 'Ready for Consultation')
                                                     <a href="{{ route('queues.vital-signs', ['patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id]) }}" wire:navigate class="patient-button whitespace-nowrap px-3 py-2 text-xs">Record Vital Signs</a>
                                                 @elseif ($nextStatus === 'Completed')
-                                                    <a href="{{ $queue->service === \App\Models\Queue::CONSULTATION_SERVICE ? route('queues.consultation', ['patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id]) : route($queue->service === 'Pre-Natal' ? 'pre-natal.index' : 'vaccine.index', ['queue' => $queue->queue_id]) }}" wire:navigate class="patient-button whitespace-nowrap px-3 py-2 text-xs">Complete {{ $queue->service === \App\Models\Queue::CONSULTATION_SERVICE ? 'Consultation' : $queue->service }}</a>
+                                                    <a href="{{ $queue->service === \App\Models\Queue::CONSULTATION_SERVICE ? route('queues.consultation', ['patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id]) : route($queue->service === 'Pre-Natal' ? 'pre-natal.index' : 'vaccine.index', ['queue' => $queue->queue_id]) }}" wire:navigate class="patient-button whitespace-nowrap px-3 py-2 text-xs">Complete {{ $queue->service === \App\Models\Queue::CONSULTATION_SERVICE ? 'General Check-up' : $queue->service }}</a>
                                                 @else
                                                     <button type="button" wire:click="changeStatus({{ $queue->queue_id }}, '{{ $queue->status }}', '{{ $nextStatus }}')" wire:confirm="{{ $label }} for queue #{{ $queue->formattedQueueNumber() }}?" wire:loading.attr="disabled" @class(['patient-button whitespace-nowrap px-4 py-2 text-xs', 'border-transparent bg-brand-pink hover:bg-pink-200' => $nextStatus === 'Called', 'bg-white text-[#a33864]' => $nextStatus === 'Cancelled'])>{{ $label }}</button>
                                                 @endif

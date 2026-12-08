@@ -12,6 +12,27 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Vite;
 use Livewire\Livewire;
 
+it('displays general check-up while assigning and filtering with the original service identifier', function () {
+    $patient = PatientInformation::factory()->create();
+    Livewire::actingAs(User::factory()->create())->test(QueueManagement::class)
+        ->assertSeeHtml('value="Doctor&#039;s Consultation">General Check-up</option>')
+        ->call('selectPatient', $patient->patient_id)
+        ->set('selectedService', Queue::CONSULTATION_SERVICE)
+        ->call('addPatient')->assertHasNoErrors()->assertSee('Service: General Check-up.')
+        ->set('service', Queue::CONSULTATION_SERVICE)
+        ->assertSee('General Check-up');
+
+    $queue = Queue::where('patient_id', $patient->patient_id)->sole();
+    expect($queue->service)->toBe("Doctor's Consultation")
+        ->and(Queue::serviceLabel($queue->service))->toBe('General Check-up');
+
+    $queue->status = 'Ready for Consultation';
+    expect($queue->statusLabel())->toBe('Waiting for General Check-up')
+        ->and($queue->actions()['In Consultation'])->toBe('Start General Check-up');
+    $queue->status = 'In Consultation';
+    expect($queue->statusLabel())->toBe('In General Check-up');
+});
+
 it('previews the next daily queue number without reserving it and advances after check-in', function () {
     if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
         Vite::useHotFile(storage_path('framework/form-fixtures.hot'));
@@ -150,7 +171,7 @@ it('shows staff actions and rejects manually submitted doctor actions', function
     $staff = User::factory()->create();
     $queue = Queue::factory()->create();
     Livewire::actingAs($staff)->test(QueueManagement::class)
-        ->assertSee('Call Patient')->assertDontSee('Start Consultation')
+        ->assertSee('Call Patient')->assertDontSee('Start General Check-up')
         ->call('changeStatus', $queue->queue_id, 'Waiting', 'Called')->assertHasNoErrors()
         ->call('changeStatus', $queue->queue_id, 'Waiting', 'Called')->assertHasErrors('queue');
     Livewire::actingAs($staff)->test(QueueManagement::class)
@@ -291,7 +312,7 @@ it('shows live assessment and consultation summaries for the Manila day', functi
         ->and($dashboard->viewData('statistics')['Patients Called'])->toBe(1);
 
     $consultation->update(['status' => 'Completed']);
-    $dashboard->call('$refresh')->assertSee('Active consultations will appear here.');
+    $dashboard->call('$refresh')->assertSee('Active general check-ups will appear here.');
     expect($dashboard->viewData('consultationQueues'))->toHaveCount(0)
         ->and($dashboard->viewData('statistics')['Completed Patients'])->toBe(2);
 });

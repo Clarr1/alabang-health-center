@@ -5,7 +5,7 @@
                 $countsForService = $serviceCounts->where('service', $serviceName);
             @endphp
             <div class="rounded-xl border border-line bg-white p-4">
-                <h2 class="text-sm font-semibold">{{ $serviceName }}</h2>
+                <h2 class="text-sm font-semibold">{{ \App\Models\Queue::serviceLabel($serviceName) }}</h2>
                 <p class="mt-2 text-xs text-muted">{{ $countsForService->whereIn('status', ['Waiting', 'Ready for Consultation'])->sum('total') }} waiting &middot; {{ $countsForService->whereIn('status', ['Called', 'Vital Signs', 'In Consultation'])->sum('total') }} processing</p>
             </div>
         @endforeach
@@ -17,7 +17,7 @@
             ["Today's arrivals", $statistics['Total Patients Queued Today'], now('Asia/Manila')->format('d F Y')],
             ['Waiting', $statistics['Waiting Patients'] + $statistics['Patients Called'] + $readyForConsultation, $statistics['Waiting Patients'].' assessment · '.$readyForConsultation.' ready'],
             ['In assessment', $statistics['Patients Undergoing Vital Signs'], 'Nursing stations'],
-            ['In consultation', $statistics['Patients In Consultation'], 'Consultations in progress'],
+            ['In general check-up', $statistics['Patients In Consultation'], 'General Check-ups in progress'],
             ['In service', $statistics['Patients In Service'], 'Pre-Natal and Vaccine visits in progress'],
             ['Completed', $statistics['Completed Patients'], 'Visits completed today'],
         ];
@@ -42,10 +42,10 @@
 
         <section class="rounded-xl border border-line bg-white p-5" aria-label="Now serving">
             <h2 class="text-sm font-semibold text-ink">Now serving</h2>
-            <p class="mt-1 text-[11px] text-muted">Assessment and consultation stations</p>
+            <p class="mt-1 text-[11px] text-muted">Assessment and general check-up stations</p>
             <div class="mt-3 grid grid-cols-2 gap-3">
                 <div class="min-w-0 rounded-lg bg-[#f6f7fa] px-3 py-3">
-                    <p class="text-[10px] text-muted">Consultation assessment</p>
+                    <p class="text-[10px] text-muted">General Check-up assessment</p>
                     <p class="mt-1 text-[10px] text-muted">{{ $assessmentQueues->count() }} patients called or in assessment today</p>
                     @forelse ($assessmentQueues as $queue)
                         <p class="mt-2 text-sm font-semibold">{{ $queue->formattedQueueNumber() }} &middot; {{ $queue->patient?->first_name }} {{ $queue->patient?->last_name }}</p>
@@ -54,11 +54,11 @@
                     @endforelse
                 </div>
                 <div class="min-w-0 rounded-lg bg-[#f6f7fa] px-3 py-3">
-                    <p class="text-[10px] text-muted">Doctor's Consultation</p>
+                    <p class="text-[10px] text-muted">General Check-up</p>
                     @forelse ($consultationQueues as $queue)
                         <p class="mt-2 text-sm font-semibold">{{ $queue->formattedQueueNumber() }} &middot; {{ $queue->patient?->first_name }} {{ $queue->patient?->last_name }}</p>
                     @empty
-                        <p class="mt-2 text-xs text-muted">Active consultations will appear here.</p>
+                        <p class="mt-2 text-xs text-muted">Active general check-ups will appear here.</p>
                     @endforelse
                 </div>
             </div>
@@ -85,6 +85,7 @@
                             'Called' => 'Called',
                             'Vital Signs' => 'Assessment',
                             'Ready for Consultation' => 'Waiting for assigned service',
+                            'In Consultation' => $queue->statusLabel(),
                             default => $queue->status,
                         };
                         $stageClass = match ($queue->status) {
@@ -95,7 +96,7 @@
                     @endphp
                     <div class="grid min-w-[320px] grid-cols-[80px_minmax(0,1fr)_120px] items-center gap-3 border-t border-line py-3 text-[11px]">
                         <span class="w-fit rounded-md bg-[#f6f7fa] px-4 py-1.5 font-medium text-ink">A-{{ $queue->formattedQueueNumber() }}</span>
-                        <span class="break-words text-ink">{{ $patientName ?: 'Patient unavailable' }}<span class="mt-1 block text-[10px] text-muted">{{ $queue->service }}</span></span>
+                        <span class="break-words text-ink">{{ $patientName ?: 'Patient unavailable' }}<span class="mt-1 block text-[10px] text-muted">{{ \App\Models\Queue::serviceLabel($queue->service) }}</span></span>
                         <span><span class="{{ $stageClass }} inline-flex rounded-full px-4 py-1.5 text-[9px] font-medium">{{ $stage }}</span></span>
                     </div>
                 @empty
@@ -140,7 +141,7 @@
                         "Today's arrivals" => 'M8 6h12M8 12h12M8 18h12M3 6h.01M3 12h.01M3 18h.01',
                         'Waiting' => 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
                         'In assessment' => 'M9 3h6v4H9V3M9 5H5v16h14V5h-4M8 13h8m-4-4v8',
-                        'In consultation' => 'M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 21v-3a6 6 0 0 1 9-5m6-1v8m-4-4h8',
+                        'In general check-up' => 'M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 21v-3a6 6 0 0 1 9-5m6-1v8m-4-4h8',
                         default => 'm8 12 3 3 5-6M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
                     };
                 @endphp

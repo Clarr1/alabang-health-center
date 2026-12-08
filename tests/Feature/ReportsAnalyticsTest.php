@@ -90,7 +90,7 @@ it('calculates actual cohorts clinical corrections visits and surveillance witho
     reportingRecords();
     $report = app(HealthCenterReport::class)->build('2026-11-28', '2026-11-30');
     expect($report['allPatients'])->toBe(3)->and($report['summary'])->toBe([
-        'Registered patients' => 2, 'Saved consultations' => 2, 'Completed visits' => 2, 'Unique visiting patients' => 2,
+        'Registered patients' => 2, 'Saved general check-ups' => 2, 'Completed visits' => 2, 'Unique visiting patients' => 2,
         'Total visits' => 3, 'Service days' => 2, 'Detected alerts' => 1, 'Matching syndrome encounters' => 2,
     ])->and($report['charts']['activity']['datasets'][0]['data'])->toBe([1, 1, 1])
         ->and($report['charts']['activity']['datasets'][1]['data'])->toBe([1, 1, 0])

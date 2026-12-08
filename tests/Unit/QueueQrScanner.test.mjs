@@ -72,7 +72,7 @@ function fixture({ getUserMedia, enumerateDevices, decodeFromStream, scanQr, sec
     scanner.$wire = {
         async scanQr(payload) {
             requests.push(payload);
-            await scanQr?.(payload);
+            return await scanQr?.(payload);
         },
     };
     return { scanner, sessions, constraints, requests, devices };
@@ -395,4 +395,34 @@ test('the production ZXing bundle decodes a signed healthcare QR without browser
         assert.ok(basename(directory).startsWith('ahc-qr-test-'));
         rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
+});
+
+ test('patient records success signals the existing details interface once and stale callbacks stay stopped', async () => {
+    const { scanner, sessions, requests } = fixture({ scanQr: async () => true });
+    const events = [];
+    scanner.$dispatch = event => events.push(event);
+    await scanner.start();
+    const session = sessions[0];
+    const result = { getText: () => 'signed-patient-card' };
+    session.callback(result, undefined, session.controls);
+    await new Promise(resolve => setImmediate(resolve));
+    session.callback(result, undefined, session.controls);
+    assert.deepEqual(requests, ['signed-patient-card']);
+    assert.deepEqual(events, ['patient-qr-found']);
+    assert.equal(session.stream.getTracks()[0].stopped, true);
+    scanner.destroy();
+});
+
+test('an invalid patient lookup keeps the scanner available without signaling success', async () => {
+    const { scanner } = fixture({ scanQr: async () => false });
+    const events = [];
+    scanner.$dispatch = event => events.push(event);
+    await scanner.start();
+    await scanner.submit('invalid');
+    assert.deepEqual(events, []);
+    assert.equal(scanner.scanning, false);
+    assert.equal(scanner.busy, false);
+    await scanner.start();
+    assert.equal(scanner.scanning, true);
+    scanner.destroy();
 });

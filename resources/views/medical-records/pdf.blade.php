@@ -23,7 +23,7 @@
 </head>
 <body>
     <h1>Patient Medical Record</h1>
-    <p><strong>Consultation: {{ ($record->consultation_date ?? $record->encounter_at?->timezone('Asia/Manila'))?->format('d M Y') ?: 'Date not recorded' }}</strong></p>
+    <p><strong>General Check-up: {{ ($record->consultation_date ?? $record->encounter_at?->timezone('Asia/Manila'))?->format('d M Y') ?: 'Date not recorded' }}</strong></p>
     @if ($record->encounter_at)<p>Encounter date and time: {{ $record->encounter_at->timezone('Asia/Manila')->format('d M Y, h:i A') }}</p>@endif
     <p class="muted">Generated {{ $generatedAt->format('d M Y, h:i A') }} (Asia/Manila). This document contains the selected visit only.</p>
     <h2>A. Patient Information</h2>
@@ -69,11 +69,11 @@
     @else
         <p class="muted">No vital signs linked to this visit.</p>
     @endif
-    <h2>C. Doctor's Consultation</h2>
+    <h2>C. General Check-up</h2>
         @forelse (app(\App\Services\PatientMedicalRecordPdf::class)->consultationFields($record) as $label => $value)
             <div class="field-label">{{ $label }}</div><div class="value">{{ $value }}</div>
         @empty
-            <p class="muted">No clinical details documented for this consultation.</p>
+            <p class="muted">No clinical details documented for this general check-up.</p>
         @endforelse
     @if ($record->followUp)
         <h2>D. Visit Follow-up</h2>

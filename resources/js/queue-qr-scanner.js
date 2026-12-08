@@ -32,7 +32,10 @@ export default ({
             this.stop();
             this.message = 'Identifying Patient';
             try {
-                await this.$wire.scanQr(value);
+                const found = await this.$wire.scanQr(value);
+                if (found === true && !destroyed) {
+                    this.$dispatch('patient-qr-found');
+                }
                 this.message = '';
                 this.payload = '';
             } catch {

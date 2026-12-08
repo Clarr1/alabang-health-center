@@ -142,7 +142,7 @@ class DiagnosisManagement extends Component
             abort_unless($diagnosis->review_status === 'pending', 409);
             $diagnosis->update(['review_status' => $decision, 'is_active' => $decision === 'approved']);
         });
-        $this->success = 'Proposed diagnosis reviewed. Original consultation wording is preserved.';
+        $this->success = 'Proposed diagnosis reviewed. Original general check-up wording is preserved.';
         unset($this->diagnoses);
     }
 

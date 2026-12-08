@@ -10,7 +10,7 @@
     <p class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Development settings: the initial minimum of {{ config('surveillance.minimum_case_threshold') }} cases is for software testing and is not a medically approved threshold. Local clinical validation is required.</p>
     <form wire:submit="saveFrequency" class="patient-card space-y-4">
         <h2 class="text-lg font-semibold">Automatic detection interval</h2>
-        <p class="text-sm text-muted">The scheduler checks every minute and recalculates the rolling 48-hour window at this interval, including when no new consultations are recorded.</p>
+        <p class="text-sm text-muted">The scheduler checks every minute and recalculates the rolling 48-hour window at this interval, including when no new general check-ups are recorded.</p>
         <div><label for="detection-frequency" class="patient-label">Detection interval</label><select id="detection-frequency" wire:model="frequencyMinutes" class="patient-input">@foreach ([1, 5, 15, 30, 60, 120, 360, 720, 1440] as $minutes)<option value="{{ $minutes }}">Every {{ $minutes }} {{ $minutes === 1 ? 'minute' : 'minutes' }}</option>@endforeach</select></div>
         <button type="submit" wire:loading.attr="disabled" class="patient-button bg-brand-blue">Save detection interval</button>
     </form>
@@ -41,7 +41,7 @@
         </form>
         <section class="patient-card space-y-4">
             <h2 class="text-lg font-semibold">How detection works</h2>
-            <p class="text-sm text-muted">The system counts qualifying illness episodes in completed, eligible consultations. When the minimum is reached, it compares those cases with reliable historical records.</p>
+            <p class="text-sm text-muted">The system counts qualifying illness episodes in completed, eligible general check-ups. When the minimum is reached, it compares those cases with reliable historical records.</p>
             <p class="text-sm text-muted">A significant unusual increase below the minimum can still produce a separate signal for review. Missing or unreliable history is reported as insufficient data.</p>
             <p class="text-sm text-muted">Historical comparisons, statistical calculations, and duplicate prevention are managed automatically. Changing a minimum affects subsequent checks; saved alert results and reviews retain their original values.</p>
             <p class="border-t border-line pt-4 text-xs text-muted">Barangay Alabang only. Authorized healthcare personnel can email a saved alert from its investigation details.</p>

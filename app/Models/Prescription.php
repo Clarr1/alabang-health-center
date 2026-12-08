@@ -40,7 +40,7 @@ class Prescription extends Model
 
     public function serviceName(): string
     {
-        return $this->prenatal_record_id ? 'Pre-Natal' : ($this->vaccine_record_id ? 'Vaccine' : "Doctor's Consultation");
+        return $this->prenatal_record_id ? 'Pre-Natal' : ($this->vaccine_record_id ? 'Vaccine' : 'General Check-up');
     }
 
     protected function casts(): array

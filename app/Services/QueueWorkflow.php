@@ -170,7 +170,7 @@ class QueueWorkflow
             $this->assertConsultationService($queue);
             $this->assertConsultingDoctor($queue);
             if ($queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString() || $queue->medicalRecord()->exists()) {
-                throw ValidationException::withMessages(['queue' => 'Select the current unsaved consultation visit.']);
+                throw ValidationException::withMessages(['queue' => 'Select the current unsaved general check-up visit.']);
             }
 
             if (! $queue->vitalSign()->where('patient_id', $patientId)->whereKey($vitalId)->exists()) {
@@ -199,7 +199,7 @@ class QueueWorkflow
             $this->assertPatient($queue, $patientId);
             $this->assertConsultationVersion($queue, $version);
             if ($queue->medicalRecord()->exists() || ! $queue->vitalSign()->where('patient_id', $patientId)->whereKey($vitalId)->exists()) {
-                throw ValidationException::withMessages(['queue' => 'Select the current unsaved consultation and its vital signs.']);
+                throw ValidationException::withMessages(['queue' => 'Select the current unsaved general check-up and its vital signs.']);
             }
             $queue->forceFill(['consultation_draft' => $draft, 'draft_saved_at' => now(), 'consultation_version' => $version + 1])->save();
             IndividualTreatmentRecord::audit($patientId, $queueId, 'consultation-draft-saved', ['version' => $version + 1, 'draft' => $draft]);
@@ -211,7 +211,7 @@ class QueueWorkflow
     private function assertConsultationVersion(Queue $queue, ?int $version): void
     {
         if ($version !== null && $queue->consultation_version !== $version) {
-            throw ValidationException::withMessages(['queue' => 'This consultation was saved in another window. Reopen it before saving again.']);
+            throw ValidationException::withMessages(['queue' => 'This general check-up was saved in another window. Reopen it before saving again.']);
         }
     }
 
@@ -225,7 +225,7 @@ class QueueWorkflow
             $this->assertConsultationService($queue);
             $this->assertConsultingDoctor($queue);
             if ($queue->queue_date->toDateString() !== now('Asia/Manila')->toDateString()) {
-                throw ValidationException::withMessages(['queue' => 'Select a consultation from today.']);
+                throw ValidationException::withMessages(['queue' => 'Select a general check-up from today.']);
             }
 
             return $queue;
@@ -247,7 +247,7 @@ class QueueWorkflow
         }
 
         if ((int) $queue->consulting_doctor_id !== (int) Auth::id()) {
-            throw ValidationException::withMessages(['queue' => 'This consultation belongs to another doctor.']);
+            throw ValidationException::withMessages(['queue' => 'This general check-up belongs to another doctor.']);
         }
     }
 

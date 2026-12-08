@@ -31,7 +31,7 @@ it('uses the shared sidebar on authenticated application pages with one active l
     'registration' => ['patient.information-form', 'Patient Registration'],
     'vital signs' => ['patient.vital-signs-form', 'Vital Signs'],
     'records' => ['medical-records.index', 'Medical Records'],
-    'form' => ['doctors-consultation.index', 'Doctor&#039;s Consultation'],
+    'form' => ['doctors-consultation.index', 'General Check-up'],
     'follow-ups' => ['follow-ups.index', 'Follow-ups'],
     'accounts' => ['users-roles.index', 'Users &amp; Roles'],
     'profile' => ['profile.edit', 'User profile'],
@@ -53,10 +53,10 @@ it('retains role based navigation and uses the same links for desktop and mobile
         ->assertSee('aria-label="Doctor&#039;s Schedule"', false);
     if ($canConsult) {
         $response->assertSee('aria-label="Medical Records"', false);
-        $response->assertSee('aria-label="Doctor&#039;s Consultation"', false);
+        $response->assertSee('aria-label="General Check-up"', false);
     } else {
         $response->assertDontSee('aria-label="Medical Records"', false);
-        $response->assertDontSee('aria-label="Doctor&#039;s Consultation"', false);
+        $response->assertDontSee('aria-label="General Check-up"', false);
         $this->get(route('doctors-consultation.index'))->assertForbidden();
     }
     if ($role === 'Doctor') {
@@ -133,7 +133,7 @@ it('retains the requested child order and existing standalone navigation positio
     preg_match('/<nav[^>]*aria-label="Main navigation".*?<\/nav>/s', $response->getContent(), $navigation);
     $previousPosition = -1;
     foreach (['Dashboard', 'Patient Management', 'Patient Record', 'Patient Registration',
-        'Medical', 'Vital Signs', 'Medical Records', 'Doctor&#039;s Consultation', 'Follow-ups', 'Queue Management', 'Users &amp; Roles'] as $label) {
+        'Medical', 'Vital Signs', 'Medical Records', 'General Check-up', 'Follow-ups', 'Queue Management', 'Users &amp; Roles'] as $label) {
         $position = strpos($navigation[0], 'aria-label="'.$label.'"');
         expect($position)->not->toBeFalse()->toBeGreaterThan($previousPosition);
         $previousPosition = $position;

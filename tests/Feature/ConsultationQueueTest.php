@@ -121,7 +121,8 @@ it('keeps consultation inputs on validation and database failures and supports r
         ->set('diagnosis', 'Allergies')
         ->assertSet('diagnosis', 'Allergies')->assertSet('queueId', $queue->queue_id)
         ->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
-        ->set('follow_up_date', '2000-01-01')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('follow_up_date');
+        ->set('follow_up_date', '2000-01-01')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasErrors('follow_up_date')
+        ->assertSee('general check-up date');
     expect($queue->fresh()->status)->toBe('In Consultation')->and(MedicalRecord::count())->toBe(0);
 
     $workflow = Mockery::mock(QueueWorkflow::class)->makePartial();
@@ -190,7 +191,7 @@ it('protects consultation URLs while allowing the owning doctor to resume after 
     $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
     $this->actingAs($doctor)->get($url)->assertOk()->assertSee('Current Visit Vital Signs');
     $component = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)
-        ->assertSee('Resume Consultation')->call('resumeConsultation', $queue->queue_id)->assertHasNoErrors()
+        ->assertSee('Resume General Check-up')->call('resumeConsultation', $queue->queue_id)->assertHasNoErrors()
         ->assertSet('patient_id', $queue->patient_id)->assertSet('vital_signs_id', $queue->vitalSign->vital_id);
     $queue->update(['status' => 'Cancelled']);
     $component->set('diagnosis', 'Allergies')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
@@ -207,7 +208,7 @@ it('shows consultation controls based on the stored role rather than the account
     foreach (['Admin', 'Doctor'] as $role) {
         $user = User::factory()->create(['role' => $role]);
         Livewire::actingAs($user)->test(MedicalRecordsForm::class)
-            ->assertSee('Doctor&#039;s Consultation Queue', false)->assertSee('No patients ready for consultation today.')
+            ->assertSee('General Check-up Queue', false)->assertSee('No patients ready for general check-up today.')
             ->assertDontSee('Your current role is');
     }
 });
@@ -216,9 +217,9 @@ it('opens the renamed page without manual patient selection and redirects legacy
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $queue = consultationVisit($doctor);
     $this->actingAs($doctor)->get(route('doctors-consultation.index'))->assertOk()
-        ->assertSee('<title>Doctor&#039;s Consultation</title>', false)
-        ->assertSee('Doctor&#039;s Consultation Queue', false)
-        ->assertSee('Select a patient from the queue to start consultation.')
+        ->assertSee('<title>General Check-up</title>', false)
+        ->assertSee('General Check-up Queue', false)
+        ->assertSee('Select a patient from the queue to start general check-up.')
         ->assertDontSee('id="patient-search"', false)
         ->assertDontSee('wire:submit="saveMedicalRecord"', false);
     $this->get(route('medical-form.index', ['patient_id' => $queue->patient_id]))

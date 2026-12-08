@@ -69,8 +69,8 @@
                             'Queue ID' => $detail->queue?->queue_id,
                             'Queue Number' => $detail->queue?->formattedQueueNumber(),
                             'Queue Date' => $detail->queue?->queue_date?->format('M d, Y'),
-                            'Service' => $detail->queue?->service,
-                            'Queue Status' => $detail->queue?->status,
+                            'Service' => $detail->queue ? \App\Models\Queue::serviceLabel($detail->queue->service) : null,
+                            'Queue Status' => $detail->queue?->statusLabel(),
                         ] as $label => $value)
                             <div><dt class="font-semibold">{{ $label }}</dt><dd class="mt-1 text-muted">{{ filled($value) ? $value : 'Not available' }}</dd></div>
                         @endforeach

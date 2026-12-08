@@ -28,7 +28,7 @@
             <article class="rounded-xl border border-[#f1cee0] bg-[#fffafd] p-5">
                 <h3 class="font-medium text-muted">Patients waiting</h3>
                 <p class="mt-3 text-4xl font-semibold tabular-nums text-[#a33864]">{{ number_format($statistics['waiting']) }}</p>
-                <p class="mt-3 text-xs text-muted">{{ $statistics['assessment'] }} in assessment · {{ $statistics['consultation'] }} in consultation</p>
+                <p class="mt-3 text-xs text-muted">{{ $statistics['assessment'] }} in assessment · {{ $statistics['consultation'] }} in general check-up</p>
             </article>
             <article class="rounded-xl border border-line bg-white p-5">
                 <h3 class="font-medium text-muted">Follow-ups today</h3>

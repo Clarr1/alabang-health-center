@@ -103,7 +103,7 @@ class MedicalRecordDetails extends Component
         $this->fullHistory = request()->routeIs('medical-records.history');
         $this->familyMedicalContext = request()->routeIs('medical-records.families.members.show');
         $patient = $this->contextPatient();
-        $this->backUrl = $familyHouseholdId === null || Gate::denies('queue-view') ? route('medical-records.index', request()->only(['search', 'fromDate', 'toDate', 'page'])) : route('families.show', $familyHouseholdId);
+        $this->backUrl = $familyHouseholdId === null || Gate::denies('queue-view') ? route('medical-records.index', request()->only(['search', 'service', 'fromDate', 'toDate', 'page'])) : route('families.show', $familyHouseholdId);
         if ($this->fullHistory) {
             $this->backUrl = route('medical-records.show', $record);
         }
@@ -127,7 +127,7 @@ class MedicalRecordDetails extends Component
             ->firstOrFail();
 
         if ($record->queue?->status !== 'Completed') {
-            abort(422, 'Only completed consultations can receive addendums.');
+            abort(422, 'Only completed general check-ups can receive addendums.');
         }
 
         $this->resetValidation();
@@ -203,7 +203,7 @@ class MedicalRecordDetails extends Component
 
         if ($this->addendumMedicalRecordId === null && $this->addendumPrescriptionId === null) {
             $this->addendumContent = trim($this->addendumContent);
-            $this->addError('addendumContent', 'Select a consultation before saving an addendum.');
+            $this->addError('addendumContent', 'Select a general check-up before saving an addendum.');
 
             return;
         }
@@ -220,7 +220,7 @@ class MedicalRecordDetails extends Component
                     ->firstOrFail();
 
                 if ($record->queue?->status !== 'Completed') {
-                    abort(422, 'Only completed consultations can receive addendums.');
+                    abort(422, 'Only completed general check-ups can receive addendums.');
                 }
 
                 $originalValue = null;
@@ -287,7 +287,7 @@ class MedicalRecordDetails extends Component
             'diagnosis' => 'Assessment / Diagnosis',
             'chief_complaint' => 'Chief Complaint',
             'symptoms' => 'Symptoms',
-            'consultation_notes' => 'Consultation Notes',
+            'consultation_notes' => 'General Check-up Notes',
             'assessment_notes' => 'Assessment Notes',
             'treatment' => 'Treatment Plan',
             'prescription' => 'Prescription',
@@ -409,7 +409,7 @@ class MedicalRecordDetails extends Component
         $history = app(PatientClinicalHistory::class);
         $encounters = $history->encounters($patient);
         $filteredEncounters = $encounters->filter(fn ($record): bool => $this->serviceFilter === '' || PatientClinicalHistory::service($record) === $this->serviceFilter);
-        $visibleEncounters = $this->fullHistory ? $filteredEncounters : $filteredEncounters->take(1);
+        $visibleEncounters = $filteredEncounters;
         foreach ($visibleEncounters as $encounter) {
             if ($encounter instanceof MedicalRecord && $encounter->vitalSign !== null && $encounter->queue_id !== null
                 && (int) $encounter->vitalSign->queue_id !== (int) $encounter->queue_id) {

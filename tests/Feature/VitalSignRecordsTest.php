@@ -87,7 +87,7 @@ it('shows read only details with optional queue and missing measurements', funct
     $page = Livewire::actingAs(User::factory()->create())->test(VitalSignRecords::class)
         ->assertSee('Not recorded')->assertSee('Not available')
         ->call('viewDetails', $record->vital_id)->assertSee('Vital Sign Record #'.$record->vital_id)
-        ->assertSee($queue->service)->assertSee('98.0 %')->assertSee('80.0 cm')->assertSee('75.0 bpm')
+        ->assertSee(Queue::serviceLabel($queue->service))->assertSee('98.0 %')->assertSee('80.0 cm')->assertSee('75.0 bpm')
         ->assertSee('16.0 breaths/min')->assertSee('Clinical nutrition assessment')
         ->assertDontSee('Delete')->assertDontSee('Edit')
         ->call('closeDetails')->assertSet('selectedRecordId', null);

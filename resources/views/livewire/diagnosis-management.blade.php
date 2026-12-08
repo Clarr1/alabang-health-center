@@ -27,7 +27,7 @@
                                     <button type="button" wire:click="reviewDiagnosis({{ $diagnosis->id }}, 'approved')" wire:confirm="Approve this diagnosis for the catalog?" wire:loading.attr="disabled" class="patient-button bg-brand-blue px-3 py-2 text-xs">Approve</button>
                                     <button type="button" wire:click="reviewDiagnosis({{ $diagnosis->id }}, 'rejected')" wire:confirm="Reject this proposal? Existing medical records will be preserved." wire:loading.attr="disabled" class="patient-button px-3 py-2 text-xs">Reject</button>
                                 @elseif ($diagnosis->review_status === 'approved')
-                                    <button type="button" wire:click="setActive({{ $diagnosis->id }}, {{ $diagnosis->is_active ? 'false' : 'true' }})" wire:confirm="Change this diagnosis's availability for future consultations?" wire:loading.attr="disabled" class="patient-button px-3 py-2 text-xs">{{ $diagnosis->is_active ? 'Deactivate' : 'Activate' }}</button>
+                                    <button type="button" wire:click="setActive({{ $diagnosis->id }}, {{ $diagnosis->is_active ? 'false' : 'true' }})" wire:confirm="Change this diagnosis's availability for future general check-ups?" wire:loading.attr="disabled" class="patient-button px-3 py-2 text-xs">{{ $diagnosis->is_active ? 'Deactivate' : 'Activate' }}</button>
                                 @endif
                             </div></td>
                         </tr>
@@ -53,7 +53,7 @@
                                 <div><label for="catalog-diagnosis-name" class="patient-label">Name *</label><input x-ref="diagnosisName" id="catalog-diagnosis-name" wire:model="name" required maxlength="255" class="patient-input w-full"><x-input-error :messages="$errors->get('name')" class="mt-2" /></div>
                                 <div><label for="catalog-diagnosis-code" class="patient-label">Code (optional)</label><input id="catalog-diagnosis-code" wire:model="code" maxlength="50" class="patient-input w-full"><x-input-error :messages="$errors->get('code')" class="mt-2" /></div>
                                 <div><label for="catalog-diagnosis-description" class="patient-label">Description (optional)</label><textarea id="catalog-diagnosis-description" wire:model="description" rows="4" maxlength="10000" class="patient-input w-full"></textarea><x-input-error :messages="$errors->get('description')" class="mt-2" /></div>
-                                <p class="text-xs text-muted">Catalog changes apply to future selections. Saved consultation wording is preserved.</p>
+                                <p class="text-xs text-muted">Catalog changes apply to future selections. Saved general check-up wording is preserved.</p>
                             </div>
                         </x-disclosure>
                         <button type="submit" wire:loading.attr="disabled" class="patient-button bg-brand-pink text-xs">Save Diagnosis</button>

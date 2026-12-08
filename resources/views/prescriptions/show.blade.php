@@ -73,7 +73,7 @@
                 <div class="actions">
                     <button id="print-button" type="button" disabled class="action action-primary">Print Prescription</button>
                     <a class="action" href="{{ route('prescriptions.pdf', $prescription) }}" target="_blank" rel="noopener noreferrer">Open PDF</a>
-                    <a class="action" href="{{ route('medical-records.show', ['record' => $patient->patient_id]) }}">Back to Consultation / Medical Record</a>
+                    <a class="action" href="{{ route('medical-records.show', ['record' => $patient->patient_id]) }}">Back to General Check-up / Medical Record</a>
                 </div>
                 <p id="print-status" role="status">Preparing print-ready PDF.</p>
             </section>

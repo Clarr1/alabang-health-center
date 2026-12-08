@@ -36,7 +36,7 @@ it('browses saved records by full patient name exact ID and inclusive date range
     $second = savedRecordForBrowsing($doctor, $patient, '2026-10-14');
     $other = savedRecordForBrowsing($doctor, null, '2026-10-15');
     $component = Livewire::actingAs($doctor)->test(MedicalRecordsTable::class)
-        ->assertSee('Patient Name')->assertSee('Patient ID')->assertSee('Total Medical Records')->assertSee('Latest Consultation Date')
+        ->assertSee('Patient Name')->assertSee('Patient ID')->assertSee('Total Medical Records')->assertSee('Latest Clinical Record Date')
         ->assertSee('View Details')->assertDontSee('wire:submit="saveMedicalRecord"', false)
         ->assertDontSee('wire:poll.5s', false)
         ->set('search', 'BrowseMaria BrowseSantos');
@@ -107,7 +107,7 @@ it('opens each patient with complete consultation history and linked visit vital
     $response = $this->get(route('medical-records.show', ['record' => $patient->patient_id]))
         ->assertOk()->assertSeeLivewire(MedicalRecordDetails::class)
         ->assertSeeInOrder(['Demographic overview', 'Patient Information', 'Relevant history', 'Latest vital signs', 'Medical history', 'Prescription'])
-        ->assertSee('View All Details')->assertSee('Doctor\'s Consultation')->assertSee('Vital Signs')
+        ->assertSee('View All Details')->assertSee('General Check-up')->assertSee('Vital Signs')
         ->assertSee('RecordedMiddle')->assertSee('09189998888')->assertSee($patient->address)
         ->assertSee($patient->birthdate)->assertSee($patient->registration_date)->assertSee($patient->status)
         ->assertSee('120/80 mmHg')->assertSee('36.5')->assertSee('72 bpm')->assertSee('16 breaths/min')
@@ -117,7 +117,7 @@ it('opens each patient with complete consultation history and linked visit vital
         ->assertSee('150/95')->assertSee('Later visit diagnosis')
         ->assertDontSee('Other patient diagnosis')
         ->assertDontSee('wire:model', false)->assertDontSee('wire:submit', false);
-    expect(substr_count($response->getContent(), 'View All Details'))->toBe(1)
+    expect(substr_count($response->getContent(), 'View All Details'))->toBe(2)
         ->and(substr_count($response->getContent(), 'x-on:open-consultation-modal.window'))->toBe(2)
         ->and($response->getContent())->toContain('consultation-modal-title-'.$record->medical_record_id)
         ->and($response->getContent())->toContain('consultation-modal-title-'.$laterVisit->medical_record_id);
@@ -184,15 +184,15 @@ it('separates browsing and consultation routes with correct authorization and ac
     expect($matches[1])->toContain('Medical Records')->and(substr_count($matches[1], 'aria-current="page"'))->toBe(1);
 
     if ($role === 'Local Health Unit Staff') {
-        expect($matches[1])->not->toContain('Doctor&#039;s Consultation');
+        expect($matches[1])->not->toContain('General Check-up');
         $this->get(route('doctors-consultation.index'))->assertForbidden();
 
         return;
     }
 
-    expect($matches[1])->toContain('Doctor&#039;s Consultation');
+    expect($matches[1])->toContain('General Check-up');
     $response = $this->get(route('doctors-consultation.index'))->assertOk()->assertSeeLivewire(MedicalRecordsForm::class)
-        ->assertSee('Doctor&#039;s Consultation', false)->assertSee('Doctor&#039;s Consultation Queue', false);
+        ->assertSee('General Check-up', false)->assertSee('General Check-up Queue', false);
     preg_match('/<nav[^>]*aria-label="Main navigation"[^>]*>(.*?)<\/nav>/s', $response->getContent(), $matches);
     expect(substr_count($matches[1], 'aria-current="page"'))->toBe(1);
     preg_match('/<a[^>]*href="[^"]*doctors-consultation[^"]*"[^>]*>/', $matches[1], $activeLink);
@@ -208,7 +208,7 @@ it('requires login and authorized access to browsing and record details', functi
     Livewire::actingAs($user)->test(MedicalRecordsTable::class)->assertForbidden();
 });
 
-it('completes consultation on Doctor&#039;s Consultation and reviews the saved visit on Medical Records', function (string $role) {
+it('completes consultation on General Check-up and reviews the saved visit on Medical Records', function (string $role) {
     $doctor = User::factory()->create(['role' => $role]);
     $staff = User::factory()->create();
     $queue = Queue::factory()->create(['status' => 'Ready for Consultation', 'queue_number' => 42]);
@@ -217,8 +217,8 @@ it('completes consultation on Doctor&#039;s Consultation and reviews the saved v
         'recorded_by' => $staff->user_id, 'blood_pressure' => '120/80', 'recorded_at' => now(),
     ]);
     Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)
-        ->assertSee('Doctor&#039;s Consultation', false)->call('startConsultation', $queue->queue_id)
-        ->assertSee('Patient Details')->assertSee('Current Visit Vital Signs')->assertSee('Previous Medical Records')->assertSee('Doctor&#039;s Consultation Form', false)
+        ->assertSee('General Check-up', false)->call('startConsultation', $queue->queue_id)
+        ->assertSee('Patient Details')->assertSee('Current Visit Vital Signs')->assertSee('Previous Medical Records')->assertSee('General Check-up Form', false)
         ->assertSet('vital_signs_id', $vital->vital_id)
         ->set('consultation_notes', 'Persistent sneezing')->set('diagnosis', 'Seasonal allergies')->set('treatment', 'Rest and hydration')
         ->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors()->assertDispatched('medical-record-saved')
@@ -249,7 +249,7 @@ it('includes standalone measurements in latest vitals and exposes recorded follo
         ->assertSee('Recorded follow-ups')->assertSee('21 Oct 2026')
         ->assertSee('id="record-visits-tab"', false)->assertSee('id="record-vitals-tab"', false)
         ->assertSee('id="record-followups-tab"', false)->assertSee('View original entry')
-        ->assertSee('Original consultations are immutable.')
+        ->assertSee('Original general check-ups are immutable.')
         ->assertDontSee('wire:model', false)->assertDontSee('wire:submit', false);
 
     expect(MedicalRecord::count())->toBe(1)

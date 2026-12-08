@@ -26,7 +26,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
-#[Title("Doctor's Consultation")]
+#[Title('General Check-up')]
 class MedicalRecordsForm extends Component
 {
     use ManagesPrescriptionEntry;
@@ -110,7 +110,7 @@ class MedicalRecordsForm extends Component
             return;
         }
 
-        session()->flash('success', 'Consultation details saved. Review the prescription decision to finish this visit.');
+        session()->flash('success', 'General Check-up details saved. Review the prescription decision to finish this visit.');
         $this->dispatch('prescription-step-opened');
     }
 
@@ -269,7 +269,7 @@ class MedicalRecordsForm extends Component
     {
         Gate::authorize('queue-consult');
         if ($this->queueId !== null) {
-            $this->addError('queue', 'Complete the selected consultation before starting another.');
+            $this->addError('queue', 'Complete the selected general check-up before starting another.');
 
             return;
         }
@@ -282,7 +282,7 @@ class MedicalRecordsForm extends Component
             return;
         } catch (QueryException $exception) {
             report($exception);
-            $this->addError('queue', 'Unable to start this consultation. Please try again.');
+            $this->addError('queue', 'Unable to start this general check-up. Please try again.');
 
             return;
         }
@@ -294,7 +294,7 @@ class MedicalRecordsForm extends Component
     {
         Gate::authorize('queue-consult');
         if ($this->queueId !== null) {
-            $this->addError('queue', 'Complete the selected consultation first.');
+            $this->addError('queue', 'Complete the selected general check-up first.');
 
             return;
         }
@@ -307,7 +307,7 @@ class MedicalRecordsForm extends Component
             return;
         } catch (QueryException $exception) {
             report($exception);
-            $this->addError('queue', 'Unable to open this consultation. Please try again.');
+            $this->addError('queue', 'Unable to open this general check-up. Please try again.');
 
             return;
         }
@@ -372,6 +372,15 @@ class MedicalRecordsForm extends Component
             'consultation_notes' => ['nullable', 'string', 'max:10000'],
             'consultation_date' => ['required', 'date', Rule::in([$this->currentQueue?->queue_date->toDateString() ?? $this->consultation_date])],
             'follow_up_date' => ['nullable', 'date', 'after_or_equal:consultation_date'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    protected function validationAttributes(): array
+    {
+        return [
+            'consultation_date' => 'general check-up date',
+            'consultation_notes' => 'general check-up notes',
         ];
     }
 
@@ -462,7 +471,7 @@ class MedicalRecordsForm extends Component
             return;
         }
         if (! $this->patient || (int) $this->patient->patient_id !== (int) $this->patient_id || ! $this->patient->vitalSigns()->whereKey($this->vital_signs_id)->exists()) {
-            $this->addError('vital_signs_id', 'Select a vital signs record for this consultation.');
+            $this->addError('vital_signs_id', 'Select a vital signs record for this general check-up.');
 
             return;
         }
@@ -526,7 +535,7 @@ class MedicalRecordsForm extends Component
 
         $this->resetForm();
         $this->savedPrescriptionId = $record->digitalPrescription?->id;
-        session()->flash('success', 'Consultation completed.'.($this->savedPrescriptionId ? ' Prescription saved and ready to preview or print.' : ' No prescription created.'));
+        session()->flash('success', 'General Check-up completed.'.($this->savedPrescriptionId ? ' Prescription saved and ready to preview or print.' : ' No prescription created.'));
         $this->dispatch('medical-record-saved');
         $this->dispatch('queue-updated');
         if ($this->savedPrescriptionId !== null) {
@@ -561,7 +570,7 @@ class MedicalRecordsForm extends Component
             $queue = app(QueueWorkflow::class)->saveConsultationDraft($this->queueId, (int) $this->patient_id, (int) $this->vital_signs_id, $this->consultationVersion, $this->only($fields));
             $this->consultationVersion = $queue->consultation_version;
             unset($this->currentQueue);
-            session()->flash('success', 'Draft saved. The visit remains in consultation.');
+            session()->flash('success', 'Draft saved. The visit remains in general check-up.');
         } catch (ValidationException $exception) {
             $this->setErrorBag($exception->validator->errors());
         } catch (QueryException $exception) {

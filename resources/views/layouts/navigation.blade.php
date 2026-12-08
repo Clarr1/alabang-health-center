@@ -70,7 +70,7 @@
                     <x-sidebar-link :href="route('vaccine.index')" :active="request()->routeIs('vaccine.*')" label="Vaccine" :nested="true">
                         <path d="m4 20 4-4m0-7 7-7m-4 3 8 8m-9-6-5 5 7 7 5-5M17 3l4 4" />
                     </x-sidebar-link>
-                    <x-sidebar-link :href="route('doctors-consultation.index')" :active="request()->routeIs('doctors-consultation.*', 'queues.consultation')" label="Doctor's Consultation" :nested="true">
+                    <x-sidebar-link :href="route('doctors-consultation.index')" :active="request()->routeIs('doctors-consultation.*', 'queues.consultation')" label="General Check-up" :nested="true">
                         <rect x="4" y="4" width="16" height="18" rx="2" /><path d="M9 2h6v4H9zM12 10v6M9 13h6" />
                     </x-sidebar-link>
                 @endcan
