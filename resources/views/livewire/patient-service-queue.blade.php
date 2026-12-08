@@ -6,6 +6,9 @@
             <p class="mt-2 text-sm text-muted">{{ $service === 'Vaccine' ? 'Document immunizations and review patient history before completing the visit.' : 'Document prenatal care and review patient history before completing the visit.' }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            @can('queue-consult')
+                <x-clinical-records-link :route="$service === 'Pre-Natal' ? 'pre-natal.records' : 'vaccine.records'" :label="'View '.$service.' Records'" />
+            @endcan
             <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
             @if ($selectedQueue)<span class="inline-flex items-center gap-1.5 rounded-full bg-[#fff2f7] px-3 py-2 text-[10px] font-medium text-[#a33864]"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $readOnly ? 'Completed' : 'Unsaved' }}</span>@endif
         </div>

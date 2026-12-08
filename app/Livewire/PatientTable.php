@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\PatientInformation;
+use App\Services\PatientRecordsExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -13,6 +14,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('layouts.app')]
 #[Title('Patient Record')]
@@ -88,6 +90,44 @@ class PatientTable extends Component
     #[Computed]
     public function patients(): LengthAwarePaginator
     {
+        return $this->patientQuery()->paginate(10);
+    }
+
+    public function exportToExcel(): ?StreamedResponse
+    {
+        Gate::authorize('patient-records-view');
+        $this->resetErrorBag('export');
+
+        try {
+            $query = $this->patientQuery();
+            if (! (clone $query)->exists()) {
+                $this->addError('export', 'No patient records match the current search and filters.');
+
+                return null;
+            }
+
+            $file = app(PatientRecordsExport::class)->generate($query);
+        } catch (\Throwable) {
+            $this->addError('export', 'The patient export could not be generated. Please try again.');
+
+            return null;
+        }
+
+        return response()->streamDownload(function () use ($file): void {
+            try {
+                fpassthru($file);
+            } finally {
+                fclose($file);
+            }
+        }, 'Alabang_Health_Center_Patient_Records_'.now('Asia/Manila')->toDateString().'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    protected function patientQuery(): Builder
+    {
         Gate::authorize('patient-records-view');
         $search = trim($this->search);
         $visits = PatientInformation::query()
@@ -132,8 +172,7 @@ class PatientTable extends Component
             ->orderByDesc('last_visit_at')
             ->orderBy('last_name')
             ->orderBy('first_name')
-            ->orderBy('patient_id')
-            ->paginate(10);
+            ->orderBy('patient_id');
     }
 
     public function viewPatient(int $patientId): void

@@ -70,8 +70,21 @@
                 <h2 id="patient-directory-title" class="text-base font-semibold">Patient directory</h2>
                 <p class="mt-1 text-xs text-muted">{{ number_format($this->activePatientCount) }} active patient records · Sorted by latest visit</p>
             </div>
-            <span wire:loading.delay role="status" class="text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,search,recordStatus,sex,lastVisit,viewPatient,generateIdCard,resetFilters,closePatientModal,closeCardModal">Loading patients…</span>
+            <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+                <span wire:loading.delay role="status" class="text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,search,recordStatus,sex,lastVisit,viewPatient,generateIdCard,resetFilters,closePatientModal,closeCardModal">Loading patients…</span>
+                @can('patient-records-view')
+                <button type="button" wire:click="exportToExcel" wire:loading.attr="disabled" wire:target="exportToExcel,search,recordStatus,sex,lastVisit,resetFilters" aria-describedby="patient-export-description" class="patient-button bg-white disabled:opacity-50">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>
+                    <span wire:loading.remove wire:target="exportToExcel">Export</span>
+                    <span wire:loading wire:target="exportToExcel" role="status">Exporting…</span>
+                </button>
+                @endcan
+            </div>
         </div>
+        @can('patient-records-view')
+        <p id="patient-export-description" class="mb-4 text-xs text-muted">Excel export includes all patients matching the current search and filters, across all pages.</p>
+        @endcan
+        @error('export')<p role="alert" class="mb-4 text-sm text-red-600">{{ $message }}</p>@enderror
         <div wire:loading.class="opacity-50" wire:target="search,recordStatus,sex,lastVisit,resetFilters,gotoPage,nextPage,previousPage">
             <div class="overflow-x-auto rounded-t-md" tabindex="0" role="region" aria-label="Patient directory table, scroll horizontally for all columns">
                 <table class="w-full min-w-[850px] text-left text-xs">

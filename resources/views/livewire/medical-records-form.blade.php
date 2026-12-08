@@ -15,6 +15,9 @@
             <p class="mt-2 text-sm text-muted">{{ $prescriptionStep ? 'Consultation details saved. Choose whether this patient needs a prescription to finish the visit.' : "Document today's care, then continue to the prescription step." }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            @can('medical-records-view')
+                <x-clinical-records-link route="consultation.records" label="View Consultation Records" />
+            @endcan
             <a href="{{ route('queues.index') }}" wire:navigate class="patient-button bg-white text-xs">Back to Queue</a>
             <button type="button" x-on:click="queueOpen = !queueOpen" x-bind:aria-expanded="queueOpen" aria-controls="consultation-patient-selection" class="patient-button bg-white text-xs">Consultation queue</button>
             @if ($queueId)<span class="inline-flex items-center gap-1.5 rounded-full bg-[#fff2f7] px-3 py-2 text-[10px] font-medium text-[#a33864]"><span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $currentQueue?->draft_saved_at ? 'Draft saved '.$currentQueue->draft_saved_at->timezone('Asia/Manila')->format('h:i A') : 'Unsaved' }}</span>@endif

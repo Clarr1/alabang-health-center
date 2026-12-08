@@ -24,6 +24,19 @@ use Illuminate\Database\Eloquent\Model;
 
 class AuditLogger
 {
+    public function recordPatientExport(int $count): void
+    {
+        $actor = auth()->user();
+        AuditLog::forceCreate([
+            'user_id' => $actor->getKey(), 'user_name' => $actor->name,
+            'action' => 'EXPORT', 'module' => 'Patient Management',
+            'record_type' => 'PatientInformation', 'record_id' => null,
+            'record_description' => 'Generated patient records Excel export',
+            'changed_fields' => [], 'previous_values' => [], 'new_values' => ['patient_count' => $count],
+            'created_at' => now(),
+        ]);
+    }
+
     /** @var array<int, string> */
     private const IGNORED_FIELDS = [
         'created_at',

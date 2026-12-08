@@ -2,12 +2,6 @@
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
         <div><h1 class="text-2xl font-semibold tracking-tight sm:text-[28px]">Medical Records</h1><p class="mt-2 text-sm text-muted">Browse saved consultations and review patient history.</p></div>
-        @can('queue-consult')
-            <a href="{{ route('doctors-consultation.index') }}" wire:navigate class="patient-button border-transparent bg-brand-pink hover:bg-[#f598ba]">
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                New consultation
-            </a>
-        @endcan
     </div>
 
     <x-medical-record-nav />
