@@ -6,7 +6,6 @@
     .prescription-sheet .doctor-name { margin: 0; font-weight: 700; font-size: 12px; }
     .prescription-sheet .center-name { margin: 3px 0 2px; font-size: 10px; letter-spacing: 2px; color: #a01853; }
     .prescription-sheet .center-address { margin: 0; color: #65768e; font-size: 10px; }
-    .prescription-sheet .document-badge { display: inline-block; margin-top: 10px; padding: 3px 10px; background: #fff0f6; color: #a01853; font-size: 9px; border-radius: 3px; }
     .prescription-sheet .patient-details { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 18px 0 26px; }
     .prescription-sheet .patient-details td { vertical-align: top; padding: 3px 0; font-size: 10px; }
     .prescription-sheet .patient-details .demographic { width: 24%; padding-left: 12px; }
@@ -31,9 +30,6 @@
     .prescription-sheet .instructions p { margin: 0 0 9px; color: #65768e; font-size: 10px; white-space: pre-wrap; }
     .prescription-sheet .signature-area { margin-top: 20px; padding-top: 22px; border-top: 1px solid #e5e7ed; text-align: right; page-break-inside: avoid; }
     .prescription-sheet .signature { display: inline-block; width: 230px; max-width: 100%; }
-    .prescription-sheet .signature-label { margin: 0; padding-bottom: 3px; font-size: 10px; color: #536681; border-bottom: 1px solid #bdc9da; }
-    .prescription-sheet .signature-name { margin: 5px 0 0; font-size: 12px; font-weight: 700; }
-    .prescription-sheet .signature-note { margin: 3px 0 0; font-size: 10px; color: #65768e; }
+    .prescription-sheet .signature-name { margin: 0; padding-top: 5px; border-top: 1px solid #bdc9da; font-size: 12px; font-weight: 700; }
     .prescription-sheet .document-footer { width: 100%; margin-top: 22px; border-collapse: collapse; font-size: 9px; color: #536681; }
-    .prescription-sheet .document-footer .unsigned { text-align: right; color: #a01853; }
 </style>

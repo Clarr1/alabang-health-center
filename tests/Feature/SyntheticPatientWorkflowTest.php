@@ -68,20 +68,20 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
 
         $roster = [
             ['Amihan', 'Santos', 3, 100, 16, 16.0, 18, 18.0],
-            ['Basilio', 'Reyes', 5, 110, 20, 16.5, 22, 18.2],
-            ['Celia', 'Cruz', 7, 120, 24, 16.7, 26, 18.1],
-            ['Dante', 'Garcia', 10, 130, 30, 17.8, 32, 18.9],
-            ['Elisa', 'Mendoza', 13, 145, 40, 19.0, 42, 20.0],
-            ['Felix', 'Ramos', 17, 155, 47, 19.6, null, null],
-            ['Giselle', 'Aquino', 21, 160, 55, 21.5, null, null],
-            ['Hector', 'Bautista', 28, 165, 60, 22.0, null, null],
-            ['Isabel', 'Torres', 36, 170, 68, 23.5, null, null],
-            ['Jaime', 'Flores', 42, 175, 77, 25.1, null, null],
-            ['Karina', 'Navarro', 50, 150, 50, 22.2, null, null],
-            ['Lorenzo', 'Castillo', 60, 158, 64, 25.6, null, null],
-            ['Mila', 'Villanueva', 68, 162, 70, 26.7, null, null],
-            ['Nestor', 'Mercado', 75, 168, 80, 28.3, null, null],
-            ['Olivia', 'Del Rosario', 82, 172, 85, 28.7, null, null],
+            ['Basilio', 'Reyes', 5, 110, 20, 16.53, 22, 18.18],
+            ['Celia', 'Cruz', 7, 120, 24, 16.67, 26, 18.06],
+            ['Dante', 'Garcia', 10, 130, 30, 17.75, 32, 18.93],
+            ['Elisa', 'Mendoza', 13, 145, 40, 19.02, 42, 19.98],
+            ['Felix', 'Ramos', 17, 155, 47, 19.56, null, null],
+            ['Giselle', 'Aquino', 21, 160, 55, 21.48, null, null],
+            ['Hector', 'Bautista', 28, 165, 60, 22.04, null, null],
+            ['Isabel', 'Torres', 36, 170, 68, 23.53, null, null],
+            ['Jaime', 'Flores', 42, 175, 77, 25.14, null, null],
+            ['Karina', 'Navarro', 50, 150, 50, 22.22, null, null],
+            ['Lorenzo', 'Castillo', 60, 158, 64, 25.64, null, null],
+            ['Mila', 'Villanueva', 68, 162, 70, 26.67, null, null],
+            ['Nestor', 'Mercado', 75, 168, 80, 28.34, null, null],
+            ['Olivia', 'Del Rosario', 82, 172, 85, 28.73, null, null],
         ];
         $patients = collect();
 
@@ -98,7 +98,7 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
                 'birthdate' => now('Asia/Manila')->subYears($age)->toDateString(),
                 'sex' => $index % 2 === 0 ? 'Female' : 'Male', 'address' => $address,
                 'contact_number' => '0900000'.str_pad((string) ($index + 1), 4, '0', STR_PAD_LEFT),
-                'emergency_contact' => 'SYNTHETIC Guardian '.$lastName.', 09000000000',
+                'emergency_contact_first_name' => 'SYNTHETIC Guardian', 'emergency_contact_last_name' => $lastName,
             ])->assertSet('age', $age)->call('reviewDetails')->assertHasNoErrors()->assertSet('showReview', true)
                 ->call('savePatient')->assertHasNoErrors()->assertDispatched('patient-information-saved');
             $patient = PatientInformation::findOrFail($registration->get('registeredPatientId'));

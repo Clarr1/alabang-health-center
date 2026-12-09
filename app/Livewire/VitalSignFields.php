@@ -84,12 +84,12 @@ trait VitalSignFields
 
     public function getBmiCategoryProperty(): string
     {
-        if (! $this->isAdultNutritionAssessment()) {
-            return 'Age-specific assessment required';
-        }
-
         if ($this->bmi === '' || $this->bmi === null) {
             return '---';
+        }
+
+        if (! $this->isAdultNutritionAssessment()) {
+            return 'Age-specific assessment required';
         }
 
         $bmi = (float) $this->bmi;
@@ -126,9 +126,12 @@ trait VitalSignFields
 
     protected function calculateBmi(): void
     {
-        if (is_numeric($this->height) && is_numeric($this->weight) && (float) $this->height > 0 && (float) $this->weight > 0) {
+        if (is_numeric($this->height) && is_numeric($this->weight)
+            && is_finite((float) $this->height) && is_finite((float) $this->weight)
+            && (float) $this->height >= 20 && (float) $this->height <= 300
+            && (float) $this->weight >= 0.1 && (float) $this->weight <= 500) {
             $heightInMeters = (float) $this->height / 100;
-            $this->bmi = round((float) $this->weight / ($heightInMeters * $heightInMeters), 1);
+            $this->bmi = round((float) $this->weight / ($heightInMeters * $heightInMeters), 2);
 
             return;
         }

@@ -141,7 +141,8 @@
 
                 <div>
                     <label for="bmi" class="patient-label">BMI</label>
-                    <input id="bmi" type="number" step="0.1" wire:model.defer="bmi" class="patient-input w-full" readonly>
+                    <input id="bmi" type="text" value="{{ $bmi !== '' && $bmi !== null ? number_format((float) $bmi, 2, '.', '') : '' }}" class="patient-input w-full bg-[#e9ebf0]" readonly>
+                    @include('livewire.partials.bmi-classification')
                 </div>
 
                 <div>

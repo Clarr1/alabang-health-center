@@ -127,6 +127,11 @@ trait PatientFormFields
         }
         if ($property === 'birthdate') {
             $this->synchronizePatientCategory();
+            unset($this->canAddDoses);
+            if (! $this->canAddDoses()) {
+                $this->newDoses = [];
+                $this->newDoseKeys = [];
+            }
             $this->resetValidation(['birthdate', 'age', 'patientCategory', 'categoryOverrideReason']);
         }
 

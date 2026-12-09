@@ -72,23 +72,25 @@
     </div>
     <div x-cloak x-show="open" x-transition.opacity id="service-modal-{{ $entryId }}" class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="service-modal-title-{{ $entryId }}">
         <div class="flex min-h-screen items-center justify-center bg-gray-900/50 px-4 py-8" x-on:click.self="open = false">
-            <div x-trap.inert.noscroll="open" class="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
-                <div class="flex items-start justify-between gap-4 border-b border-line pb-4">
+            <div x-trap.inert.noscroll="open" class="original-entry-dialog">
+                <div class="original-entry-header">
                     <div>
                         <h3 id="service-modal-title-{{ $entryId }}" class="text-lg font-semibold text-ink">{{ $service }} Details</h3>
                         <p class="mt-1 text-sm text-muted">Record #{{ $record->getKey() }} &middot; {{ $date?->format('M j, Y') ?: 'Not provided.' }}</p>
                     </div>
-                    <button type="button" x-on:click="open = false" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-ink hover:bg-blush focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">Close</button>
+                    <button type="button" x-on:click="open = false" class="patient-button shrink-0 bg-white text-xs">Close</button>
                 </div>
-                <section class="mt-5">
-                    <h4 class="text-base font-semibold text-ink">{{ $service }}</h4>
-                    <dl class="mt-4 grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                        <div><dt class="font-medium text-muted">Visit date</dt><dd class="mt-1 text-ink">{{ $date?->format('M j, Y') ?: 'Not provided.' }}</dd></div>
-                        <div><dt class="font-medium text-muted">Healthcare personnel</dt><dd class="mt-1 text-ink">{{ $record->clinician?->name ?: 'Not provided.' }}</dd></div>
-                        <div><dt class="font-medium text-muted">Queue number</dt><dd class="mt-1 text-ink">{{ $record->queue?->formattedQueueNumber() ?: 'Not provided.' }}</dd></div>
-                    </dl>
-                </section>
-                @include('medical-records.service-fields', ['record' => $record, 'modal' => true])
+                <div class="original-entry-body">
+                    <section class="mt-5">
+                        <h4 class="text-base font-semibold text-ink">{{ $service }}</h4>
+                        <dl class="mt-4 grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                            <div><dt class="font-medium text-muted">Visit date</dt><dd class="mt-1 text-ink">{{ $date?->format('M j, Y') ?: 'Not provided.' }}</dd></div>
+                            <div><dt class="font-medium text-muted">Healthcare personnel</dt><dd class="mt-1 text-ink">{{ $record->clinician?->name ?: 'Not provided.' }}</dd></div>
+                            <div><dt class="font-medium text-muted">Queue number</dt><dd class="mt-1 text-ink"><span class="original-entry-queue">{{ $record->queue?->formattedQueueNumber() ?: 'Not provided.' }}</span></dd></div>
+                        </dl>
+                    </section>
+                    @include('medical-records.service-fields', ['record' => $record, 'modal' => true])
+                </div>
             </div>
         </div>
     </div>

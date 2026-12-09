@@ -87,7 +87,7 @@ it('preserves cleared optional vital signs as null rather than zero', function (
 it('leaves BMI empty when weight is cleared and preserves an explicitly recorded zero', function () {
     $patient = PatientInformation::factory()->create();
     Livewire::test(VitalSignsForm::class, ['patient_id' => $patient->patient_id])
-        ->set('height', 160)->set('weight', 55)->assertSet('bmi', 21.5)
+        ->set('height', 160)->set('weight', 55)->assertSet('bmi', 21.48)
         ->set('weight', null)->assertSet('bmi', '')
         ->set('pulse_rate', 0)->call('saveVitalSigns')->assertHasNoErrors();
     expect(VitalSign::sole()->pulse_rate)->toBe(0)->and(VitalSign::sole()->bmi)->toBeNull();

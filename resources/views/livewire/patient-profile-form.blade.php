@@ -27,7 +27,7 @@
         </div>
         <ul class="mt-4 space-y-2 text-xs">@forelse ($patient->immunizationDoses as $entry)<li>#{{ $entry->id }} · {{ $entry->vaccine_name }} · {{ $entry->dose }} · {{ $entry->schedule }} · {{ $entry->status }} · {{ $entry->administered_at?->format('d M Y') ?: 'No administration recorded' }} · Administered by: {{ $entry->administered_by ?: 'Not provided' }}@if ($entry->supersedes_id) · Updates entry #{{ $entry->supersedes_id }}@endif</li>@empty<li>No immunization entries recorded.</li>@endforelse</ul>
     </details>
-    @if ($patient->immunizationDoses->isNotEmpty())
+    @if ($this->canAddDoses && $patient->immunizationDoses->isNotEmpty())
         <details wire:ignore.self class="form-section patient-card"><summary class="cursor-pointer text-sm font-semibold">Record a dose update or correction</summary><p class="mt-3 text-xs text-muted">Add a dated update while retaining the original entry.</p><div class="mt-3 flex flex-wrap gap-2">@foreach ($patient->immunizationDoses as $entry)<button type="button" wire:click="recordDoseUpdate({{ $entry->id }})" class="patient-button text-xs">Update #{{ $entry->id }}: {{ $entry->vaccine_name }} · {{ $entry->dose }}</button>@endforeach</div></details>
     @endif
     <details wire:ignore.self class="form-section patient-card"><summary class="cursor-pointer text-sm font-semibold">Condition history</summary><ul class="mt-4 space-y-2 text-sm">@forelse ($patient->conditions as $condition)<li>{{ $condition->name }} · {{ $condition->status }} · {{ $condition->ended_at ? 'Ended '.$condition->ended_at->format('d M Y') : 'Current' }} · Recorded {{ $condition->created_at?->format('d M Y') }}</li>@empty<li>No conditions recorded.</li>@endforelse</ul></details>

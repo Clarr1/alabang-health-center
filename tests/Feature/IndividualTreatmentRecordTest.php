@@ -104,7 +104,7 @@ it('saves additional measurements with calculated bmi and shows the same visit i
         ->set('nutritional_status', 'Staff assessed status')->set('nutrition_assessment_method', 'Adult BMI')
         ->call('saveVitalSigns')->assertHasNoErrors();
     $vital = $queue->fresh()->vitalSign;
-    expect((float) $vital->bmi)->toBe(21.5)->and((float) $vital->oxygen_saturation)->toBe(98.0)
+    expect((float) $vital->bmi)->toBe(21.48)->and((float) $vital->oxygen_saturation)->toBe(98.0)
         ->and((float) $vital->waistline)->toBe(72.0)->and($vital->recorded_at->diffInSeconds(now()) < 5)->toBeTrue()
         ->and($previous->fresh()->weight)->toEqual(48)->and(VitalSign::where('patient_id', $patient->patient_id)->count())->toBe(2);
     Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))->test(MedicalRecordsForm::class)

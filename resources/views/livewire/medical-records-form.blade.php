@@ -112,7 +112,7 @@
                     </section>
                 </aside>
             </div>
-            <x-form-progress title="General Check-up details" class="consultation-progress" />
+            <x-form-progress title="General Check-up details" />
             <div class="space-y-5">
                 <div class="min-w-0 space-y-5">
                     <section x-cloak x-show="historyOpen" x-ref="historySection" id="consultation-history" class="patient-card scroll-mt-5" aria-labelledby="previous-records-title">
@@ -241,29 +241,6 @@
                             </div>
 </div>
                     </x-disclosure>
-
-                    <x-disclosure name="consultation-additional-care" :open="true" class="patient-card" aria-labelledby="additional-care-title">
-                        <summary id="additional-care-title" class="text-sm font-semibold">Additional care documentation</summary>
-                        <p id="additional-care-help" class="mt-1 text-xs leading-relaxed text-muted">Record laboratory requests above. Vaccination notes are not available in this form yet.</p>
-                        <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                            <div><label for="consultation-vaccination" class="patient-label">Vaccination notes</label><input id="consultation-vaccination" type="text" disabled placeholder="Not available" aria-describedby="additional-care-help" class="patient-input w-full cursor-not-allowed bg-gray-50"></div>
-                        </div>
-                        <div x-data="{ needsFollowUp: @js(! empty($follow_up_date)) }" class="mt-5 border-t border-line pt-4">
-                            <div class="flex items-start justify-between gap-4">
-                                <div><label for="consultation-follow-up" class="text-xs font-semibold">Follow-up needed</label><p class="mt-1 text-[11px] text-muted">Schedule the patient's next review after completion.</p></div>
-                                <label class="flex cursor-pointer items-center gap-2 rounded-lg bg-brand-blue px-3 py-2 text-xs font-medium">
-                                    <input id="consultation-follow-up" type="checkbox" x-model="needsFollowUp" x-on:change="if (!needsFollowUp) $wire.set('follow_up_date', '', false)" class="rounded border-line text-ink focus:ring-brand-blue">
-                                    <span x-text="needsFollowUp ? 'Yes' : 'No'">No</span>
-                                </label>
-                            </div>
-                            <div x-cloak x-show="needsFollowUp" class="mt-4 sm:max-w-xs">
-                                <label for="follow_up_date" class="patient-label">Follow-up Date</label>
-                                <input id="follow_up_date" type="date" wire:model="follow_up_date" x-bind:required="needsFollowUp" x-bind:min="$wire.consultation_date" class="patient-input w-full">
-                            </div>
-                            <x-input-error :messages="$errors->get('follow_up_date')" class="mt-2" />
-                        </div>
-                    </x-disclosure>
-
 
                 </div>
 

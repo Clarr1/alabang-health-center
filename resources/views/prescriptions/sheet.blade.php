@@ -4,7 +4,6 @@
         <p class="doctor-name">{{ $prescription->doctor_name }}</p>
         <p class="center-name">ALABANG HEALTH CENTER</p>
         <p class="center-address">Barangay Alabang, Muntinlupa City</p>
-        <span class="document-badge">NOT FOR DISPENSING &middot; UNSIGNED</span>
     </header>
     <table class="patient-details" aria-label="Patient information">
         <tbody>
@@ -55,10 +54,8 @@
     @endforeach
     <footer class="signature-area">
         <div class="signature">
-            <p class="signature-label">Prescriber signature</p>
             <p class="signature-name">{{ $prescription->doctor_name }}</p>
-            <p class="signature-note">Signature required before dispensing</p>
         </div>
-        <table class="document-footer" role="presentation"><tr><td>ALABANG HEALTH CENTER</td><td class="unsigned">Prescription #{{ $prescription->id }} &middot; Unsigned</td></tr></table>
+        <table class="document-footer" role="presentation"><tr><td>ALABANG HEALTH CENTER</td></tr></table>
     </footer>
 </article>

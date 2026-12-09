@@ -33,6 +33,22 @@ it('displays general check-up while assigning and filtering with the original se
     expect($queue->statusLabel())->toBe('In General Check-up');
 });
 
+it('renders assigned queue number tooltips with the assigned service', function (string $service, string $label, string $status, string $prefix) {
+    $queue = Queue::factory()->create(['service' => $service, 'status' => $status]);
+
+    Livewire::actingAs(User::factory()->create())->test(QueueManagement::class)
+        ->assertSeeHtml('title="'.$prefix.$label.'"');
+
+    expect($queue->fresh()->service)->toBe($service);
+})->with([
+    'general check-up' => [Queue::CONSULTATION_SERVICE, 'General Check-up'],
+    'prenatal' => ['Pre-Natal', 'Pre-Natal'],
+    'vaccine' => ['Vaccine', 'Vaccine'],
+])->with([
+    'ready' => ['Ready for Consultation', 'Waiting for '],
+    'in progress' => ['In Consultation', 'In '],
+]);
+
 it('previews the next daily queue number without reserving it and advances after check-in', function () {
     if (filter_var(getenv('AHC_FORM_BROWSER_FIXTURE'), FILTER_VALIDATE_BOOLEAN)) {
         Vite::useHotFile(storage_path('framework/form-fixtures.hot'));

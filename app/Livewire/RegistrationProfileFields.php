@@ -98,6 +98,12 @@ trait RegistrationProfileFields
 
     public array $newDoses = [];
 
+    #[Computed]
+    public function canAddDoses(): bool
+    {
+        return app(PatientRegistration::class)->canAddDoses($this->birthdate);
+    }
+
     /** @var array<int, string> */
     #[Locked]
     public array $newDoseKeys = [];
@@ -148,6 +154,7 @@ trait RegistrationProfileFields
     public function addDose(): void
     {
         Gate::authorize('patient-profile-manage');
+        abort_unless($this->canAddDoses(), 422);
         if (count($this->newDoses) < 30) {
             $this->newDoseKeys[] = (string) Str::uuid();
             $this->newDoses[] = ['vaccine_name' => '', 'other_vaccine' => '', 'schedule' => '', 'other_schedule' => '', 'dose' => '', 'status' => 'Pending', 'administered_at' => '', 'administered_by' => '', 'remarks' => '', 'supersedes_id' => null];

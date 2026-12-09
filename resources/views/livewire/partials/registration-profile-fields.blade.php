@@ -78,6 +78,7 @@
         <label for="other-condition" class="patient-label mt-4">Other condition (specify)</label><input id="other-condition" wire:model.blur="otherCondition" maxlength="255" class="patient-input w-full">
     @endif
 </x-disclosure>
+@if ($this->canAddDoses)
 <x-disclosure name="registration-doses" :open="$reviewing || count($newDoses) > 0 || isset($registrationStep)" :reveal="$reviewing || count($newDoses) > 0 || $errors->has('newDoses*')" x-cloak x-show="{{ isset($registrationStep) ? '$wire.registrationStep === 4 || $wire.showReview' : 'true' }}" class="patient-card relative">
     <summary class="cursor-pointer text-sm font-semibold">Immunization Records — new doses</summary>
     <p class="mt-3 text-xs text-muted">Record documented doses. Paper-form age columns are labels for recording, and do not prescribe a schedule. Completed doses require an administration date.</p>
@@ -107,3 +108,4 @@
     @endforeach
     @if (! $reviewing)<button type="button" wire:click="addDose" class="patient-button mt-4 text-xs">Add vaccine / supplement dose</button>@elseif (! count($newDoses))<p class="mt-3 text-sm">No new doses entered.</p>@endif
 </x-disclosure>
+@endif

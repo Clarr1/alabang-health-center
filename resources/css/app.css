@@ -3,6 +3,31 @@
 @tailwind utilities;
 
 @layer components {
+    .original-entry-dialog {
+        @apply flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-line bg-[#f7f8fb] text-ink shadow-2xl;
+    }
+    .original-entry-header {
+        @apply flex shrink-0 items-center justify-between gap-4 bg-white px-5 py-5;
+    }
+    .original-entry-header h2,
+    .original-entry-header h3 { @apply text-xl tracking-tight; }
+    .original-entry-header h2 + p,
+    .original-entry-header h3 + p { @apply mt-1 text-[11px]; }
+    .original-entry-header .patient-button { @apply min-h-0 rounded-md px-4 py-2.5 text-[11px] font-medium; }
+    .original-entry-body { @apply min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-5; }
+    .original-entry-body > section { @apply m-0 rounded-lg border border-line bg-white p-4; }
+    .original-entry-body > section > h3,
+    .original-entry-body > section > h4 { @apply text-sm font-semibold text-ink; }
+    .original-entry-body > section:first-child { @apply border-[#f5d9e6] bg-[#fff4f9]; }
+    .original-entry-body dl { @apply mt-3 gap-2.5 sm:grid-cols-3; }
+    .original-entry-body dl > div { @apply min-w-0 rounded-md bg-[#f7f8fb] px-3 py-2.5; }
+    .original-entry-body dt { @apply text-[10px] font-normal leading-relaxed text-[#596981]; }
+    .original-entry-body dd { @apply mt-0.5 whitespace-pre-line break-words text-xs font-medium leading-relaxed text-ink; }
+    .original-entry-body > section:first-child dl > div { @apply rounded-none bg-transparent p-0; }
+    .original-entry-queue { @apply inline-block rounded border border-[#f5d9e6] bg-white px-2 py-0.5 text-[#a33864]; }
+}
+
+@layer components {
     .queue-check-in-section.form-section { @apply rounded-none border-0 p-0; }
     .queue-check-in-section.form-section > summary { @apply mx-0 mt-0 min-h-10 rounded-none px-0 py-2 pr-8 text-xs font-medium; }
     .queue-check-in-section.form-section > summary::before {
@@ -104,12 +129,6 @@
     }
     .form-progress-compact .form-progress-step > span:last-child { @apply w-full break-words px-1; }
     .form-progress-two-column .form-progress-list { @apply grid-cols-2; }
-    .consultation-progress { @apply rounded-xl border border-line bg-white p-3 sm:p-4; }
-    .consultation-progress .form-progress-list { @apply grid grid-cols-2 items-start gap-x-3 gap-y-4 overflow-visible sm:grid-cols-3 xl:grid-cols-6; }
-    .consultation-progress .form-progress-item { @apply block; }
-    .consultation-progress .form-progress-item:not(:last-child)::after { @apply hidden; }
-    .consultation-progress .form-progress-step { @apply flex w-full items-start gap-2 text-[11px] leading-4; }
-    .consultation-progress .form-progress-number { @apply -mt-0.5; }
     .service-progress { @apply rounded-xl border border-line bg-white p-4 sm:p-5; }
     .service-progress .form-progress-list { @apply grid grid-cols-1 gap-x-4 gap-y-4 overflow-visible sm:grid-cols-2 xl:grid-cols-4; }
     .service-progress .form-progress-item { @apply flex items-center gap-3; }

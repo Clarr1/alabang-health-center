@@ -508,33 +508,33 @@
                      x-on:keydown.escape.window="open = false">
                     <div x-cloak x-show="open" x-transition.opacity class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="consultation-modal-title-{{ $record->medical_record_id }}">
                         <div class="flex min-h-screen items-center justify-center bg-gray-900/50 px-4 py-8" x-on:click.self="open = false">
-                            <div x-trap.inert.noscroll="open" class="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
-                                <div class="flex items-start justify-between gap-4 border-b border-line pb-4">
+                            <div x-trap.inert.noscroll="open" class="original-entry-dialog">
+                                <div class="original-entry-header">
                                     <div>
                                         <h3 id="consultation-modal-title-{{ $record->medical_record_id }}" class="text-lg font-semibold text-ink">General Check-up Details</h3>
                                         <p class="mt-1 text-sm text-muted">Record #{{ $record->medical_record_id }} · {{ $record->consultation_date?->format('M j, Y') ?: 'Not provided.' }}</p>
                                     </div>
-                                    <button x-ref="closeButton" type="button" x-on:click="open = false" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-ink hover:bg-blush focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">Close</button>
+                                    <button x-ref="closeButton" type="button" x-on:click="open = false" class="patient-button shrink-0 bg-white text-xs">Close</button>
                                 </div>
-
-                                <section class="mt-5">
-                                    <h4 class="text-base font-semibold text-ink">General Check-up</h4>
-                                    <dl class="mt-4 grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                                        @foreach ([
-                                            'General Check-up date' => $record->consultation_date?->format('M j, Y'),
-                                            'Attending doctor' => $record->handledBy?->name,
-                                            'Chief complaint' => $record->effectiveValue('chief_complaint', $record->chief_complaint ?? $record->consultation_notes),
-                                            'Symptoms' => $record->effectiveValue('symptoms', implode(', ', $record->symptomNames())),
-                                            'Diagnosis' => $record->effectiveValue('diagnosis'),
-                                            'Treatment plan' => $record->effectiveValue('treatment'),
-                                            'Prescription' => $record->effectiveValue('prescription') ?: ($record->digitalPrescription ? 'See saved digital prescription below.' : null),
-                                            'Laboratory requests' => $record->laboratory_requests,
-                                            'General Check-up notes' => $record->effectiveValue('consultation_notes'),
-                                            'Follow-up date' => $record->follow_up_date?->format('M j, Y'),
-                                        ] as $label => $value)
-                                            <div @class(['min-w-0', 'sm:col-span-2 lg:col-span-3' => in_array($label, ['Chief complaint', 'Symptoms', 'Diagnosis', 'Treatment plan', 'Prescription', 'Laboratory requests', 'General Check-up notes'], true)])>
-                                                <dt class="font-medium text-muted">{{ $label }}</dt>
-                                                <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ filled($value) ? $value : 'Not provided.' }}</dd>
+                                <div class="original-entry-body">
+                                    <section class="mt-5">
+                                        <h4 class="text-base font-semibold text-ink">Visit overview</h4>
+                                        <dl class="mt-4 grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                                            @foreach ([
+                                                'General Check-up date' => $record->consultation_date?->format('M j, Y'),
+                                                'Attending doctor' => $record->handledBy?->name,
+                                                'Chief complaint' => $record->effectiveValue('chief_complaint', $record->chief_complaint ?? $record->consultation_notes),
+                                                'Symptoms' => $record->effectiveValue('symptoms', implode(', ', $record->symptomNames())),
+                                                'Diagnosis' => $record->effectiveValue('diagnosis'),
+                                                'Treatment plan' => $record->effectiveValue('treatment'),
+                                                'Prescription' => $record->effectiveValue('prescription') ?: ($record->digitalPrescription ? 'See saved digital prescription below.' : null),
+                                                'Laboratory requests' => $record->laboratory_requests,
+                                                'General Check-up notes' => $record->effectiveValue('consultation_notes'),
+                                                'Follow-up date' => $record->follow_up_date?->format('M j, Y'),
+                                            ] as $label => $value)
+                                                <div @class(['min-w-0', 'sm:col-span-2 lg:col-span-3' => in_array($label, ['Chief complaint', 'Symptoms', 'Diagnosis', 'Treatment plan', 'Prescription', 'Laboratory requests', 'General Check-up notes'], true)])>
+                                                    <dt class="font-medium text-muted">{{ $label }}</dt>
+                                                    <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ filled($value) ? $value : 'Not provided.' }}</dd>
                                             </div>
                                         @endforeach
                                     </dl>
@@ -569,6 +569,7 @@
                                         @endforeach
                                     </dl>
                                 </section>
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -17,7 +17,7 @@ it('shows search first and clears measurements when returning to search', functi
         ->call('selectSearchPatient', $patient->patient_id)
         ->assertSee('Change Patient')->assertDontSee('id="patient-search"', false)
         ->assertSee('Any unsaved measurements will be discarded.')
-        ->set('height', 160)->set('weight', 55)->assertSet('bmi', 21.5)
+        ->set('height', 160)->set('weight', 55)->assertSet('bmi', 21.48)
         ->call('resetForm')->assertSet('patient_id', null)->assertSet('patient', null)
         ->assertSet('height', '')->assertSet('weight', '')->assertSet('bmi', '')
         ->assertSee('Search Patient')->assertDontSee('id="vital-height"', false)

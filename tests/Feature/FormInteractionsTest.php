@@ -111,7 +111,7 @@ it('initializes missing examination groups when resuming older sparse drafts', f
 });
 
 it('retains profile selections and dose row identities while conditional fields change', function () {
-    $patient = PatientInformation::factory()->create();
+    $patient = PatientInformation::factory()->create(['birthdate' => now('Asia/Manila')->subYears(9)->toDateString()]);
     $form = Livewire::actingAs(User::factory()->create(['role' => 'Admin']))->test(PatientProfileForm::class, ['patientId' => $patient->patient_id])->call('editProfile');
     $fixture = ['html' => interactionHtml($form), 'responses' => []];
     $form->set('profile.civil_status', 'Married');

@@ -10,18 +10,6 @@
             </div>
         @endforeach
     </div>
-    @php
-        $waitingForAssessment = $statistics['Waiting Patients'] + $statistics['Patients Called'];
-        $readyForConsultation = $statistics['Patients Waiting for Assigned Service'];
-        $cards = [
-            ["Today's arrivals", $statistics['Total Patients Queued Today'], now('Asia/Manila')->format('d F Y')],
-            ['Waiting', $statistics['Waiting Patients'] + $statistics['Patients Called'] + $readyForConsultation, $statistics['Waiting Patients'].' assessment · '.$readyForConsultation.' ready'],
-            ['In assessment', $statistics['Patients Undergoing Vital Signs'], 'Nursing stations'],
-            ['In general check-up', $statistics['Patients In Consultation'], 'General Check-ups in progress'],
-            ['In service', $statistics['Patients In Service'], 'Pre-Natal and Vaccine visits in progress'],
-            ['Completed', $statistics['Completed Patients'], 'Visits completed today'],
-        ];
-    @endphp
     <div class="grid gap-4 lg:grid-cols-2">
         <section class="rounded-xl border border-line bg-white p-5" aria-label="Check in a returning patient">
             <h2 class="text-sm font-semibold text-ink">Check in a returning patient</h2>
@@ -130,32 +118,4 @@
             @endcan
         </section>
     </div>
-
-    <section class="mt-7" aria-labelledby="daily-queue-totals-title">
-        <h2 id="daily-queue-totals-title" class="text-xl font-semibold text-ink">Daily queue totals</h2>
-        <p class="mt-1 text-sm text-muted">Track today's arrivals and progress through each stage of care.</p>
-        <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-            @foreach ($cards as [$label, $count, $description])
-                @php
-                    $icon = match ($label) {
-                        "Today's arrivals" => 'M8 6h12M8 12h12M8 18h12M3 6h.01M3 12h.01M3 18h.01',
-                        'Waiting' => 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
-                        'In assessment' => 'M9 3h6v4H9V3M9 5H5v16h14V5h-4M8 13h8m-4-4v8',
-                        'In general check-up' => 'M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 21v-3a6 6 0 0 1 9-5m6-1v8m-4-4h8',
-                        default => 'm8 12 3 3 5-6M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
-                    };
-                @endphp
-                <article @class(['flex min-w-0 flex-col rounded-xl border p-[18px]', 'border-[#f1cee0] bg-[#fffafd]' => $label === 'Waiting', 'border-line bg-white' => $label !== 'Waiting'])>
-                    <div class="flex items-center gap-3">
-                        <span @class(['flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', 'bg-[#fff0f6] text-[#a33864]' => $label === 'Waiting', 'bg-[#eaf5fb] text-[#326c88]' => $label !== 'Waiting'])>
-                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $icon }}"/></svg>
-                        </span>
-                        <h3 class="text-lg font-semibold text-ink">{{ $label === "Today's arrivals" ? 'Arrivals' : $label }}</h3>
-                    </div>
-                    <p class="mb-4 mt-2.5 text-sm leading-relaxed text-muted">{{ $description }}</p>
-                    <p @class(['mt-auto text-4xl font-semibold tabular-nums', 'text-[#a33864]' => $label === 'Waiting', 'text-ink' => $label !== 'Waiting'])>{{ number_format($count) }}</p>
-                </article>
-            @endforeach
-        </div>
-    </section>
 </section>

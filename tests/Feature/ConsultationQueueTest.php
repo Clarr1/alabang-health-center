@@ -97,7 +97,9 @@ it('completes new and resumed consultations without the removed plan fields whil
         ->assertDontSee('id="consultation_notes"', false)
         ->assertSee('Chief Complaint and Medical History')->assertSee('Subjective Assessment and Symptoms (S)')
         ->assertSee('Physical Examination')->assertSee('Laboratory / Ancillary Results')
-        ->assertSee('Assessment and Diagnosis (A)')->assertSee('Follow-up needed')
+        ->assertSee('Assessment and Diagnosis (A)')
+        ->assertDontSee('Additional care documentation')->assertDontSee('Vaccination notes')
+        ->assertDontSee('Follow-up needed')->assertDontSee('id="follow_up_date"', false)
         ->set('diagnosis', 'Assessment without a plan')->set('clinicalNotes.subjective_notes', 'Retained subjective notes')
         ->call('saveDraft')->assertHasNoErrors();
 

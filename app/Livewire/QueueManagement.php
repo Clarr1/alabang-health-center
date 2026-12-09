@@ -245,7 +245,7 @@ class QueueManagement extends Component
         Gate::authorize('queue-view');
 
         return Queue::whereDate('queue_date', now('Asia/Manila')->toDateString())
-            ->orderBy('queue_number')->get(['queue_id', 'queue_number', 'status']);
+            ->orderBy('queue_number')->get(['queue_id', 'queue_number', 'service', 'status']);
     }
 
     public function changeStatus(int $queueId, string $expectedStatus, string $nextStatus): void

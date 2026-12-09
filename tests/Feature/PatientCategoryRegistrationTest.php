@@ -24,7 +24,7 @@ function categoryRegistration(string $category, int $age, ?User $staff = null): 
 {
     return Livewire::actingAs($staff ?? User::factory()->create(['role' => 'Admin']))
         ->test(PatientInformationForm::class)
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Category')->set('last_name', 'Patient')
         ->set('birthdate', now('Asia/Manila')->subYears($age)->toDateString())
         ->set('address', 'Alabang, Muntinlupa City')->assertSet('patientCategory', $category);
@@ -40,7 +40,7 @@ it('opens with birthday entry and no category chooser or assessments', function 
 
 it('requires a birthdate instead of a manual category selection', function () {
     $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Missing')->set('last_name', 'Birthday')->set('address', 'Alabang')
         ->call('savePatient')->assertHasErrors('birthdate');
     expect(PatientInformation::count())->toBe(0);
@@ -74,7 +74,7 @@ it('registers each category through its steps with shared household and patient 
         ->set('profile.'.$field, $value)
         ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 4)
         ->set('profile.tuberculosis', 'Unknown')->set('selectedConditions', ['Asthma'])
-        ->set('newDoses', [['vaccine_name' => 'IPV', 'schedule' => 'Other', 'other_schedule' => 'Documented schedule', 'dose' => '1', 'status' => 'Pending']])
+        ->set('newDoses', $age <= 9 ? [['vaccine_name' => 'IPV', 'schedule' => 'Other', 'other_schedule' => 'Documented schedule', 'dose' => '1', 'status' => 'Pending']] : [])
         ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 5)->assertSet('showReview', true)
         ->assertSee('Review patient details')->assertSee($category);
     expect(PatientInformation::count())->toBe(1);
@@ -82,7 +82,7 @@ it('registers each category through its steps with shared household and patient 
     $patient = PatientInformation::findOrFail($form->get('registeredPatientId'));
     expect($patient->patient_category)->toBe($category)->and($patient->patient_id)->not->toBe($existingMember->patient_id)
         ->and($patient->household_id)->toBe($household->id)->and($patient->registrationProfile->{$field})->toBe($value)
-        ->and($patient->registrationProfile->tuberculosis)->toBe('Unknown')->and($patient->immunizationDoses()->count())->toBe(1)
+        ->and($patient->registrationProfile->tuberculosis)->toBe('Unknown')->and($patient->immunizationDoses()->count())->toBe($age <= 9 ? 1 : 0)
         ->and($patient->conditions()->sole()->status)->toBe('Reported');
     $queue = app(QueueWorkflow::class)->addPatient($patient->patient_id);
     expect($queue->patient_id)->toBe($patient->patient_id);
@@ -262,7 +262,7 @@ it('calculates leap day birthdays and exact category transitions using the Manil
 it('rejects attempts to manually set the calculated age', function (string $component) {
     $patient = $component === EditPatient::class ? PatientInformation::factory()->create() : null;
     $form = Livewire::actingAs(User::factory()->create())->test($component, $patient === null ? [] : ['patient' => $patient])
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Automatic')->set('last_name', 'Age')->set('address', 'Alabang')
         ->set('birthdate', '2017-11-15')->assertSet('age', 9);
     expect(fn () => $form->set('age', 36))->toThrow(CannotUpdateLockedPropertyException::class);

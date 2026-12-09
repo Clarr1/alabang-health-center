@@ -148,21 +148,15 @@
                         </div>
                         <div>
                             <label for="vital-bmi" class="patient-label">BMI (calculated, kg/m&sup2;)</label>
-                            <input id="vital-bmi" type="text" value="{{ $bmi !== '' ? $bmi : '' }}" placeholder="Calculated automatically" readonly class="patient-input w-full bg-[#e9ebf0]" aria-describedby="bmi-help">
+                            <input id="vital-bmi" type="text" value="{{ $bmi !== '' && $bmi !== null ? number_format((float) $bmi, 2, '.', '') : '' }}" placeholder="Calculated automatically" readonly class="patient-input w-full bg-[#e9ebf0]" aria-describedby="bmi-help">
                             <x-input-error :messages="$errors->get('bmi')" class="mt-2" />
                         </div>
                     </div>
                     <x-additional-vital-fields />
-                    <p class="mt-3 text-xs text-muted">BMI interpretation: {{ $this->bmiCategory }}</p>
+                    @include('livewire.partials.bmi-classification')
                     <p id="bmi-help" class="mt-4 text-[11px] leading-relaxed text-muted">BMI = weight (kg) &divide; height (m)&sup2;. Clinical interpretation remains with the care team.</p>
                 </x-disclosure>
 
-                <x-disclosure name="vital-assessment" :open="true" class="patient-card" aria-labelledby="assessment-notes-title">
-                    <summary id="assessment-notes-title" class="text-sm font-semibold">Assessment notes</summary>
-                    <label for="vital-observations" class="patient-label mt-4">Observations</label>
-                    <textarea id="vital-observations" rows="3" disabled aria-describedby="vital-notes-help" placeholder="Assessment notes are not available for vital signs yet." class="patient-input w-full cursor-not-allowed bg-gray-50 disabled:text-muted"></textarea>
-                    <p id="vital-notes-help" class="mt-2 text-[11px] text-muted">This form currently saves measured values only.</p>
-                </x-disclosure>
             </div>
 
             <aside class="min-w-0 space-y-5" aria-label="Assessment guidance and visit status">

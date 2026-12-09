@@ -14,6 +14,13 @@ use Illuminate\Validation\ValidationException;
 
 class PatientRegistration
 {
+    public function canAddDoses(mixed $birthdate): bool
+    {
+        $age = app(PatientCategories::class)->age($birthdate);
+
+        return $age !== null && $age >= 0 && $age <= 9;
+    }
+
     /** @return array<string, array<string, array<string, mixed>>> */
     public function sections(string $birthdate, bool $includeHistorical = false, ?string $category = null): array
     {
@@ -106,7 +113,7 @@ class PatientRegistration
             'selectedConditions' => ['array', 'max:5'],
             'selectedConditions.*' => [Rule::in(PatientRegistrationSchema::CONDITIONS), 'distinct'],
             'otherCondition' => ['nullable', 'string', 'max:255'],
-            'newDoses' => ['array', 'max:30'],
+            'newDoses' => ['array', 'max:30', Rule::prohibitedIf(! $this->canAddDoses($birthdate))],
             'newDoses.*' => ['array:vaccine_name,other_vaccine,schedule,other_schedule,dose,status,administered_at,administered_by,remarks,supersedes_id'],
             'newDoses.*.vaccine_name' => ['required', Rule::in(PatientRegistrationSchema::VACCINES)],
             'newDoses.*.other_vaccine' => ['required_if:newDoses.*.vaccine_name,Others', 'nullable', 'string', 'max:255'],
@@ -126,7 +133,9 @@ class PatientRegistration
             $rules['householdData.label'] = ['required', 'string', 'max:255'];
             $rules['householdData.address'] = ['required', 'string', 'max:10000'];
         }
-        $validated = Validator::make($input, $rules)->validate();
+        $validated = Validator::make($input, $rules, [
+            'newDoses.prohibited' => 'New immunization doses can only be added for patients aged 0 to 9 years based on their birthdate.',
+        ])->validate();
         $dateRules = [];
         foreach ($fields as $key => $field) {
             if ($field['type'] === 'date' && filled($validated['profile'][$key] ?? null)) {

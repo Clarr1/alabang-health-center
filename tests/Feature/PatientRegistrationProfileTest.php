@@ -250,7 +250,7 @@ it('lets doctors update restricted assessments without changing household or con
 });
 
 it('retains multiple doses and structured reported conditions over later updates', function () {
-    newRegistrationForProfile()->set('selectedConditions', ['Diabetes', 'Hypertension'])->set('otherCondition', 'Reported thyroid condition')
+    newRegistrationForProfile()->set('birthdate', now('Asia/Manila')->subYears(9)->toDateString())->set('selectedConditions', ['Diabetes', 'Hypertension'])->set('otherCondition', 'Reported thyroid condition')
         ->set('profile.tuberculosis', 'Yes')->set('profile.tb_treatment', 'Completed documented treatment')
         ->set('newDoses', [documentedDose(), documentedDose(['dose' => 'Dose 2'])])->call('savePatient')->assertHasNoErrors();
     $patient = PatientInformation::sole();
@@ -268,7 +268,7 @@ it('retains multiple doses and structured reported conditions over later updates
 });
 
 it('validates documented dose administration and custom vaccines', function (array $dose, string $error) {
-    newRegistrationForProfile()->set('newDoses', [$dose])->call('savePatient')->assertHasErrors($error);
+    newRegistrationForProfile()->set('birthdate', now('Asia/Manila')->subYears(9)->toDateString())->set('newDoses', [$dose])->call('savePatient')->assertHasErrors($error);
     expect(ImmunizationDose::count())->toBe(0)->and(PatientInformation::count())->toBe(0);
 })->with([
     [documentedDose(['administered_at' => '']), 'newDoses.0.administered_at'],
@@ -280,7 +280,8 @@ it('validates documented dose administration and custom vaccines', function (arr
 
 it('rolls back all registration tables when a later operation fails', function () {
     $otherDose = ImmunizationDose::factory()->create();
-    newRegistrationForProfile()->set('householdMode', 'new')->set('householdData', ['label' => 'Family', 'address' => 'Address'])
+    newRegistrationForProfile()->set('birthdate', now('Asia/Manila')->subYears(9)->toDateString())
+        ->set('householdMode', 'new')->set('householdData', ['label' => 'Family', 'address' => 'Address'])
         ->set('selectedConditions', ['Asthma'])->set('newDoses', [documentedDose(['supersedes_id' => $otherDose->id])])
         ->call('savePatient')->assertHasErrors('newDoses');
     expect(PatientInformation::count())->toBe(1)->and(Household::count())->toBe(0)
@@ -315,7 +316,8 @@ it('checks permissions again on profile save and locks patient identity and vers
 });
 
 it('records a pending dose administration through the update action while retaining its original', function () {
-    $dose = ImmunizationDose::factory()->create();
+    $patient = PatientInformation::factory()->create(['birthdate' => now('Asia/Manila')->subYears(9)->toDateString()]);
+    $dose = ImmunizationDose::factory()->create(['patient_id' => $patient->patient_id]);
     Livewire::actingAs(User::factory()->create())->test(PatientProfileForm::class, ['patientId' => $dose->patient_id])
         ->call('recordDoseUpdate', $dose->id)->assertSet('editing', true)
         ->assertSet('newDoses.0.supersedes_id', $dose->id)->set('newDoses.0.status', 'Completed')
