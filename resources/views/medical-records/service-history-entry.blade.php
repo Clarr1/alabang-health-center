@@ -6,6 +6,7 @@
     $summaryFields = $service === 'Pre-Natal'
         ? ['parity' => 'Parity', 'aog' => 'Gestational age', 'lmp' => 'LMP', 'edc' => 'EDC']
         : ['first_visit_date' => 'First visit date', 'newborn_screening' => 'Newborn screening', 'feeding_type' => 'Type of feeding', 'nutritional_status' => 'Nutritional status'];
+    $effectiveFormData = $record->effectiveFormData();
 @endphp
 <article wire:key="service-row-{{ $service }}-{{ $record->getKey() }}" aria-labelledby="service-title-{{ $entryId }}" class="min-w-0 space-y-5" x-data="{ open: false }" x-on:keydown.escape.window="open = false">
     <div class="overflow-hidden rounded-xl border border-line bg-white">
@@ -33,7 +34,7 @@
             <dl class="mt-5 grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2">
                 @foreach ($summaryFields as $field => $label)
                     @php
-                        $value = $record->form_data[$field] ?? null;
+                        $value = $effectiveFormData[$field] ?? null;
                         $value = is_array($value) ? implode(', ', $value) : $value;
                     @endphp
                     <div class="min-w-0"><dt class="text-[11px] text-muted">{{ $label }}</dt><dd @class(['mt-1 whitespace-pre-line break-words leading-relaxed', 'text-muted' => blank($value)])>{{ filled($value) ? $value : 'Not recorded' }}</dd></div>
@@ -42,9 +43,9 @@
                     <div class="min-w-0 sm:col-span-2">
                         <dt class="text-[11px] text-muted">Vaccines administered</dt>
                         <dd class="mt-1.5">
-                            @if (filled($record->form_data['immunizations'] ?? []))
+                            @if (filled($effectiveFormData['immunizations'] ?? []))
                                 <ul class="flex flex-wrap gap-2" aria-label="Recorded vaccinations">
-                                    @foreach ($record->form_data['immunizations'] as $dose)
+                                    @foreach ($effectiveFormData['immunizations'] as $dose)
                                         <li class="max-w-full break-words rounded-md bg-[#fff2f7] px-2.5 py-1 text-[11px] text-[#a33864]">{{ $dose['antigen'] ?? '' }} &middot; Dose {{ $dose['dose'] ?? '' }} &middot; {{ $dose['date'] ?? '' }}</li>
                                     @endforeach
                                 </ul>
@@ -57,19 +58,29 @@
                     <div class="min-w-0 rounded-lg bg-[#f6f7fa] px-3 py-3 sm:col-span-2">
                         <dt class="text-[11px] text-muted">Remarks / return visit</dt>
                         <dd class="mt-1 grid gap-3 text-xs leading-relaxed sm:grid-cols-2">
-                            <p class="whitespace-pre-line break-words">{{ $record->form_data['remarks'] ?? null ?: 'Not recorded' }}</p>
-                            <p class="whitespace-pre-line break-words text-muted">Next visit: {{ $record->form_data['return_date'] ?? null ?: 'Not recorded' }}</p>
+                            <p class="whitespace-pre-line break-words">{{ $effectiveFormData['remarks'] ?? null ?: 'Not recorded' }}</p>
+                            <p class="whitespace-pre-line break-words text-muted">Next visit: {{ $effectiveFormData['return_date'] ?? null ?: 'Not recorded' }}</p>
                         </dd>
                     </div>
                 @endif
             </dl>
             <x-prescription-links :record="$record" :allow-addendum="true" />
+            <details class="mt-4 text-sm">
+                <summary class="cursor-pointer font-semibold">Current encounter information</summary>
+                @include('medical-records.service-fields', ['record' => $record])
+            </details>
         </div>
         <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-4 sm:px-5">
             <a href="{{ route('medical-records.print', $parameters) }}" target="_blank" rel="noopener noreferrer" class="patient-button mr-auto bg-white px-3 py-2 text-xs"><svg class="h-4 w-4 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linejoin="round" d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z"/><path stroke-linecap="round" d="M16 11h1"/></svg>Print Medical Record</a>
             <button x-ref="detailsButton" type="button" aria-label="View All Details" aria-haspopup="dialog" aria-controls="service-modal-{{ $entryId }}" x-on:click="open = true" class="patient-button border-transparent bg-brand-pink px-4 py-2 text-xs hover:bg-pink-200"><svg class="h-4 w-4 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linejoin="round" d="M14 3H6v18h12V7l-4-4Zm0 0v5h4M9 12h6m-6 4h4"/></svg>View original entry</button>
+            @can('medical-record-addendum-create')
+                @if ($record->queue?->status === 'Completed')
+                    <button type="button" wire:click="openServiceAddendum('{{ $service }}', {{ $record->getKey() }})" wire:loading.attr="disabled" class="patient-button px-3 py-2 text-xs">Add Addendum</button>
+                @endif
+            @endcan
         </div>
     </div>
+    @include('medical-records.service-addendum-history', ['record' => $record, 'allowReview' => true])
     <div x-cloak x-show="open" x-transition.opacity id="service-modal-{{ $entryId }}" class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="service-modal-title-{{ $entryId }}">
         <div class="flex min-h-screen items-center justify-center bg-gray-900/50 px-4 py-8" x-on:click.self="open = false">
             <div x-trap.inert.noscroll="open" class="original-entry-dialog">
@@ -89,7 +100,7 @@
                             <div><dt class="font-medium text-muted">Queue number</dt><dd class="mt-1 text-ink"><span class="original-entry-queue">{{ $record->queue?->formattedQueueNumber() ?: 'Not provided.' }}</span></dd></div>
                         </dl>
                     </section>
-                    @include('medical-records.service-fields', ['record' => $record, 'modal' => true])
+                    @include('medical-records.service-fields', ['record' => $record, 'modal' => true, 'original' => true])
                 </div>
             </div>
         </div>

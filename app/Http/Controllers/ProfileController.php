@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Notifications\ProfessionalInformationReviewed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -15,6 +16,10 @@ class ProfileController extends Controller
      */
     public function edit(Request $request): View
     {
+        $request->user()->unreadNotifications()
+            ->where('type', ProfessionalInformationReviewed::class)
+            ->update(['read_at' => now()]);
+
         return view('profile.edit', [
             'user' => $request->user(),
         ]);

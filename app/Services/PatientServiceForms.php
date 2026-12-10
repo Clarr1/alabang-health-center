@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Queue;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PatientServiceForms
 {
@@ -159,6 +161,23 @@ class PatientServiceForms
             'select' => ['string', Rule::in($field['options'])], 'checkboxes' => ['array', 'max:'.count($field['options'])],
             default => ['string', 'max:'.($field['type'] === 'textarea' ? 5000 : 500)],
         });
+    }
+
+    /** @param array<int, array{antigen: string, dose: string, date: string}> $immunizations */
+    public static function validateImmunizations(array $immunizations, Queue $queue): void
+    {
+        $seen = [];
+        foreach ($immunizations as $index => $dose) {
+            if ($dose['date'] > $queue->queue_date->toDateString()
+                || ($queue->patient->birthdate && $dose['date'] < $queue->patient->birthdate)) {
+                throw ValidationException::withMessages(['data.immunizations.'.$index.'.date' => 'Use a date between the patient birthday and this visit.']);
+            }
+            $key = $dose['antigen'].'|'.$dose['dose'];
+            if (in_array($key, $seen, true)) {
+                throw ValidationException::withMessages(['data.immunizations.'.$index.'.dose' => 'This antigen and dose already appear in this visit.']);
+            }
+            $seen[] = $key;
+        }
     }
 
     /** @var array<int, string> */

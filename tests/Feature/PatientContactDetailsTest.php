@@ -23,6 +23,9 @@ it('rejects missing or invalid contact details before reviewing or saving', func
         ->set('first_name', 'Maria')->set('last_name', 'Santos')->set('birthdate', '1995-02-14')
         ->set('address', 'Alabang, Muntinlupa City')
         ->set('contact_number', '09171234567');
+    if ($patient === null) {
+        $form->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData());
+    }
     setStructuredEmergencyContact($form);
     $form->set($field, $value)->call('reviewDetails')->assertHasErrors([$field => $rule])
         ->assertSet('showReview', false)->assertSet('first_name', 'Maria');
@@ -53,6 +56,9 @@ it('saves and uppercases structured contact details on registration and editing'
         ->set('first_name', 'Maria')->set('last_name', 'Santos')->set('birthdate', '1995-02-14')
         ->set('address', 'Alabang, Muntinlupa City')
         ->set('contact_number', '+63 (917) 123-4567');
+    if ($patient === null) {
+        $form->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData());
+    }
     setStructuredEmergencyContact($form);
     $form->call('reviewDetails')->assertHasNoErrors()->assertSet('showReview', true)
         ->assertSee('+63 (917) 123-4567')->assertSee('Jose')->assertSee('Santos')

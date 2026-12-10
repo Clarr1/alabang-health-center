@@ -46,7 +46,10 @@
 <body>
     <header class="page-header">
         <p class="breadcrumb"><a href="{{ route('medical-records.show', ['record' => $patient->patient_id]) }}">Medical records</a> / Prescriptions</p>
-        <div class="page-heading"><h1>Digital prescription</h1><span class="badge">Saved &middot; Unsigned</span></div>
+        <div class="page-heading">
+            <h1>Digital prescription</h1>
+            <span class="badge">Saved &middot; Unsigned</span>
+        </div>
         <p class="subtitle">Preview the prescription before signing and issuing it.</p>
     </header>
     <main class="workspace">

@@ -3,11 +3,11 @@
     $householdFields = $schema::householdFields();
 @endphp
 <x-disclosure name="household-information" :open="true" x-cloak x-show="{{ isset($registrationStep) ? '$wire.registrationStep === 2 || $wire.showReview' : 'true' }}" class="patient-card relative">
-    <summary class="text-base font-semibold">Household Information and Living Conditions</summary>
+    <summary class="text-base font-semibold">Household Information and Living Conditions @if (isset($registrationStep))<span aria-hidden="true">*</span>@endif</summary>
     <p class="mt-1 text-xs text-muted">One Family Number connects individual patients. Shared changes apply to all household members.</p>
     @if (! $reviewing && Gate::allows('queue-register') && ($registrationHouseholdId ?? null) === null)
-        <label for="household-mode" class="patient-label mt-4">Household membership</label>
-        <select id="household-mode" wire:model.live="householdMode" class="patient-input w-full"><option value="none">No household assigned</option><option value="new">Create a household</option><option value="existing">Select an existing household</option></select>
+        <label for="household-mode" class="patient-label mt-4">Household membership @if (isset($registrationStep))*@endif</label>
+        <select id="household-mode" wire:model.live="householdMode" @required(isset($registrationStep) && $registrationStep === 2) class="patient-input w-full">@if (isset($registrationStep))<option value="none" disabled>Select a household option</option>@else<option value="none">No household assigned</option>@endif<option value="new">Create a household</option><option value="existing">Select an existing household</option></select>
         @if ($householdMode === 'existing')
             <label for="household-search" class="patient-label mt-4">Search Family Number or household label</label>
             <input id="household-search" x-on:keydown.enter.prevent wire:model.live.debounce.300ms="householdSearch" type="search" maxlength="255" class="patient-input w-full">
@@ -18,21 +18,29 @@
             </ul>
             @if ($householdId)
                 <p class="mt-3 text-xs font-semibold">Selected Family Number: {{ \App\Models\Household::find($householdId)?->family_number }}</p>
-                <label for="update-household" class="mt-3 flex cursor-pointer items-start gap-2 text-xs leading-5 text-muted">
-                    <input id="update-household" type="checkbox" wire:model.live="updateHousehold" class="mt-0.5 shrink-0 rounded border-line text-ink focus:ring-brand-blue">
-                    <span>Update this household's shared information</span>
-                </label>
             @endif
         @endif
         <x-input-error :messages="$errors->get('householdId')" class="mt-2" />
     @else
         <p class="mt-4 text-sm">{{ $householdMode === 'none' ? 'No household assigned.' : ($householdMode === 'new' ? 'New Family Number will be generated on save.' : 'Family Number: '.\App\Models\Household::find($householdId)?->family_number) }}</p>
     @endif
+    <x-input-error :messages="$errors->get('householdMode')" class="mt-2" />
+    @if (isset($registrationStep))
+        <p class="mt-3 text-xs text-muted">Household membership, relationship and all applicable living-condition fields are required. Enter N/A for text fields that do not apply; zero is valid for residency and income.</p>
+    @endif
+    @if ($householdMode === 'existing' && $householdId && ! $reviewing && Gate::allows('queue-register'))
+        <label for="update-household" class="mt-3 flex cursor-pointer items-start gap-2 text-xs leading-5 text-muted">
+            <input id="update-household" type="checkbox" wire:model.live="updateHousehold" class="mt-0.5 shrink-0 rounded border-line text-ink focus:ring-brand-blue">
+            <span>Update this household's shared information</span>
+        </label>
+        @if (isset($registrationStep))<p class="mt-2 text-xs text-muted">If this household has missing information, enable the update option and complete the required fields.</p>@endif
+    @endif
     @if ($householdMode !== 'none')
         <div class="mt-4">
             @if ($reviewing || Gate::denies('queue-register'))<p class="text-sm">Relationship: {{ $householdRelationship ?: 'Not provided.' }}</p>
-            @else<label for="household-relationship" class="patient-label">Relationship to household (Father, Mother, Child, etc.)</label><input id="household-relationship" wire:model.blur="householdRelationship" maxlength="255" class="patient-input w-full">@endif
+            @else<label for="household-relationship" class="patient-label">Relationship to household (Father, Mother, Child, etc.) @if (isset($registrationStep))*@endif</label><input id="household-relationship" wire:model.blur="householdRelationship" @required(isset($registrationStep) && $registrationStep === 2) maxlength="255" class="patient-input w-full">@endif
         </div>
+        <x-input-error :messages="$errors->get('householdRelationship')" class="mt-2" />
         <x-disclosure name="registration-household" :open="$householdMode === 'new' || $updateHousehold || $reviewing" :reveal="$updateHousehold || $reviewing || $errors->has('householdData.*')" class="mt-4">
             <summary class="cursor-pointer text-sm font-semibold">Shared living conditions</summary>
             <dl class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

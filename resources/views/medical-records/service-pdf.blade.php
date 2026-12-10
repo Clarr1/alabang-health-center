@@ -34,7 +34,11 @@
     @include('medical-records.service-fields', ['record' => $record])
     @if ($prescription = $record->digitalPrescription)
         <h2>Digital prescription</h2>
-        <div class="value">{{ $prescription->recordSummary() }}</div>
+        <div class="value" aria-label="Current prescription">{{ $prescription->effectiveSummary() }}</div>
+        @if ($prescription->latestApprovedCorrection())
+            <h3>Original prescription (retained history)</h3>
+            <div class="value">{{ $prescription->recordSummary() }}</div>
+        @endif
         @foreach ($prescription->addendums as $addendum)
             <h3>{{ ucfirst($addendum->addendum_type) }} &middot; {{ ucfirst($addendum->status) }}</h3>
             <p>{{ $addendum->author?->name }} | {{ $addendum->created_at?->format('d M Y') }}</p>
@@ -45,5 +49,6 @@
             @endif
         @endforeach
     @endif
+    @include('medical-records.service-addendum-history', ['record' => $record])
 </body>
 </html>

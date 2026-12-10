@@ -8,6 +8,7 @@ use App\Models\Prescription;
 use App\Models\PrescriptionMedication;
 use App\Models\Queue;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\PatientServiceVisits;
 use Database\Factories\VitalSignFactory;
 use Illuminate\Support\Facades\DB;
@@ -80,7 +81,10 @@ it('validates medication requirements and rejects injected prescriber data', fun
     $form->call('saveVisit')->set('prescriptionDecision', 'yes')->set('medications', [serviceMedication()])->set('medications.0.'.$field, $value)
         ->call('finishPrescription')->assertHasErrors($field === 'doctor_id' ? 'medications.0' : 'medications.0.'.$field);
     expect(Prescription::count())->toBe(0);
-})->with(['Pre-Natal', 'Vaccine'])->with([['dosage', ''], ['name', '   '], ['quantity', ''], ['instructions', str_repeat('x', 2001)], ['doctor_id', 123]]);
+    if ($field === 'duration') {
+        $form->assertSee('The duration field is required.')->assertDontSee('The medications.0.duration field');
+    }
+})->with(['Pre-Natal', 'Vaccine'])->with([['dosage', ''], ['name', '   '], ['quantity', ''], ['duration', ''], ['instructions', str_repeat('x', 2001)], ['doctor_id', 123]]);
 
 it('requires at least one medication and a full prescriber name', function (string $service) {
     [$doctor, , $form] = servicePrescriptionVisit($service);
@@ -142,17 +146,19 @@ it('enforces existing role policy for service prescriptions and documents', func
     $form->call('finishPrescription')->assertForbidden();
 })->with([['Local Health Unit Staff', true], ['Doctor', false]]);
 
-it('uses existing immutable addendums and supervising approval for service prescription corrections', function (string $service) {
+it('preserves historical prescription corrections and their supervising approval', function (string $service) {
     [$doctor, $queue, $form] = servicePrescriptionVisit($service);
     $form->call('saveVisit')->set('prescriptionDecision', 'yes')->set('medications', [serviceMedication()])->call('finishPrescription')->assertHasNoErrors();
     $prescription = Prescription::sole();
     $original = $prescription->toArray();
     $supervisor = User::factory()->create(['role' => 'Doctor']);
-    $details = Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $queue->patient])
-        ->call('openPrescriptionAddendum', $prescription->id)->assertSee('Add Addendum')
-        ->set('correctedValue', 'Clinician entered corrected directions')->set('correctionReason', 'Clarify original instructions')
-        ->set('approvalRequired', true)->set('supervisingPhysicianId', $supervisor->user_id)->call('saveAddendum')->assertHasNoErrors();
-    $addendum = $prescription->addendums()->sole();
+    $addendum = $prescription->addendums()->create([
+        'patient_id' => $queue->patient_id, 'user_id' => $doctor->user_id, 'addendum_type' => 'correction', 'reason' => 'Correction',
+        'content' => 'Clarify original instructions', 'corrected_field' => 'prescription', 'original_value' => $prescription->recordSummary(),
+        'corrected_value' => 'Clinician entered corrected directions', 'status' => 'pending', 'supervising_physician_id' => $supervisor->user_id, 'created_at' => now(),
+    ]);
+    app(AuditLogger::class)->recordCreate($addendum);
+    $details = Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $queue->patient]);
     expect($addendum->medical_record_id)->toBeNull()->and($addendum->patient_id)->toBe($queue->patient_id)->and($addendum->status)->toBe('pending')
         ->and($addendum->original_value)->toContain('Explicitly entered medicine');
     $details->call('approveCorrection', $addendum->id)->assertForbidden();

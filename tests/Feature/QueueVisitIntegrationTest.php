@@ -19,6 +19,7 @@ it('runs registration through vital signs consultation and completed medical rec
     $staff = User::factory()->create();
     $doctor = User::factory()->create(['role' => 'Doctor']);
     Livewire::actingAs($staff)->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('contact_number', '09171234567')
         ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Maria')->set('last_name', 'Santos')

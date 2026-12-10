@@ -5,17 +5,18 @@
             <div><label for="history-nutrition" class="patient-label">Nutritional status</label><select id="history-nutrition" wire:model.live="nutritionalStatus" class="patient-input w-full"><option value="">All statuses</option>@foreach (['UW', 'NORMAL', 'OW'] as $status)<option value="{{ $status }}">{{ $status }}</option>@endforeach</select></div>
         </x-slot:filters>
         @foreach ($records as $record)
+            @php($effectiveFormData = $record->effectiveFormData())
             <tr wire:key="prenatal-record-{{ $record->getKey() }}">
                 @include('livewire.partials.clinical-patient-cells')
                 <td class="whitespace-nowrap px-3 py-4">{{ $record->visit_date?->format('M d, Y') ?? 'Not recorded' }}</td>
-                <td class="px-3 py-4">{{ filled($record->form_data['preg'] ?? null) ? $record->form_data['preg'] : 'Not recorded' }} / {{ filled($record->form_data['parity'] ?? null) ? $record->form_data['parity'] : 'Not recorded' }}</td>
-                <td class="px-3 py-4">{{ filled($record->form_data['aog'] ?? null) ? $record->form_data['aog'] : 'Not recorded' }}</td>
-                <td class="px-3 py-4">{{ filled($record->form_data['risk_code'] ?? null) ? $record->form_data['risk_code'] : 'Not recorded' }}</td>
+                <td class="px-3 py-4">{{ filled($effectiveFormData['preg'] ?? null) ? $effectiveFormData['preg'] : 'Not recorded' }} / {{ filled($effectiveFormData['parity'] ?? null) ? $effectiveFormData['parity'] : 'Not recorded' }}</td>
+                <td class="px-3 py-4">{{ filled($effectiveFormData['aog'] ?? null) ? $effectiveFormData['aog'] : 'Not recorded' }}</td>
+                <td class="px-3 py-4">{{ filled($effectiveFormData['risk_code'] ?? null) ? $effectiveFormData['risk_code'] : 'Not recorded' }}</td>
                 <td class="whitespace-nowrap px-3 py-4">
-                    <p>BP: {{ filled($record->form_data['blood_pressure'] ?? null) ? $record->form_data['blood_pressure'].' mmHg' : 'Not recorded' }}</p>
-                    <p>Weight: {{ filled($record->form_data['weight'] ?? null) ? number_format((float) $record->form_data['weight'], 1).' kg' : 'Not recorded' }}</p>
+                    <p>BP: {{ filled($effectiveFormData['blood_pressure'] ?? null) ? $effectiveFormData['blood_pressure'].' mmHg' : 'Not recorded' }}</p>
+                    <p>Weight: {{ filled($effectiveFormData['weight'] ?? null) ? number_format((float) $effectiveFormData['weight'], 1).' kg' : 'Not recorded' }}</p>
                 </td>
-                <td class="max-w-xs px-3 py-4"><p class="line-clamp-3">{{ $record->form_data['remarks'] ?? null ?: 'Not recorded' }}</p></td>
+                <td class="max-w-xs px-3 py-4"><p class="line-clamp-3">{{ $effectiveFormData['remarks'] ?? null ?: 'Not recorded' }}</p></td>
                 <td class="px-3 py-4">{{ $record->clinician?->fullName() ?: 'Staff unavailable' }}</td>
                 <td class="px-3 py-4"><button type="button" wire:click="viewDetails({{ $record->getKey() }})" wire:loading.attr="disabled" class="patient-button whitespace-nowrap text-xs" aria-label="View pre-natal record {{ $record->getKey() }}">View Details</button></td>
             </tr>

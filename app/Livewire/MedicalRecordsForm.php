@@ -381,6 +381,7 @@ class MedicalRecordsForm extends Component
         return [
             'consultation_date' => 'general check-up date',
             'consultation_notes' => 'general check-up notes',
+            ...app(DigitalPrescriptions::class)->attributes(),
         ];
     }
 

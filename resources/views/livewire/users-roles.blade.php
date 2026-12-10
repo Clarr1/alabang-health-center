@@ -5,6 +5,7 @@
         <button type="button" wire:click="createAccount" wire:loading.attr="disabled" class="patient-button border-transparent bg-brand-pink text-xs hover:bg-[#f598ba]"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M19 8v6m-3-3h6"/></svg>Create staff account</button>
     </header>
     @if ($success)<div role="status" class="relative mb-5 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{{ $success }}</div>@endif
+    <x-input-error :messages="$errors->get('professionalReview')" class="relative mb-4" />
     <div class="relative grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)]">
         <div class="min-w-0 space-y-5">
             <section class="patient-card min-w-0" aria-labelledby="account-directory-title">
@@ -23,7 +24,23 @@
                             @forelse ($accounts as $account)
                                 <tr wire:key="account-{{ $account->getKey() }}" @class(['hover:bg-blush/60', 'bg-blush' => $editingUserId === $account->getKey()])>
                                     <td class="px-3 py-4"><span class="block font-semibold">{{ $account->name }}</span><span class="mt-1 block text-[11px] text-muted">{{ $account->username ?: 'Username not set' }}</span><span class="mt-1 block text-[10px] text-muted">{{ $account->email }}</span></td>
-                                    <td class="px-3 py-4">{{ array_search($account->role, \App\Models\User::ACCOUNT_TYPES, true) ?: 'Unassigned / unsupported' }}</td>
+                                    <td class="px-3 py-4">
+                                        {{ array_search($account->role, \App\Models\User::ACCOUNT_TYPES, true) ?: 'Unassigned / unsupported' }}
+                                        @if ($account->role === 'Doctor')
+                                            <div class="mt-3 space-y-2 rounded-lg border border-line p-3">
+                                                <p class="font-semibold">Professional information: {{ ucfirst($account->professional_status) }}</p>
+                                                <p>Title: {{ $account->professional_title ?: 'None' }}</p>
+                                                <p>Credentials: {{ $account->professional_credentials ?: 'None' }}</p>
+                                                @if ($account->professional_status === 'pending')
+                                                    <p class="text-muted">Review the personnel's qualifications before approving.</p>
+                                                    <div class="flex flex-wrap gap-2">
+                                                        <button type="button" wire:click="reviewProfessionalInformation({{ $account->getKey() }}, {{ $account->professional_revision }}, 'approved')" wire:confirm="Approve these submitted professional details for official prescriptions?" wire:loading.attr="disabled" class="patient-button bg-brand-blue text-xs">Approve</button>
+                                                        <button type="button" wire:click="reviewProfessionalInformation({{ $account->getKey() }}, {{ $account->professional_revision }}, 'rejected')" wire:loading.attr="disabled" class="patient-button text-xs">Reject</button>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        @endif
+                                    </td>
                                     <td class="px-3 py-4"><span @class(['rounded px-2 py-1 text-[10px] font-semibold', 'bg-[#e8eaf0]' => $account->is_active, 'bg-blush text-muted' => ! $account->is_active])>{{ $account->is_active ? 'Active' : 'Inactive' }}</span></td>
                                     <td class="px-3 py-4"><button type="button" wire:click="editAccount({{ $account->getKey() }})" wire:loading.attr="disabled" aria-label="Edit {{ $account->name }}" class="rounded px-2 py-1 font-medium hover:bg-brand-pink/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue">Edit</button></td>
                                 </tr>

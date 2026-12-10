@@ -22,33 +22,49 @@
     <table class="order-heading" role="presentation">
         <tr><td class="rx">&#8478;</td><td class="issue-date">Prescription date<strong>{{ $prescription->prescribed_on->format('d M Y') }}</strong></td></tr>
     </table>
-    <table class="medication-table" aria-label="Prescribed medications">
-        <thead><tr><th class="medication-column" scope="col">Medication</th><th class="directions-column" scope="col">Directions</th><th class="quantity-column" scope="col">Quantity</th><th class="refills-column" scope="col">Refills</th></tr></thead>
-        <tbody>
-            @foreach ($prescription->medications as $medication)
-                <tr>
-                    <td><strong>{{ $medication->name }}</strong>@if ($medication->strength)<br>{{ $medication->strength }}@endif</td>
-                    <td>{{ implode(', ', array_filter([$medication->dosage, $medication->route, $medication->frequency, $medication->duration], fn ($value) => filled($value))) }}</td>
-                    <td>{{ $medication->quantity }}</td>
-                    <td aria-label="Refills not recorded">&mdash;</td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-    <section class="instructions" aria-label="Additional instructions">
-        <h3>Additional instructions</h3>
-        @forelse ($prescription->medications->filter(fn ($medication) => filled($medication->instructions)) as $medication)
-            <p><strong>{{ trim($medication->name.' '.$medication->strength) }}:</strong> {{ $medication->instructions }}</p>
-        @empty
-            <p>No additional instructions recorded.</p>
-        @endforelse
+    <section aria-label="Current prescription">
+        @if ($prescription->latestApprovedCorrection())
+            <section class="instructions">
+                <h3>Current prescription (approved correction)</h3>
+                <p>{{ $prescription->effectiveSummary() }}</p>
+            </section>
+        @else
+            <table class="medication-table" aria-label="Prescribed medications">
+                <thead><tr><th class="medication-column" scope="col">Medication</th><th class="directions-column" scope="col">Directions</th><th class="quantity-column" scope="col">Quantity</th><th class="refills-column" scope="col">Refills</th></tr></thead>
+                <tbody>
+                    @foreach ($prescription->medications as $medication)
+                        <tr>
+                            <td><strong>{{ $medication->name }}</strong>@if ($medication->strength)<br>{{ $medication->strength }}@endif</td>
+                            <td>{{ implode(', ', array_filter([$medication->dosage, $medication->route, $medication->frequency, $medication->duration], fn ($value) => filled($value))) }}</td>
+                            <td>{{ $medication->quantity }}</td>
+                            <td aria-label="Refills not recorded">&mdash;</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            <section class="instructions" aria-label="Additional instructions">
+                <h3>Additional instructions</h3>
+                @forelse ($prescription->medications->filter(fn ($medication) => filled($medication->instructions)) as $medication)
+                    <p><strong>{{ trim($medication->name.' '.$medication->strength) }}:</strong> {{ $medication->instructions }}</p>
+                @empty
+                    <p>No additional instructions recorded.</p>
+                @endforelse
+            </section>
+        @endif
     </section>
+    @if ($prescription->latestApprovedCorrection())
+        <section class="instructions" aria-label="Original prescription history">
+            <h3>Original prescription (retained history)</h3>
+            <p>{{ $prescription->recordSummary() }}</p>
+        </section>
+    @endif
     @foreach ($prescription->addendums as $addendum)
         <section class="instructions">
             <h3>{{ ucfirst($addendum->addendum_type) }} addendum &middot; {{ ucfirst($addendum->status) }} &middot; {{ $addendum->created_at->format('d M Y') }}</h3>
             <p>{{ $addendum->content }}</p>
             @if ($addendum->addendum_type === 'correction')
-                <p>{{ $addendum->status === 'approved' ? 'Approved correction' : 'Proposed correction (awaiting approval)' }}: {{ $addendum->corrected_value }}</p>
+                <p>Original: {{ $addendum->original_value }}</p>
+                <p>{{ match ($addendum->status) { 'approved' => 'Approved correction', 'rejected' => 'Rejected correction', default => 'Proposed correction (awaiting approval)' } }}: {{ $addendum->corrected_value }}</p>
             @endif
         </section>
     @endforeach

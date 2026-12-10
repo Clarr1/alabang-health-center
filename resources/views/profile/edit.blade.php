@@ -19,6 +19,14 @@
                 </div>
             </div>
 
+            @can('professional-information-manage')
+                <div class="min-w-0">
+                    <div class="max-w-xl">
+                        @include('profile.partials.professional-information-form')
+                    </div>
+                </div>
+            @endcan
+
             <div class="min-w-0">
                 <div class="max-w-xl">
                     <h2 class="text-lg font-semibold">Account access</h2><p class="mt-2 text-sm text-gray-600">To close your account, ask an administrator to deactivate it. Clinical authorship and history are retained.</p>

@@ -125,6 +125,11 @@
             <span x-show="!collapsed || !isDesktop" class="min-w-0">
                 <span class="block truncate font-semibold">{{ Auth::user()->name }}</span>
                 <span class="mt-1 block text-[11px] text-muted">{{ Auth::user()->role }}</span>
+                @can('professional-information-manage')
+                    @if (Auth::user()->unreadNotifications()->where('type', \App\Notifications\ProfessionalInformationReviewed::class)->exists())
+                        <span role="status" class="mt-1 block text-[11px] font-semibold">Professional information reviewed — view notification</span>
+                    @endif
+                @endcan
                 <span class="sr-only">{{ Auth::user()->email }}</span>
             </span>
         </a>

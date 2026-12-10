@@ -193,6 +193,7 @@ it('shows successful registrations first after refresh and reopening without req
     foreach (['FirstRegistration', 'SecondRegistration'] as $name) {
         $this->travel(1)->minutes();
         $form = Livewire::actingAs($staff)->test(PatientInformationForm::class)
+            ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
             ->set('first_name', $name)->set('last_name', 'TestPatient')->set('birthdate', '1995-02-14')
             ->set('address', 'Alabang, Muntinlupa City')->set('contact_number', '09171234567')
             ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')

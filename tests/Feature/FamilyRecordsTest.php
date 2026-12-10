@@ -191,14 +191,14 @@ it('locks the household and member context against client changes', function (st
 })->with([['family', 'householdId'], ['family', 'selectedMemberId'], ['medical', 'patientId'], ['medical', 'familyHouseholdId'], ['profile', 'patientId'], ['profile', 'familyHouseholdId']]);
 
 it('preselects and retains the existing household when registering additional family members', function () {
-    $household = Household::factory()->create();
+    $household = Household::factory()->create(registrationHouseholdData());
     $existing = PatientInformation::factory()->create(['household_id' => $household->id]);
     $record = familyConsultation($existing);
     $this->actingAs(User::factory()->create())->get(route('patient.information-form', ['household' => $household->id]))->assertOk()->assertSee('Adding a family member to')->assertSee($household->family_number);
     $form = Livewire::withQueryParams(['household' => $household->id])->test(PatientInformationForm::class)
         ->assertSet('registrationStep', 1)->assertSet('householdMode', 'existing')->assertSet('householdId', $household->id)
         ->set('first_name', 'New family member')->set('last_name', 'Lopez')
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('birthdate', '1995-01-01')->set('address', 'Member address')->set('householdRelationship', 'Son')
         ->call('reviewDetails')->assertHasNoErrors()->call('savePatient')->assertHasNoErrors()->assertSee('Patient registered successfully.');
     $new = PatientInformation::whereKeyNot($existing->patient_id)->sole();
@@ -227,7 +227,7 @@ it('rejects attempts to create or select a different household in add member reg
     Livewire::actingAs(User::factory()->create());
     $form = Livewire::withQueryParams(['household' => $household->id])->test(PatientInformationForm::class)
         ->assertDontSee('Create a household')
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Additional')->set('last_name', 'Member')->set('birthdate', '1995-01-01')->set('address', 'Shared address')
         ->set('householdMode', $mode)->set('householdId', $other->id)->call('savePatient')->assertHasErrors('householdId');
     expect(PatientInformation::count())->toBe(0)->and(Household::count())->toBe(2);

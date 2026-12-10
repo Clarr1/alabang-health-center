@@ -68,6 +68,14 @@
                         @endif
                     @endif
                     <x-prescription-links :record="$detail" />
+                    @if (! $detail instanceof \App\Models\MedicalRecord)
+                        @include('medical-records.service-addendum-history', ['record' => $detail])
+                        @can('medical-record-addendum-create')
+                            @if ($detail->queue?->status === 'Completed')
+                                <a href="{{ route('medical-records.show', ['record' => $detail->patient_id, 'addendumService' => \App\Services\PatientClinicalHistory::service($detail), 'addendumRecord' => $detail->getKey()]) }}" wire:navigate class="patient-button mt-5 px-3 py-2 text-xs">Add Addendum</a>
+                            @endif
+                        @endcan
+                    @endif
                     <p class="text-[11px] leading-relaxed text-muted">Read-only historical record. Clinical corrections continue through the existing medical record addendum process.</p>
                     <a href="{{ route('medical-records.history', $detail->patient_id) }}" wire:navigate class="patient-button mt-5 bg-white text-xs">View Patient Medical History</a>
                 </div>

@@ -68,6 +68,19 @@ class Prescription extends Model
         return $this->hasMany(MedicalRecordAddendum::class)->orderBy('created_at')->orderBy('id');
     }
 
+    public function latestApprovedCorrection(): ?MedicalRecordAddendum
+    {
+        $this->loadMissing('addendums');
+
+        return $this->addendums->where('addendum_type', 'correction')->where('status', 'approved')
+            ->where('corrected_field', 'prescription')->sortByDesc('id')->sortByDesc('created_at')->first();
+    }
+
+    public function effectiveSummary(): string
+    {
+        return $this->latestApprovedCorrection()?->corrected_value ?? $this->recordSummary();
+    }
+
     public function recordSummary(): string
     {
         $lines = [$this->prescribed_on->format('d M Y').' | '.$this->doctor_name];

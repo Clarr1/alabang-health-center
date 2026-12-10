@@ -1,11 +1,15 @@
 <?php
 
+use App\Livewire\MedicalRecordDetails;
 use App\Livewire\MedicalRecordsForm;
 use App\Models\MedicalRecord;
+use App\Models\PrenatalRecord;
 use App\Models\Prescription;
 use App\Models\PrescriptionMedication;
 use App\Models\Queue;
 use App\Models\User;
+use App\Models\VaccineRecord;
+use App\Services\AuditLogger;
 use App\Services\PatientMedicalRecordPdf;
 use Database\Factories\MedicalRecordFactory;
 use Database\Factories\VitalSignFactory;
@@ -81,7 +85,11 @@ it('saves medications with the authenticated doctor and visit and preserves the 
 it('validates medication details before completing and retains entered data', function (string $field, mixed $value) {
     [, $queue, $form] = prescriptionConsultation();
     $form->set('prescriptionDecision', 'yes')->set('medications', [enteredMedication()])->set('medications.0.'.$field, $value)
-        ->call('saveMedicalRecord')->assertHasErrors('medications.0.'.$field);
+        ->call('saveMedicalRecord')->assertHasErrors('medications.0.'.$field)
+        ->assertDontSee('The medications.0.'.$field.' field');
+    if ($field === 'duration') {
+        $form->assertSee('The duration field is required.');
+    }
     expect(Prescription::count())->toBe(0)->and(MedicalRecord::count())->toBe(0)->and($queue->fresh()->status)->toBe('In Consultation');
 })->with(['name' => ['name', '   '], 'dose' => ['dosage', ''], 'frequency' => ['frequency', ''], 'duration' => ['duration', ''], 'quantity' => ['quantity', ''],
     'directions limit' => ['instructions', str_repeat('x', 2001)]]);
@@ -205,3 +213,71 @@ it('keeps invalid or stale consultations on the clinical step', function () {
     $form->set('diagnosis', 'Valid assessment')->call('continueToPrescription')->assertHasErrors('queue')->assertSet('prescriptionStep', false);
     expect(MedicalRecord::count())->toBe(0)->and(Prescription::count())->toBe(0);
 });
+
+it('preserves generated prescriptions from historical approved corrections and ignores unapproved changes', function (string $service) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $supervisor = User::factory()->create(['role' => 'Doctor']);
+    if ($service === 'General Check-up') {
+        $prescription = Prescription::factory()->create(['doctor_id' => $doctor->getKey()]);
+        $queue = Queue::factory()->create(['patient_id' => $prescription->medicalRecord->patient_id, 'status' => 'Completed']);
+        $prescription->medicalRecord->update(['queue_id' => $queue->getKey()]);
+    } else {
+        $class = $service === 'Pre-Natal' ? PrenatalRecord::class : VaccineRecord::class;
+        $record = $class::factory()->create(['handled_by' => $doctor->getKey()]);
+        $key = $service === 'Pre-Natal' ? 'prenatal_record_id' : 'vaccine_record_id';
+        $prescription = Prescription::factory()->create(['medical_record_id' => null, $key => $record->getKey(), 'doctor_id' => $doctor->getKey()]);
+    }
+    $record = $prescription->originRecord();
+    $record->queue->update(['status' => 'Completed']);
+    $medication = PrescriptionMedication::factory()->create(['prescription_id' => $prescription->id, 'name' => 'OriginalMedicineMarker', 'dosage' => 'OriginalDosageMarker', 'quantity' => '10']);
+    $sourcePrescription = $prescription->fresh()->getAttributes();
+    $sourceMedication = $medication->fresh()->getAttributes();
+    $corrected = str_replace(['OriginalMedicineMarker', 'OriginalDosageMarker', 'Quantity: 10'], ['CorrectedMedicineMarker', 'CorrectedDosageMarker', 'Quantity: 20'], $prescription->recordSummary());
+    $this->actingAs($doctor);
+    $correction = $prescription->addendums()->create([
+        'patient_id' => $record->patient_id, 'user_id' => $doctor->getKey(), 'addendum_type' => 'correction', 'reason' => 'Correction',
+        'content' => 'Correcting the medication order', 'corrected_field' => 'prescription', 'original_value' => $prescription->recordSummary(),
+        'corrected_value' => $corrected, 'status' => 'pending', 'supervising_physician_id' => $supervisor->getKey(), 'created_at' => now(),
+    ]);
+    app(AuditLogger::class)->recordCreate($correction);
+    $currentText = function (string $html): string {
+        $document = new DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
+        $node = (new DOMXPath($document))->query('//*[@aria-label="Current prescription"]')->item(0);
+        expect($node)->not->toBeNull();
+
+        return $node->textContent;
+    };
+    $pending = $this->get(route('prescriptions.show', $prescription))->assertOk()->getContent();
+    expect($currentText($pending))->toContain('OriginalMedicineMarker')->not->toContain('CorrectedMedicineMarker');
+    Livewire::actingAs($supervisor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('approveCorrection', $correction->id)->assertHasNoErrors();
+    foreach (['show', 'document'] as $view) {
+        $html = $view === 'show' ? $this->get(route('prescriptions.show', $prescription))->assertOk()->getContent()
+            : view('prescriptions.document', ['prescription' => $prescription->fresh()->load('medications', 'addendums.author'), 'patient' => $record->patient, 'age' => null])->render();
+        expect($currentText($html))->toContain('CorrectedMedicineMarker', 'CorrectedDosageMarker', 'Quantity: 20')->not->toContain('OriginalMedicineMarker', 'OriginalDosageMarker');
+        expect($html)->toContain('Original prescription (retained history)', 'OriginalMedicineMarker');
+    }
+    foreach (['pending', 'rejected', 'approved'] as $status) {
+        $prescription->addendums()->create(['patient_id' => $record->patient_id, 'user_id' => $doctor->getKey(), 'addendum_type' => $status === 'approved' ? 'supplementary' : 'correction',
+            'reason' => 'Correction', 'content' => 'Later note', 'corrected_field' => 'prescription', 'corrected_value' => 'UnapprovedOrSupplementaryMarker', 'status' => $status, 'created_at' => now()->addMinute()]);
+    }
+    expect($prescription->fresh()->effectiveSummary())->toBe($corrected);
+    $pdfData = app(PatientMedicalRecordPdf::class)->data($record->fresh());
+    if ($record instanceof MedicalRecord) {
+        expect(app(PatientMedicalRecordPdf::class)->consultationFields($pdfData['record'])['Digital prescription'])->toBe($corrected);
+    } else {
+        expect($currentText(view('medical-records.service-pdf', $pdfData)->render()))->toContain('CorrectedMedicineMarker')->not->toContain('OriginalMedicineMarker');
+    }
+    $history = $this->get(route('medical-records.history', $record->patient))->assertOk()->getContent();
+    expect($currentText($history))->toContain('CorrectedMedicineMarker')->not->toContain('OriginalMedicineMarker', 'UnapprovedOrSupplementaryMarker');
+    $pdf = $this->get(route('prescriptions.pdf', $prescription))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect($pdf->getContent())->toStartWith('%PDF-')
+        ->and($prescription->fresh()->getAttributes())->toBe($sourcePrescription)
+        ->and($medication->fresh()->getAttributes())->toBe($sourceMedication)
+        ->and(Prescription::count())->toBe(1)->and(PrescriptionMedication::count())->toBe(1);
+    $prescription->addendums()->create(['patient_id' => $record->patient_id, 'user_id' => $doctor->getKey(), 'addendum_type' => 'correction',
+        'reason' => 'Correction', 'content' => 'Subsequent approved correction', 'corrected_field' => 'prescription', 'corrected_value' => 'LatestApprovedOrderMarker', 'status' => 'approved', 'created_at' => now()->addMinutes(2)]);
+    $latest = $this->get(route('prescriptions.show', $prescription))->assertOk()->getContent();
+    expect($currentText($latest))->toContain('LatestApprovedOrderMarker')->not->toContain('CorrectedMedicineMarker', 'OriginalMedicineMarker');
+})->with(['General Check-up', 'Pre-Natal', 'Vaccine']);

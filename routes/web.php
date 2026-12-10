@@ -3,6 +3,7 @@
 use App\Http\Controllers\PatientCardController;
 use App\Http\Controllers\PatientMedicalRecordPdfController;
 use App\Http\Controllers\PrescriptionController;
+use App\Http\Controllers\ProfessionalInformationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportExportController;
 use App\Livewire\AdminDashboard;
@@ -93,6 +94,7 @@ Route::get('/dashboard', function () {
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile/professional-information', [ProfessionalInformationController::class, 'update'])->name('profile.professional-information.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 

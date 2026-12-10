@@ -134,10 +134,11 @@ class PatientServiceQueue extends Component
             }
             if ($this->service === 'Vaccine') {
                 $this->data['immunizations'] = [];
-                $this->data['family_number'] = $queue->patient->household?->family_number ?? $this->data['family_number'];
                 $this->data['first_visit_date'] = $this->data['first_visit_date'] ?: $queue->queue_date->toDateString();
             }
         }
+        $familyNumberField = $this->service === 'Pre-Natal' ? 'fn' : 'family_number';
+        $this->data[$familyNumberField] = $queue->patient->household?->family_number ?? '';
     }
 
     public function closeVisit(): void
@@ -179,7 +180,7 @@ class PatientServiceQueue extends Component
             return;
         }
         try {
-            app(PatientServiceVisits::class)->save($this->queueId, $this->patientId, $this->service, $this->data);
+            $record = app(PatientServiceVisits::class)->save($this->queueId, $this->patientId, $this->service, $this->data);
         } catch (ValidationException $exception) {
             $this->setErrorBag($exception->validator->errors());
 
@@ -190,6 +191,8 @@ class PatientServiceQueue extends Component
 
             return;
         }
+        $familyNumberField = $this->service === 'Pre-Natal' ? 'fn' : 'family_number';
+        $this->data[$familyNumberField] = $record->form_data[$familyNumberField];
         $this->readOnly = true;
         $this->prescriptionStep = true;
         session()->flash('success', $this->service.' record saved and queue visit completed. Review the prescription decision.');

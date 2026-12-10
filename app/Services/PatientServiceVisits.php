@@ -60,20 +60,11 @@ class PatientServiceVisits
             if ((int) $queue->patient_id !== $patientId || $recordClass::where('queue_id', $queueId)->exists()) {
                 throw ValidationException::withMessages(['queue' => 'Select the current unsaved visit for this patient.']);
             }
+            $familyNumberField = $service === 'Pre-Natal' ? 'fn' : 'family_number';
+            $data[$familyNumberField] = $queue->patient->household?->family_number ?? '';
             $validated = Validator::make(['data' => $data], PatientServiceForms::rules($service))->validate()['data'];
             if ($service === 'Vaccine') {
-                $seen = [];
-                foreach ($validated['immunizations'] as $index => $dose) {
-                    if ($dose['date'] > $queue->queue_date->toDateString()
-                        || ($queue->patient->birthdate && $dose['date'] < $queue->patient->birthdate)) {
-                        throw ValidationException::withMessages(['data.immunizations.'.$index.'.date' => 'Use a date between the patient birthday and this visit.']);
-                    }
-                    $key = $dose['antigen'].'|'.$dose['dose'];
-                    if (in_array($key, $seen, true)) {
-                        throw ValidationException::withMessages(['data.immunizations.'.$index.'.dose' => 'This antigen and dose already appear in this visit.']);
-                    }
-                    $seen[] = $key;
-                }
+                PatientServiceForms::validateImmunizations($validated['immunizations'], $queue);
             }
             $record = $recordClass::create([
                 'prescription_decision' => null,
@@ -111,7 +102,12 @@ class PatientServiceVisits
                 || $record->prescription_decision !== null || $record->digitalPrescription()->exists()) {
                 throw ValidationException::withMessages(['queue' => 'Select your completed visit with a pending prescription decision. Finalized records require an addendum.']);
             }
-            $values = Validator::make(['prescriptionDecision' => $decision, 'medications' => $medications], app(DigitalPrescriptions::class)->rules($decision))->validate();
+            $values = Validator::make(
+                ['prescriptionDecision' => $decision, 'medications' => $medications],
+                app(DigitalPrescriptions::class)->rules($decision),
+                [],
+                app(DigitalPrescriptions::class)->attributes(),
+            )->validate();
             $prescription = $decision === 'yes' ? app(DigitalPrescriptions::class)->create($record, $values['medications']) : null;
             $record->update(['prescription_decision' => $decision]);
             IndividualTreatmentRecord::audit($patientId, $queueId, 'prescription-decision-finalized', ['service' => $service, 'decision' => $decision]);

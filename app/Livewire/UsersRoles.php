@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\User;
 use App\Services\AccountManagement;
+use App\Services\ProfessionalInformation;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -63,6 +64,15 @@ class UsersRoles extends Component
     {
         Gate::authorize('manage-accounts');
         $this->resetPage();
+    }
+
+    public function reviewProfessionalInformation(int $userId, int $revision, string $decision): void
+    {
+        Gate::authorize('manage-accounts');
+        $this->resetErrorBag('professionalReview');
+        app(ProfessionalInformation::class)->review(auth()->user(), $userId, $revision, $decision);
+        unset($this->accounts);
+        $this->success = 'Professional information '.$decision.'. The account holder has been notified.';
     }
 
     public function createAccount(): void

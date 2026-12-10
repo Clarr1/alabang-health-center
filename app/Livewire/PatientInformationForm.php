@@ -2,7 +2,10 @@
 
 namespace App\Livewire;
 
+use App\Models\Household;
 use App\Models\PatientInformation;
+use App\Services\PatientRegistration;
+use App\Services\PatientRegistrationSchema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -86,16 +89,21 @@ class PatientInformationForm extends Component
 
     private function validateRegistrationHousehold(): void
     {
-        if ($this->registrationHouseholdId === null) {
-            return;
-        }
-        validator($this->only(['householdMode', 'householdId']), [
-            'householdMode' => ['required', Rule::in(['existing'])],
-            'householdId' => ['required', 'integer', Rule::in([$this->registrationHouseholdId]), 'exists:households,id'],
+        validator($this->only(['householdMode', 'householdId', 'householdRelationship']), [
+            'householdMode' => ['required', Rule::in($this->registrationHouseholdId === null ? ['new', 'existing'] : ['existing'])],
+            'householdId' => [Rule::requiredIf($this->householdMode === 'existing'), 'nullable', 'integer', 'exists:households,id', ...($this->registrationHouseholdId === null ? [] : [Rule::in([$this->registrationHouseholdId])])],
+            'householdRelationship' => ['required', 'string', 'max:255'],
         ], [
-            'householdMode.in' => 'Use the preselected household when adding a family member.',
+            'householdMode.in' => $this->registrationHouseholdId === null ? 'Create or select a household to register this patient.' : 'Use the preselected household when adding a family member.',
             'householdId.in' => 'Use the preselected household when adding a family member.',
+            'householdRelationship.required' => 'Enter the patient’s relationship to the household.',
         ])->validate();
+        $fields = PatientRegistrationSchema::householdFields();
+        $values = $this->householdMode === 'existing' && ! $this->updateHousehold
+            ? Household::lockForUpdate()->findOrFail($this->householdId)->only(array_keys($fields))
+            : $this->householdData;
+        validator(['householdData' => $values], app(PatientRegistration::class)->fieldRules('householdData', $fields, $values, required: true), [],
+            collect($fields)->mapWithKeys(fn (array $field, string $key): array => ['householdData.'.$key => $field['label']])->all())->validate();
     }
 
     public function mount(): void
@@ -123,6 +131,7 @@ class PatientInformationForm extends Component
 
         try {
             DB::transaction(function (): void {
+                $this->validateRegistrationHousehold();
                 $this->patient = PatientInformation::create([
                     'first_name' => $this->first_name,
                     'middle_name' => $this->middle_name,

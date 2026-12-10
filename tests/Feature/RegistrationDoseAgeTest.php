@@ -20,6 +20,7 @@ function doseAgeForm(string $component): Testable
     $patient = $component === EditPatient::class ? PatientInformation::factory()->create() : null;
 
     return Livewire::actingAs(User::factory()->create())->test($component, $patient === null ? [] : ['patient' => $patient])
+        ->set('householdMode', $patient === null ? 'new' : 'none')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('first_name', 'Child')->set('last_name', 'Patient')->set('address', 'Alabang')
         ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')
         ->set('emergency_contact_last_name', 'Santos');

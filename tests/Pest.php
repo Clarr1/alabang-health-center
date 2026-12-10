@@ -48,3 +48,17 @@ function something()
 {
     // ..
 }
+
+/** @param array<string, mixed> $overrides
+ * @return array<string, mixed>
+ */
+function registrationHouseholdData(array $overrides = []): array
+{
+    return array_replace([
+        'label' => 'Registration Family', 'address' => 'Alabang, Muntinlupa City', 'family_count' => 1,
+        'residency_years' => 0, 'previous_address' => 'N/A', 'home_ownership' => 'Own',
+        'water_source' => 'Individual Connection', 'drinking_water' => 'Maynilad',
+        'toilet_facility' => 'Pour/Flush Toilet Connected to Septic Tank', 'garbage_disposal' => 'Collected',
+        'income_source' => 'N/A', 'multi_income' => 'No', 'average_income' => 0,
+    ], $overrides);
+}

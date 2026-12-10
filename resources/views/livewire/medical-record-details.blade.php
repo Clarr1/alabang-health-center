@@ -274,7 +274,7 @@
                                                             <div><dt class="text-muted">Approval Date</dt><dd class="mt-1">{{ $addendum->approved_at?->timezone('Asia/Manila')->format('F j, Y, g:i A') ?: 'Pending approval' }}</dd></div>
                                                             @can('medical-record-addendum-approve')
                                                                 @if ($addendum->status === 'pending')
-                                                                    <div class="sm:col-span-2"><button type="button" wire:click="approveCorrection({{ $addendum->id }})" wire:loading.attr="disabled" class="patient-button bg-brand-pink px-3 py-2 text-xs">Approve Correction</button></div>
+                                                                    <div class="sm:col-span-2"><button type="button" wire:click="approveCorrection({{ $addendum->id }})" wire:loading.attr="disabled" class="patient-button bg-brand-pink px-3 py-2 text-xs">Approve Correction</button> <button type="button" wire:click="rejectCorrection({{ $addendum->id }})" wire:loading.attr="disabled" class="patient-button px-3 py-2 text-xs">Reject Correction</button></div>
                                                                 @endif
                                                             @endcan
                                                         @else
@@ -352,27 +352,22 @@
             <livewire:patient-profile-form :patient-id="$patient->patient_id" :family-household-id="$familyHouseholdId" :key="'registration-profile-'.($familyHouseholdId ?? 'individual').'-'.$patient->patient_id" />
             @endunless
 
-            @if ($addendumMedicalRecordId !== null || $addendumPrescriptionId !== null)
-                @php
-                    $selectedAddendumRecord = $addendumPrescriptionId === null
-                        ? $patient->medicalRecords->firstWhere('medical_record_id', $addendumMedicalRecordId)
-                        : $patient->prenatalRecords->concat($patient->vaccineRecords)->first(fn ($visit) => $visit->digitalPrescription?->id === $addendumPrescriptionId);
-                @endphp
+            @if ($addendumMedicalRecordId !== null || $addendumPrescriptionId !== null || $addendumServiceRecordId !== null)
                 @if ($selectedAddendumRecord)
-                    <div x-data x-init="$nextTick(() => $refs.addendumReason.focus())" x-on:keydown.escape.window="$wire.closeAddendum()" x-trap.inert.noscroll="true" class="fixed inset-0 z-[60] overflow-y-auto bg-gray-900/50 px-4 py-8" role="dialog" aria-modal="true" aria-labelledby="addendum-form-title">
+                    <div x-data x-init="$nextTick(() => $el.querySelector('button').focus())" x-on:keydown.escape.window="$wire.closeAddendum()" x-trap.inert.noscroll="true" class="fixed inset-0 z-[60] overflow-y-auto bg-gray-900/50 px-4 py-8" role="dialog" aria-modal="true" aria-labelledby="addendum-form-title">
                         <div class="flex min-h-full items-center justify-center">
                             <form wire:submit="saveAddendum" class="w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl sm:p-6">
                                 <x-form-progress title="Addendum details" />
                                 <div class="flex items-start justify-between gap-4 border-b border-line pb-4">
                                     <div>
                                         <h3 id="addendum-form-title" class="text-lg font-semibold text-ink">Add Addendum</h3>
-                                        <p class="mt-1 text-xs text-muted">Add supplementary information or corrections for medical records and general check-up vital signs.</p>
+                                        <p class="mt-1 text-xs text-muted">Add supplementary information or corrections for this clinical encounter.</p>
                                     </div>
                                     <button type="button" wire:click="closeAddendum" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold text-ink hover:bg-blush">Close</button>
                                 </div>
 
                                 <x-disclosure name="addendum-context" :open="true" class="patient-card">
-                                    <summary class="text-sm font-semibold">Patient and original general check-up</summary>
+                                    <summary class="text-sm font-semibold">Patient and original {{ \App\Services\PatientClinicalHistory::service($selectedAddendumRecord) }}</summary>
                                     <div class="mt-4 space-y-4">
                                         <dl class="mt-5 grid gap-4 text-xs sm:grid-cols-2">
                                             <div><dt class="text-muted">Patient Name</dt><dd class="mt-1 font-medium">{{ trim(implode(' ', array_filter([$patient->effectiveValue('first_name'), $patient->effectiveValue('middle_name'), $patient->effectiveValue('last_name')]))) }}</dd></div>
@@ -385,6 +380,20 @@
 
                                     </div>
                                 </x-disclosure>
+                                @if (! $selectedAddendumRecord instanceof \App\Models\MedicalRecord)
+                                    <section class="my-4 rounded-lg border border-line p-4">
+                                        <h4 class="font-semibold">Original encounter information</h4>
+                                        @foreach ($selectedAddendumRecord->patient_snapshot ?? [] as $field => $value)
+                                            <p class="mt-1 text-xs">{{ \Illuminate\Support\Str::headline($field) }}: {{ is_array($value) ? json_encode($value) : $value }}</p>
+                                        @endforeach
+                                        @include('medical-records.service-fields', ['record' => $selectedAddendumRecord, 'original' => true])
+                                        @if ($selectedAddendumRecord->digitalPrescription)
+                                            <x-prescription-links :record="$selectedAddendumRecord" :original="true" />
+                                        @else
+                                            <p class="mt-4 text-sm text-muted">No prescription is associated with this encounter.</p>
+                                        @endif
+                                    </section>
+                                @endif
                                 <x-disclosure name="addendum-entry" :open="true" class="patient-card">
                                     <summary class="text-sm font-semibold">Addendum or correction details</summary>
                                     <div class="mt-4 space-y-4">
@@ -398,6 +407,20 @@
                                                 @error('addendumType')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
                                             </div>
                                             @if ($addendumType === 'supplementary')
+                                                @if ($addendumServiceRecordId !== null)
+                                                    <div>
+                                                        <label for="supplemented-field" class="patient-label">Section / field supplemented</label>
+                                                        <select id="supplemented-field" wire:model="correctedField" class="patient-input w-full">
+                                                            <option value="">Select a section or field</option>
+                                                            <option value="encounter">{{ $addendumService }} encounter</option>
+                                                            @foreach ($this->supplementaryFieldOptions() as $fieldKey => $fieldLabel)
+                                                                <option value="{{ $fieldKey }}">{{ $fieldLabel }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                        @error('correctedField')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                                                    </div>
+                                                @endif
+
                                                 <div>
                                                     <label for="addendum-reason" class="patient-label">Reason for Addendum</label>
                                                     <select id="addendum-reason" x-ref="addendumReason" wire:model.live="addendumReason" class="patient-input w-full">
@@ -540,7 +563,7 @@
                                     </dl>
                                 </section>
 
-                                <x-prescription-links :record="$record" />
+                                <x-prescription-links :record="$record" :original="true" />
                                 <x-itr-record-sections :record="$record" />
 
                                 <section class="mt-8 border-t border-line pt-5">

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PatientClinicalHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -9,6 +10,8 @@ class MedicalRecordAddendum extends Model
 {
     protected $fillable = [
         'medical_record_id',
+        'prenatal_record_id',
+        'vaccine_record_id',
         'prescription_id',
         'patient_id',
         'user_id',
@@ -54,6 +57,23 @@ class MedicalRecordAddendum extends Model
     public function prescription(): BelongsTo
     {
         return $this->belongsTo(Prescription::class);
+    }
+
+    public function prenatalRecord(): BelongsTo
+    {
+        return $this->belongsTo(PrenatalRecord::class);
+    }
+
+    public function vaccineRecord(): BelongsTo
+    {
+        return $this->belongsTo(VaccineRecord::class);
+    }
+
+    public function encounterDescription(): string
+    {
+        $record = $this->medicalRecord ?? $this->prenatalRecord ?? $this->vaccineRecord ?? $this->prescription?->originRecord();
+
+        return ($record === null ? 'Clinical encounter' : PatientClinicalHistory::service($record).' #'.$record->getKey()).' and Patient #'.$this->patient_id;
     }
 
     public function patient(): BelongsTo

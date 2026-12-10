@@ -59,7 +59,7 @@ class PatientRegistration
     /** @param array<string, array<string, mixed>> $fields
      * @return array<string, mixed>
      */
-    public function fieldRules(string $prefix, array $fields, array $values): array
+    public function fieldRules(string $prefix, array $fields, array $values, bool $required = false): array
     {
         $rules = [];
         foreach ($fields as $key => $field) {
@@ -87,6 +87,9 @@ class PatientRegistration
             }
             if ($key === 'para' && filled($values['gravida'] ?? null)) {
                 $rules[$prefix.'.'.$key][] = 'lte:'.$prefix.'.gravida';
+            }
+            if ($required) {
+                $rules[$prefix.'.'.$key] = ['required', ...array_filter($rules[$prefix.'.'.$key], fn (mixed $rule): bool => $rule !== 'nullable')];
             }
         }
 

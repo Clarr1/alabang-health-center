@@ -6,6 +6,7 @@ use App\Models\MedicalRecord;
 use App\Models\PrenatalRecord;
 use App\Models\Prescription;
 use App\Models\PrescriptionMedication;
+use App\Models\User;
 use App\Models\VaccineRecord;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -14,6 +15,17 @@ use Illuminate\Validation\ValidationException;
 
 class DigitalPrescriptions
 {
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        $attributes = ['prescriptionDecision' => 'prescription decision', 'medications' => 'medications'];
+        foreach (PrescriptionMedication::FIELDS as $field => $label) {
+            $attributes['medications.*.'.$field] = strtolower($label);
+        }
+
+        return $attributes;
+    }
+
     /** @return array<string, array<int, mixed>> */
     public function rules(string $decision, bool $finalizing = true): array
     {
@@ -43,7 +55,8 @@ class DigitalPrescriptions
     public function create(MedicalRecord|PrenatalRecord|VaccineRecord $record, array $medications): Prescription
     {
         Gate::authorize('prescriptions-create');
-        $user = Auth::user();
+        $user = User::whereKey(Auth::id())->lockForUpdate()->firstOrFail();
+        Gate::forUser($user)->authorize('prescriptions-create');
         if (blank($user->fullName()) || in_array($user->fullName(), [$user->email, $user->username], true)) {
             throw ValidationException::withMessages(['prescriptionDecision' => 'Ask an administrator to complete your account full name before prescribing.']);
         }
@@ -54,7 +67,7 @@ class DigitalPrescriptions
             throw ValidationException::withMessages(['queue' => 'The prescription must belong to your patient and assigned clinical visit.']);
         }
         $prescription = $record->digitalPrescription()->create([
-            'doctor_id' => $user->user_id, 'doctor_name' => $user->fullName(),
+            'doctor_id' => $user->user_id, 'doctor_name' => $user->prescriptionName(),
             'prescribed_on' => now('Asia/Manila')->toDateString(),
         ]);
         $prescription->medications()->createMany($medications);

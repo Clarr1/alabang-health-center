@@ -24,6 +24,7 @@ function categoryRegistration(string $category, int $age, ?User $staff = null): 
 {
     return Livewire::actingAs($staff ?? User::factory()->create(['role' => 'Admin']))
         ->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Category')->set('last_name', 'Patient')
         ->set('birthdate', now('Asia/Manila')->subYears($age)->toDateString())
@@ -32,6 +33,7 @@ function categoryRegistration(string $category, int $age, ?User $staff = null): 
 
 it('opens with birthday entry and no category chooser or assessments', function () {
     Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->assertSet('patientCategory', null)
         ->assertDontSee('Continue to child registration')->assertDontSee('Back to categories')
         ->assertSee('id="patient-birthdate"', false)->assertSee('id="patient-first_name"', false)
@@ -40,6 +42,7 @@ it('opens with birthday entry and no category chooser or assessments', function 
 
 it('requires a birthdate instead of a manual category selection', function () {
     $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('first_name', 'Missing')->set('last_name', 'Birthday')->set('address', 'Alabang')
         ->call('savePatient')->assertHasErrors('birthdate');
@@ -65,7 +68,7 @@ it('shows only the assessments for the calculated category', function (string $c
 
 it('registers each category through its steps with shared household and patient record integration', function (string $category, int $age, string $field, string $value) {
     $staff = User::factory()->create(['role' => 'Admin']);
-    $household = Household::factory()->create();
+    $household = Household::factory()->create(registrationHouseholdData());
     $existingMember = PatientInformation::factory()->create(['household_id' => $household->id]);
     $form = categoryRegistration($category, $age, $staff)->assertSet('registrationStep', 1)
         ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 2)
@@ -136,6 +139,7 @@ it('retains shared unsaved details and prunes inapplicable fields when birthday 
 
 it('validates before advancing and prevents the browser from forging step progress', function () {
     $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->call('continueRegistration')->assertHasErrors(['first_name', 'birthdate', 'address'])->assertSet('registrationStep', 1);
     expect(fn () => $form->set('registrationStep', 5))->toThrow(CannotUpdateLockedPropertyException::class);
     $form->call('goToRegistrationStep', 5)->assertStatus(422);
@@ -249,6 +253,7 @@ it('rejects birthdays older than the supported age limit', function (string $com
 it('calculates leap day birthdays and exact category transitions using the Manila date', function (string $today, string $birthdate, int $age, string $category) {
     $this->travelTo(new DateTimeImmutable($today));
     Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('birthdate', $birthdate)->assertSet('age', $age)->assertSet('patientCategory', $category);
 })->with([
     ['2026-02-28 10:00:00 Asia/Manila', '2016-02-29', 9, 'Child'],

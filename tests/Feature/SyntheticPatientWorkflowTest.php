@@ -86,7 +86,8 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
         $patients = collect();
 
         foreach ($roster as $index => [$firstName, $lastName, $age]) {
-            $registration = Livewire::actingAs($staff[$index % 2])->test(PatientInformationForm::class);
+            $registration = Livewire::actingAs($staff[$index % 2])->test(PatientInformationForm::class)
+                ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData());
             if ($index === 0) {
                 $registration->call('savePatient')->assertHasErrors(['first_name', 'last_name', 'birthdate', 'address'])
                     ->assertSee('The first name field is required.');
@@ -293,7 +294,8 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
         Livewire::actingAs($staff[0])->test(QueueDisplay::class)->assertViewHas('stages', fn (array $stages): bool => $stages['vital-signs']['serving'] === [] && $stages['vital-signs']['waiting'] === []
             && $stages['consultation']['serving'] === [] && $stages['consultation']['waiting'] === []);
 
-        Livewire::actingAs($doctors[0])->test(PatientInformationForm::class)->call('savePatient')->assertForbidden();
+        Livewire::actingAs($doctors[0])->test(PatientInformationForm::class)
+            ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())->call('savePatient')->assertForbidden();
         Livewire::actingAs($doctors[0])->test(QueueManagement::class)->call('selectPatient', $patients[0]->patient_id)->assertForbidden();
         Livewire::actingAs($doctors[0])->test(VitalSignsForm::class)->assertForbidden();
         Livewire::actingAs($staff[0])->test(MedicalRecordsForm::class)->assertForbidden();

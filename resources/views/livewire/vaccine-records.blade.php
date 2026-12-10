@@ -5,15 +5,16 @@
             <div><label for="history-dose" class="patient-label">Dose number / age column</label><input id="history-dose" type="search" wire:model.live.debounce.300ms="doseNumber" maxlength="255" class="patient-input w-full" placeholder="e.g. 1, 2, 9 mos."></div>
         </x-slot:filters>
         @foreach ($records as $record)
+            @php($effectiveFormData = $record->effectiveFormData())
             <tr wire:key="vaccine-record-{{ $record->getKey() }}">
                 @include('livewire.partials.clinical-patient-cells')
                 <td class="whitespace-nowrap px-3 py-4">{{ $record->visit_date?->format('M d, Y') ?? 'Not recorded' }}</td>
                 <td class="px-3 py-4">
-                    @forelse ($record->doses as $dose)
-                        <p>{{ $dose->vaccine_name }} &middot; Dose {{ $dose->dose }} &middot; {{ $dose->administered_at?->format('M d, Y') ?? 'Not recorded' }}</p>
+                    @forelse ($effectiveFormData['immunizations'] ?? [] as $dose)
+                        <p>{{ $dose['antigen'] ?? 'Not recorded' }} &middot; Dose {{ $dose['dose'] ?? 'Not recorded' }} &middot; {{ $dose['date'] ?? 'Not recorded' }}</p>
                     @empty
-                        @forelse ($record->form_data['immunizations'] ?? [] as $dose)
-                            <p>{{ $dose['antigen'] ?? 'Not recorded' }} &middot; Dose {{ $dose['dose'] ?? 'Not recorded' }} &middot; {{ $dose['date'] ?? 'Not recorded' }}</p>
+                        @forelse ($record->doses as $dose)
+                            <p>{{ $dose->vaccine_name }} &middot; Dose {{ $dose->dose }} &middot; {{ $dose->administered_at?->format('M d, Y') ?? 'Not recorded' }}</p>
                         @empty
                             Not recorded
                         @endforelse

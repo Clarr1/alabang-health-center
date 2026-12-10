@@ -18,7 +18,7 @@
         @elseif ($field['type'] === 'textarea')
             <textarea id="service-{{ str_replace('.', '-', $path) }}" wire:model="{{ $path }}" @readonly($readOnly) rows="3" maxlength="5000" class="patient-input w-full"></textarea>
         @else
-            <input id="service-{{ str_replace('.', '-', $path) }}" type="{{ $field['type'] === 'decimal' ? 'number' : $field['type'] }}" wire:model="{{ $path }}" @readonly($readOnly)
+            <input id="service-{{ str_replace('.', '-', $path) }}" type="{{ $field['type'] === 'decimal' ? 'number' : $field['type'] }}" wire:model="{{ $path }}" @readonly($readOnly || ($service === 'Pre-Natal' && $path === 'data.fn') || ($service === 'Vaccine' && $path === 'data.family_number'))
                 @if (in_array($field['type'], ['decimal', 'number'], true)) min="0" step="{{ $field['type'] === 'decimal' ? 'any' : '1' }}" @endif
                 @if ($field['type'] === 'text') maxlength="500" @endif class="patient-input w-full">
         @endif

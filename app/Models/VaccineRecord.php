@@ -14,6 +14,8 @@ class VaccineRecord extends Model
     /** @use HasFactory<VaccineRecordFactory> */
     use HasFactory;
 
+    use ServiceRecordAddendums;
+
     protected $fillable = ['patient_id', 'queue_id', 'handled_by', 'visit_date', 'patient_snapshot', 'form_data', 'prescription_decision'];
 
     public function digitalPrescription(): HasOne

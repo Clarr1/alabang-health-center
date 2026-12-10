@@ -4,6 +4,8 @@ use App\Livewire\MedicalRecordDetails;
 use App\Models\AuditLog;
 use App\Models\MedicalRecord;
 use App\Models\MedicalRecordAddendum;
+use App\Models\Prescription;
+use App\Models\PrescriptionMedication;
 use App\Models\Queue;
 use App\Models\User;
 use App\Models\VitalSign;
@@ -355,3 +357,32 @@ it('keeps a vital sign correction pending until its supervising physician approv
     expect($addendum->fresh()->status)->toBe('approved')
         ->and($record->vitalSign->blood_pressure)->toBe('120/80');
 });
+
+it('allows selecting clinical and vital fields after opening a general checkup prescription addendum', function (string $field, string $value, string $original) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    [$record] = completedConsultationForAddendum($doctor);
+    $prescription = Prescription::factory()->create(['medical_record_id' => $record->getKey(), 'doctor_id' => $doctor->getKey()]);
+    $component = Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('openPrescriptionAddendum', $prescription->id);
+    expect($component->instance()->correctionFieldOptions())->toHaveKeys(['diagnosis', 'vital_signs.blood_pressure'])->not->toHaveKey('prescription');
+    $component->set('addendumType', 'correction')->set('correctedField', $field)->set('correctedValue', $value)->set('correctionReason', 'Correcting the encounter entry')
+        ->call('saveAddendum')->assertHasNoErrors();
+    $addendum = $record->addendums()->sole();
+    expect($addendum->original_value)->toBe($original)->and($addendum->prescription_id)->toBeNull()
+        ->and($prescription->addendums()->count())->toBe(0);
+})->with([['diagnosis', 'Corrected assessment', 'Original assessment'], ['vital_signs.blood_pressure', '118/78', '120/80']]);
+
+it('rejects prescription correction fields from the main general checkup addendum', function (string $field) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    [$record] = completedConsultationForAddendum($doctor);
+    $prescription = Prescription::factory()->create(['medical_record_id' => $record->getKey(), 'doctor_id' => $doctor->getKey()]);
+    $medication = PrescriptionMedication::factory()->create(['prescription_id' => $prescription->id]);
+    $original = $medication->fresh()->getAttributes();
+    Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $record->patient])
+        ->call('openAddendum', $record->getKey())->set('addendumType', 'correction')
+        ->assertDontSee('value="prescription"', false)->assertDontSee('Edit Prescription Correction')
+        ->set('correctedField', $field)->set('correctedValue', 'Forged prescription correction')->set('correctionReason', 'Attempted correction')
+        ->call('saveAddendum')->assertHasErrors('correctedField');
+    expect($prescription->addendums()->count())->toBe(0)->and($record->addendums()->count())->toBe(0)
+        ->and($medication->fresh()->getAttributes())->toBe($original);
+})->with(['prescription', 'prescription.medications', 'prescription.dosage', 'prescription.quantity', 'prescription.refills', 'medications.0.instructions']);

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -38,7 +39,7 @@ class User extends Authenticatable
         });
     }
 
-    protected $attributes = ['is_active' => true];
+    protected $attributes = ['is_active' => true, 'professional_status' => 'unverified', 'professional_revision' => 0];
 
     protected $primaryKey = 'user_id';
 
@@ -53,6 +54,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'professional_revision' => 'integer',
+            'professional_reviewed_at' => 'datetime',
         ];
     }
 
@@ -73,6 +76,31 @@ class User extends Authenticatable
     public function recordedVitalSigns(): HasMany
     {
         return $this->hasMany(VitalSign::class, 'recorded_by', 'user_id');
+    }
+
+    public function professionalReviewer(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'professional_reviewed_by', 'user_id');
+    }
+
+    public function prescriptionName(): string
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', $this->fullName()));
+        if ($this->role !== 'Doctor' || $this->professional_status !== 'approved') {
+            return $name;
+        }
+
+        $title = trim($this->professional_title ?? '');
+        $credentials = trim($this->professional_credentials ?? '', " ,\t\n\r\0\x0B");
+        if ($title !== '') {
+            $name = preg_replace('/^(?:'.preg_quote($title, '/').'\s+)+/iu', '', $name);
+        }
+        if ($credentials !== '') {
+            $credentialPatterns = array_map(fn (string $credential): string => preg_quote(trim($credential), '/'), explode(',', $credentials));
+            $name = preg_replace('/(?:,?\s+(?:'.implode('|', $credentialPatterns).'))+$/iu', '', $name);
+        }
+
+        return trim(($title !== '' ? $title.' ' : '').trim($name, ' ,')).($credentials !== '' ? ', '.$credentials : '');
     }
 
     public function responsibleFollowUps(): HasMany

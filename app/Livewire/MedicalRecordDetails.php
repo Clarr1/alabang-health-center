@@ -12,12 +12,17 @@ use App\Models\VaccineRecord;
 use App\Services\AuditLogger;
 use App\Services\PatientClinicalHistory;
 use App\Services\PatientRegistration;
+use App\Services\PatientServiceForms;
+use App\Services\PatientServiceVisits;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -50,15 +55,70 @@ class MedicalRecordDetails extends Component
     #[Locked]
     public ?int $addendumPrescriptionId = null;
 
+    #[Locked]
+    public ?int $addendumServiceRecordId = null;
+
+    #[Locked]
+    public string $addendumService = '';
+
+    public function openServiceAddendum(string $service, int $recordId): void
+    {
+        Gate::authorize('medical-record-addendum-create');
+        $this->contextPatient();
+        $record = PatientServiceVisits::recordClass($service)::where('patient_id', $this->patientId)->find($recordId);
+        abort_if($record === null, 404);
+        $this->assertAddendumEncounter($record);
+        $this->closeAddendum();
+        $this->addendumService = $service;
+        $this->addendumServiceRecordId = $recordId;
+        $this->addendumPrescriptionId = $record->digitalPrescription?->id;
+    }
+
+    private function assertAddendumEncounter(MedicalRecord|PrenatalRecord|VaccineRecord $record): void
+    {
+        Gate::authorize('medical-records-view');
+        $this->contextPatient();
+        abort_unless((int) $record->patient_id === $this->patientId, 404);
+        abort_unless($record->queue?->status === 'Completed'
+            && (int) $record->queue->patient_id === $this->patientId
+            && $record->queue->service === PatientClinicalHistory::service($record), 422, 'Only completed matching clinical encounters can receive addendums.');
+    }
+
+    private function serviceAddendumRecord(): PrenatalRecord|VaccineRecord
+    {
+        return PatientServiceVisits::recordClass($this->addendumService)::where('patient_id', $this->patientId)->findOrFail($this->addendumServiceRecordId);
+    }
+
     public function openPrescriptionAddendum(int $prescriptionId): void
     {
         Gate::authorize('medical-record-addendum-create');
         $prescription = $this->patientPrescription($prescriptionId);
-        abort_unless($prescription->originRecord()?->queue?->status === 'Completed', 422);
-        $this->closeAddendum();
+        $record = $prescription->originRecord();
+        $this->assertAddendumEncounter($record);
+        if ($record instanceof MedicalRecord) {
+            $this->openAddendum($record->getKey());
+        } else {
+            $this->openServiceAddendum(PatientClinicalHistory::service($record), $record->getKey());
+        }
         $this->addendumPrescriptionId = $prescriptionId;
-        $this->addendumType = 'correction';
+        $this->addendumType = 'supplementary';
         $this->correctedField = 'prescription';
+    }
+
+    public function updatedCorrectedField(): void
+    {
+        Gate::authorize('medical-record-addendum-create');
+        $this->resetValidation('correctedValue');
+        $this->correctedValue = '';
+    }
+
+    public function updatedAddendumType(): void
+    {
+        Gate::authorize('medical-record-addendum-create');
+        if ($this->addendumType === 'correction' && ! isset($this->correctionFieldOptions()[$this->correctedField])) {
+            $this->reset('correctedField', 'correctedValue');
+            $this->resetValidation('correctedField');
+        }
     }
 
     private function patientPrescription(int $prescriptionId): Prescription
@@ -113,12 +173,17 @@ class MedicalRecordDetails extends Component
         if ($familyHouseholdId !== null) {
             app(PatientRegistration::class)->audit($patient, 'family-member-record-accessed', ['household_id' => $familyHouseholdId], $familyHouseholdId);
         }
+        if (request()->filled('addendumService') && request()->filled('addendumRecord')) {
+            $this->openServiceAddendum((string) request()->query('addendumService'), (int) request()->query('addendumRecord'));
+        }
     }
 
     public function openAddendum(int $medicalRecordId): void
     {
         Gate::authorize('medical-record-addendum-create');
         $this->addendumPrescriptionId = null;
+        $this->addendumServiceRecordId = null;
+        $this->addendumService = '';
 
         $record = MedicalRecord::query()
             ->with('queue')
@@ -126,14 +191,13 @@ class MedicalRecordDetails extends Component
             ->where('patient_id', $this->patientId)
             ->firstOrFail();
 
-        if ($record->queue?->status !== 'Completed') {
-            abort(422, 'Only completed general check-ups can receive addendums.');
-        }
+        $this->assertAddendumEncounter($record);
 
         $this->resetValidation();
         $this->reset('addendumReason', 'otherAddendumReason', 'addendumContent', 'addendumSuccessMessage', 'addendumType', 'correctedField', 'correctedValue', 'correctionReason', 'approvalRequired', 'supervisingPhysicianId');
         $this->addendumType = 'supplementary';
         $this->addendumMedicalRecordId = $record->medical_record_id;
+        $this->addendumPrescriptionId = $record->digitalPrescription?->id;
     }
 
     public function closeAddendum(): void
@@ -142,6 +206,8 @@ class MedicalRecordDetails extends Component
         $this->resetValidation();
         $this->addendumMedicalRecordId = null;
         $this->addendumPrescriptionId = null;
+        $this->addendumServiceRecordId = null;
+        $this->addendumService = '';
         $this->reset('addendumReason', 'otherAddendumReason', 'addendumContent', 'savingAddendum', 'addendumType', 'correctedField', 'correctedValue', 'correctionReason', 'approvalRequired', 'supervisingPhysicianId');
     }
 
@@ -165,12 +231,15 @@ class MedicalRecordDetails extends Component
                 'otherAddendumReason' => ['required_if:addendumReason,Other', 'nullable', 'string', 'max:255'],
                 'addendumContent' => ['required', 'string', 'max:10000'],
             ]);
+            if ($this->addendumServiceRecordId !== null) {
+                $this->validate(['correctedField' => ['required', Rule::in(['encounter', ...array_keys($this->supplementaryFieldOptions())])]]);
+            }
         } else {
             $this->validate([
                 'correctedField' => ['required', 'string', Rule::in(array_keys($this->correctionFieldOptions()))],
                 'correctedValue' => [Rule::requiredIf($this->correctedField !== 'symptoms'), 'nullable', 'string', 'max:10000'],
                 'correctionReason' => ['required', 'string', 'min:3', 'max:1000'],
-                'supervisingPhysicianId' => ['nullable', 'integer', 'exists:users,user_id'],
+                'supervisingPhysicianId' => ['nullable', 'integer', Rule::exists('users', 'user_id')->where('role', 'Doctor')->where('is_active', true)],
             ]);
 
             if (str_starts_with($this->correctedField, 'vital_signs.')) {
@@ -201,9 +270,34 @@ class MedicalRecordDetails extends Component
             }
         }
 
-        if ($this->addendumMedicalRecordId === null && $this->addendumPrescriptionId === null) {
+        if ($this->addendumServiceRecordId !== null && str_starts_with($this->correctedField, 'form_data.') && $this->addendumType === 'correction') {
+            $record = $this->serviceAddendumRecord();
+            $data = $record->effectiveFormData();
+            $path = substr($this->correctedField, 10);
+            $value = is_array(data_get($data, $path)) ? json_decode($this->correctedValue, true) : $this->correctedValue;
+            data_set($data, $path, $value);
+            $rules = array_filter(PatientServiceForms::rules($this->addendumService),
+                fn (string $key): bool => Str::is($key, 'data.'.$path) || $key === 'data.'.$path.'.*', ARRAY_FILTER_USE_KEY);
+            $validator = Validator::make(['data' => $data], $rules);
+            if ($validator->fails()) {
+                $this->addError('correctedValue', $validator->errors()->first());
+
+                return;
+            }
+            if ($record instanceof VaccineRecord && str_starts_with($path, 'immunizations.')) {
+                try {
+                    PatientServiceForms::validateImmunizations($data['immunizations'], $record->queue);
+                } catch (ValidationException $exception) {
+                    $this->addError('correctedValue', collect($exception->errors())->flatten()->first());
+
+                    return;
+                }
+            }
+        }
+
+        if ($this->addendumMedicalRecordId === null && $this->addendumPrescriptionId === null && $this->addendumServiceRecordId === null) {
             $this->addendumContent = trim($this->addendumContent);
-            $this->addError('addendumContent', 'Select a general check-up before saving an addendum.');
+            $this->addError('addendumContent', 'Select a clinical encounter before saving an addendum.');
 
             return;
         }
@@ -212,25 +306,24 @@ class MedicalRecordDetails extends Component
 
         try {
             DB::transaction(function (): void {
-                $prescription = $this->addendumPrescriptionId === null ? null : $this->patientPrescription($this->addendumPrescriptionId);
-                $record = $prescription?->originRecord() ?? MedicalRecord::query()
+                $prescription = $this->addendumType === 'supplementary' && $this->addendumPrescriptionId !== null && $this->correctedField === 'prescription'
+                    ? $this->patientPrescription($this->addendumPrescriptionId) : null;
+                $record = $prescription?->originRecord() ?? ($this->addendumServiceRecordId !== null ? $this->serviceAddendumRecord() : MedicalRecord::query()
                     ->with('queue')
                     ->whereKey($this->addendumMedicalRecordId)
                     ->where('patient_id', $this->patientId)
-                    ->firstOrFail();
+                    ->firstOrFail());
 
-                if ($record->queue?->status !== 'Completed') {
-                    abort(422, 'Only completed general check-ups can receive addendums.');
-                }
+                $record->setRelation('queue', $record->queue()->lockForUpdate()->firstOrFail());
+                $this->assertAddendumEncounter($record);
 
                 $originalValue = null;
-                $fieldLabel = null;
+                $fieldLabel = $this->addendumServiceRecordId !== null
+                    ? ($this->correctedField === 'encounter' ? $this->addendumService.' encounter' : ($this->supplementaryFieldOptions()[$this->correctedField] ?? null)) : null;
                 $status = 'approved';
 
                 if ($this->addendumType === 'correction') {
-                    [$fieldLabel, $originalValue] = $prescription === null
-                        ? $this->correctionFieldValue($record, $this->correctedField)
-                        : ['Prescription', $prescription->recordSummary()];
+                    [$fieldLabel, $originalValue] = $this->correctionFieldValue($record, $this->correctedField);
                     if ($fieldLabel === null) {
                         abort(422, 'The selected field cannot be corrected.');
                     }
@@ -238,7 +331,9 @@ class MedicalRecordDetails extends Component
                 }
 
                 $addendum = MedicalRecordAddendum::create([
-                    'medical_record_id' => $prescription === null ? $record->medical_record_id : null,
+                    'medical_record_id' => $prescription === null && $record instanceof MedicalRecord ? $record->getKey() : null,
+                    'prenatal_record_id' => $prescription === null && $record instanceof PrenatalRecord ? $record->getKey() : null,
+                    'vaccine_record_id' => $prescription === null && $record instanceof VaccineRecord ? $record->getKey() : null,
                     'prescription_id' => $prescription?->id,
                     'patient_id' => $record->patient_id,
                     'user_id' => auth()->id(),
@@ -252,12 +347,12 @@ class MedicalRecordDetails extends Component
                     'content' => $this->addendumType === 'supplementary'
                         ? trim($this->addendumContent)
                         : trim($this->correctionReason),
-                    'corrected_field' => $this->addendumType === 'correction' ? $this->correctedField : null,
+                    'corrected_field' => $this->addendumType === 'correction' || $this->addendumServiceRecordId !== null ? $this->correctedField : null,
                     'corrected_field_label' => $fieldLabel,
                     'original_value' => $this->addendumType === 'correction' ? $this->serializedCorrectionValue($originalValue) : null,
                     'corrected_value' => $this->addendumType === 'correction' ? trim($this->correctedValue) : null,
                     'status' => $status,
-                    'supervising_physician_id' => $this->approvalRequired ? $this->supervisingPhysicianId : null,
+                    'supervising_physician_id' => $this->addendumType === 'correction' && $this->approvalRequired ? $this->supervisingPhysicianId : null,
                     'approved_by' => $status === 'approved' ? auth()->id() : null,
                     'approved_at' => $status === 'approved' ? now() : null,
                     'created_at' => now(),
@@ -269,6 +364,8 @@ class MedicalRecordDetails extends Component
             $this->addendumSuccessMessage = 'Addendum saved successfully.';
             $this->addendumMedicalRecordId = null;
             $this->addendumPrescriptionId = null;
+            $this->addendumServiceRecordId = null;
+            $this->addendumService = '';
             $this->reset('addendumReason', 'otherAddendumReason', 'addendumContent', 'addendumType', 'correctedField', 'correctedValue', 'correctionReason', 'approvalRequired', 'supervisingPhysicianId');
             $this->addendumType = 'supplementary';
         } finally {
@@ -279,18 +376,13 @@ class MedicalRecordDetails extends Component
     /** @return array<string, string> */
     public function correctionFieldOptions(): array
     {
-        if ($this->addendumPrescriptionId !== null) {
-            return ['prescription' => 'Prescription'];
-        }
-
-        return [
+        $options = [
             'diagnosis' => 'Assessment / Diagnosis',
             'chief_complaint' => 'Chief Complaint',
             'symptoms' => 'Symptoms',
             'consultation_notes' => 'General Check-up Notes',
             'assessment_notes' => 'Assessment Notes',
             'treatment' => 'Treatment Plan',
-            'prescription' => 'Prescription',
             'physical_examination' => 'Physical Examination',
             'vital_signs.blood_pressure' => 'Vital Signs: Blood Pressure (mmHg)',
             'vital_signs.temperature' => 'Vital Signs: Temperature (°C)',
@@ -304,6 +396,36 @@ class MedicalRecordDetails extends Component
             'vital_signs.nutritional_status' => 'Vital Signs: Nutritional Status',
             'vital_signs.nutrition_assessment_method' => 'Vital Signs: Nutrition Assessment Method',
         ];
+        if ($this->addendumServiceRecordId === null) {
+            return $options;
+        }
+        $options = array_filter($options, fn (string $key): bool => str_starts_with($key, 'vital_signs.'), ARRAY_FILTER_USE_KEY);
+        $record = $this->serviceAddendumRecord();
+        foreach (PatientServiceForms::sections($this->addendumService) as $section => $fields) {
+            foreach ($fields as $key => $field) {
+                $options['form_data.'.$key] = $this->addendumService.': '.$section.' / '.$field['label'];
+            }
+        }
+        foreach (PatientServiceForms::repeatingSections($this->addendumService) as $key => $section) {
+            foreach ($record->form_data[$key] ?? [] as $index => $row) {
+                foreach ($section['fields'] as $field => $definition) {
+                    $options['form_data.'.$key.'.'.$index.'.'.$field] = $section['label'].' #'.($index + 1).': '.$definition['label'];
+                }
+            }
+        }
+
+        return $options;
+    }
+
+    /** @return array<string, string> */
+    public function supplementaryFieldOptions(): array
+    {
+        $options = $this->correctionFieldOptions();
+        if ($this->addendumPrescriptionId !== null) {
+            $options['prescription'] = 'Digital Prescription';
+        }
+
+        return $options;
     }
 
     /** @return array{0: ?string, 1: mixed} */
@@ -314,20 +436,20 @@ class MedicalRecordDetails extends Component
             return [null, null];
         }
 
-        if ($this->addendumPrescriptionId !== null) {
-            return ['Prescription', $this->patientPrescription($this->addendumPrescriptionId)->recordSummary()];
-        }
-
         if (str_starts_with($field, 'vital_signs.')) {
             $vitalSign = $record->vitalSign()->where('patient_id', $record->patient_id)->first();
-            if ($vitalSign === null) {
+            if ($vitalSign === null || ($record->queue_id !== null && (int) $vitalSign->queue_id !== (int) $record->queue_id)) {
                 return [null, null];
             }
 
             return [$options[$field], $vitalSign->getAttribute(substr($field, strlen('vital_signs.')))];
         }
 
-        $medicalFields = ['diagnosis', 'chief_complaint', 'consultation_notes', 'assessment_notes', 'treatment', 'prescription', 'physical_examination'];
+        if (! $record instanceof MedicalRecord && str_starts_with($field, 'form_data.')) {
+            return [$options[$field], data_get($record->form_data, substr($field, 10))];
+        }
+
+        $medicalFields = ['diagnosis', 'chief_complaint', 'consultation_notes', 'assessment_notes', 'treatment', 'physical_examination'];
         if (in_array($field, $medicalFields, true)) {
             $value = $record->getAttribute($field);
 
@@ -354,9 +476,21 @@ class MedicalRecordDetails extends Component
 
     public function approveCorrection(int $addendumId): void
     {
-        Gate::authorize('medical-record-addendum-approve');
+        $this->reviewCorrection($addendumId, 'approved');
+    }
 
-        DB::transaction(function () use ($addendumId): void {
+    public function rejectCorrection(int $addendumId): void
+    {
+        $this->reviewCorrection($addendumId, 'rejected');
+    }
+
+    private function reviewCorrection(int $addendumId, string $status): void
+    {
+        Gate::authorize('medical-record-addendum-approve');
+        Gate::authorize('medical-records-view');
+        $this->contextPatient();
+
+        DB::transaction(function () use ($addendumId, $status): void {
             $addendum = MedicalRecordAddendum::query()
                 ->whereKey($addendumId)
                 ->where('patient_id', $this->patientId)
@@ -372,13 +506,13 @@ class MedicalRecordDetails extends Component
 
             $addendum->approved_by = auth()->id();
             $addendum->approved_at = now();
-            $addendum->status = 'approved';
+            $addendum->status = $status;
             $addendum->saveQuietly();
 
             app(AuditLogger::class)->recordApproval($addendum);
         });
 
-        $this->addendumSuccessMessage = 'Correction approved successfully.';
+        $this->addendumSuccessMessage = 'Correction '.$status.' successfully.';
     }
 
     public function render(): View
@@ -420,7 +554,15 @@ class MedicalRecordDetails extends Component
             }
         }
 
+        $selectedAddendumRecord = $this->addendumServiceRecordId !== null ? $this->serviceAddendumRecord()
+            : ($this->addendumPrescriptionId !== null ? $this->patientPrescription($this->addendumPrescriptionId)->originRecord()
+                : ($this->addendumMedicalRecordId !== null ? $patient->medicalRecords->firstWhere('medical_record_id', $this->addendumMedicalRecordId) : null));
+        if ($selectedAddendumRecord instanceof PrenatalRecord || $selectedAddendumRecord instanceof VaccineRecord) {
+            $history->loadService($selectedAddendumRecord);
+        }
+
         return view('livewire.medical-record-details', [
+            'selectedAddendumRecord' => $selectedAddendumRecord,
             'encounters' => $encounters,
             'visibleEncounters' => $visibleEncounters,
             'patient' => $patient,

@@ -40,9 +40,10 @@ it('saves birthdates without persisting calculated ages in registration and edit
     $patient = $component === EditPatient::class ? PatientInformation::factory()->create() : null;
     $form = Livewire::actingAs(User::factory()->create())
         ->test($component, $patient === null ? [] : ['patient' => $patient])
+        ->set('householdMode', $component === PatientInformationForm::class ? 'new' : 'none')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('first_name', 'Birthday')->set('last_name', 'Patient')->set('birthdate', '2006-11-17')
         ->set('address', 'Alabang')->set('contact_number', '09171234567')
-        ->set('emergency_contact', 'Maria Santos, relative, 09171234568')
+        ->set('emergency_contact_first_name', 'Maria')->set('emergency_contact_last_name', 'Santos')
         ->assertSet('age', 19)->assertDontSee('wire:model="age"', false)->assertDontSee('wire:model.defer="age"', false)
         ->call($patient === null ? 'savePatient' : 'saveChanges')->assertHasNoErrors();
     $saved = $patient?->fresh() ?? PatientInformation::findOrFail($form->get('registeredPatientId'));

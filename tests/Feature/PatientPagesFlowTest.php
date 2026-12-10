@@ -14,6 +14,7 @@ it('saves patient information on one page and vital signs on the next page', fun
 
     $form = Livewire::actingAs($user)
         ->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('first_name', 'Anna')
         ->set('middle_name', 'Marie')
         ->set('last_name', 'Dela Cruz')
@@ -21,7 +22,7 @@ it('saves patient information on one page and vital signs on the next page', fun
         ->set('sex', 'Female')
         ->set('address', 'Sample Street 101')
         ->set('contact_number', '09170001111')
-        ->set('emergency_contact', 'Jose Dela Cruz')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Dela Cruz')
         ->set('registration_date', '2026-09-23')
         ->call('savePatient')
         ->assertHasNoErrors()
@@ -36,7 +37,7 @@ it('saves patient information on one page and vital signs on the next page', fun
         ->assertSet('sex', 'Male')
         ->assertSet('address', '')
         ->assertSet('contact_number', '')
-        ->assertSet('emergency_contact', '')
+        ->assertSet('emergency_contact_first_name', '')->assertSet('emergency_contact_last_name', '')
         ->assertSet('registration_date', now('Asia/Manila')->toDateString())
         ->assertSee('Patient registered successfully.')
         ->assertDontSee('wire:model="status"', false)
@@ -115,6 +116,7 @@ it('searches for a patient and associates vital signs with the selected patient'
 it('preserves patient details when registration validation fails', function () {
     Livewire::actingAs(User::factory()->create())
         ->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('first_name', 'Anna')
         ->set('sex', 'Female')
         ->set('contact_number', '09170001111')
@@ -133,6 +135,7 @@ it('calculates patient age from birthdate using the Manila day', function (strin
     $this->travelTo(new DateTimeImmutable('2026-10-28 16:15:00 UTC'));
 
     Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('birthdate', $birthdate)->assertSet('age', $expectedAge);
 })->with([
     'birthday today in Manila' => ['2000-10-29', 26],
@@ -144,13 +147,14 @@ it('calculates patient age from birthdate using the Manila day', function (strin
 
 it('validates and reviews registration details without creating a patient until submitted', function () {
     $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->call('reviewDetails')->assertHasErrors(['first_name', 'last_name', 'birthdate', 'address'])
         ->assertSet('showReview', false)
         ->set('first_name', 'ReviewAnna')->set('last_name', 'ReviewSantos')->set('birthdate', '1995-02-14')
-        ->set('address', 'Alabang, Muntinlupa City')->set('emergency_contact', 'Jose, spouse, 09170001111')
+        ->set('address', 'Alabang, Muntinlupa City')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('contact_number', '09170001111')
         ->call('reviewDetails')->assertHasNoErrors()->assertSet('showReview', true)
-        ->assertSee('Review patient details')->assertSee('ReviewAnna')->assertSee('Jose, spouse, 09170001111');
+        ->assertSee('Review patient details')->assertSee('ReviewAnna')->assertSee('Jose')->assertSee('Santos');
 
     expect(PatientInformation::count())->toBe(0);
     $form->call('returnToDetails')->assertSet('showReview', false)->assertSet('first_name', 'ReviewAnna')
@@ -163,6 +167,7 @@ it('shows advisory existing-patient matches by first name last name and birthdat
     $existing = PatientInformation::factory()->create(['first_name' => 'Maria', 'last_name' => 'Santos', 'birthdate' => '1992-05-14']);
     PatientInformation::factory()->create(['first_name' => 'Maria', 'last_name' => 'Santos', 'birthdate' => '1993-05-14']);
     $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('first_name', ' maria ')->set('last_name', 'SANTOS')->set('birthdate', '1992-05-14')
         ->assertSee('Possible existing patient records');
 
@@ -174,8 +179,9 @@ it('shows advisory existing-patient matches by first name last name and birthdat
 
 it('starts another registration only after explicitly leaving the generated ID screen', function () {
     $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('first_name', 'First')->set('last_name', 'Patient')->set('birthdate', '1995-02-14')
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('address', 'Alabang')->call('savePatient')->assertHasNoErrors();
     $firstPatientId = PatientInformation::sole()->patient_id;
     $form->assertSet('registeredPatientId', $firstPatientId)
@@ -184,21 +190,24 @@ it('starts another registration only after explicitly leaving the generated ID s
         ->assertSee('Patient Registration')->assertDontSee('Printable healthcare ID')
         ->assertSet('first_name', '')->assertSet('showReview', false)
         ->call('savePatient')->assertHasErrors(['first_name', 'last_name', 'birthdate', 'address'])
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('first_name', 'Second')->set('last_name', 'Patient')->set('birthdate', '2000-01-01')
-        ->set('contact_number', '09171234567')->set('emergency_contact', 'Jose Santos, relative, 09171234568')
+        ->set('contact_number', '09171234567')->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('address', 'Alabang')->call('savePatient')->assertHasNoErrors();
     expect(PatientInformation::count())->toBe(2)->and(Queue::count())->toBe(0);
     expect($form->get('registeredPatientId'))->not->toBe($firstPatientId);
 });
 
 it('prevents changing the registered patient ID from the client', function () {
-    $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class);
+    $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData());
     expect(fn () => $form->set('registeredPatientId', 999))
         ->toThrow(CannotUpdateLockedPropertyException::class);
 });
 
 it('does not expose a generated ID or save a patient when registration is unauthorized', function () {
     Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))
-        ->test(PatientInformationForm::class)->call('savePatient')->assertForbidden();
+        ->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())->call('savePatient')->assertForbidden();
     expect(PatientInformation::count())->toBe(0);
 });

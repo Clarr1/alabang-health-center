@@ -3,6 +3,7 @@
 use App\Livewire\PatientServiceQueue;
 use App\Livewire\QueueDashboard;
 use App\Livewire\QueueDisplay;
+use App\Models\Household;
 use App\Models\ImmunizationDose;
 use App\Models\PatientInformation;
 use App\Models\PrenatalRecord;
@@ -13,6 +14,7 @@ use App\Models\VitalSign;
 use App\Services\PatientServiceForms;
 use App\Services\PatientServiceVisits;
 use App\Services\QueueWorkflow;
+use Database\Factories\VitalSignFactory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -246,3 +248,65 @@ it('saves new vaccine visits without the removed maternal fields while preservin
     expect($previous->fresh()->form_data)->toBe($legacyData)
         ->and($queue->vaccineRecord->form_data)->not->toHaveKey('gravida');
 });
+
+it('loads family numbers from the selected patient and clears them when switching to a patient without a household', function (string $service) {
+    $familyNumberField = $service === 'Pre-Natal' ? 'fn' : 'family_number';
+    $recordClass = PatientServiceVisits::recordClass($service);
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $firstHousehold = Household::factory()->create();
+    $secondHousehold = Household::factory()->create();
+    $patients = [
+        PatientInformation::factory()->create(['household_id' => $firstHousehold->getKey()]),
+        PatientInformation::factory()->create(['household_id' => $secondHousehold->getKey()]),
+        PatientInformation::factory()->create(['household_id' => null]),
+    ];
+    $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => $service]);
+    foreach ($patients as $patient) {
+        $queue = Queue::factory()->create(['patient_id' => $patient->getKey(), 'service' => $service, 'status' => 'Ready for Consultation']);
+        VitalSignFactory::new()->create(['queue_id' => $queue->getKey(), 'patient_id' => $patient->getKey()]);
+        $previousQueue = Queue::factory()->create(['patient_id' => $patient->getKey(), 'service' => $service, 'status' => 'Completed']);
+        $recordClass::factory()->create(['queue_id' => $previousQueue->getKey(), 'form_data' => array_replace(PatientServiceForms::emptyData($service), [$familyNumberField => 'Stale carried-forward number'])]);
+        $component->set('search', (string) $patient->getKey())->call('openVisit', $queue->getKey())->assertHasNoErrors()
+            ->assertSet('patientId', $patient->getKey())->assertSet('data.'.$familyNumberField, $patient->household?->family_number ?? '');
+        $document = new DOMDocument;
+        @$document->loadHTML($component->html());
+        expect($document->getElementById('service-data-'.$familyNumberField)->hasAttribute('readonly'))->toBeTrue()
+            ->and($document->getElementById($service === 'Pre-Natal' ? 'service-data-lmp' : 'service-data-epi_number')->hasAttribute('readonly'))->toBeFalse();
+        $component->call('closeVisit')->assertSet('data', []);
+    }
+})->with(['Pre-Natal', 'Vaccine']);
+
+it('saves the household family number for service visits despite tampered form input without modifying patient registration', function (bool $hasHousehold, string $service) {
+    $familyNumberField = $service === 'Pre-Natal' ? 'fn' : 'family_number';
+    $clinicalField = $service === 'Pre-Natal' ? 'remarks' : 'mother_name';
+    $recordClass = PatientServiceVisits::recordClass($service);
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $household = $hasHousehold ? Household::factory()->create() : null;
+    $patient = PatientInformation::factory()->create(['household_id' => $household?->getKey()]);
+    $patientBefore = $patient->fresh()->getAttributes();
+    $householdBefore = $household?->fresh()->getAttributes();
+    $queue = Queue::factory()->create(['patient_id' => $patient->getKey(), 'service' => $service, 'status' => 'Ready for Consultation']);
+    VitalSignFactory::new()->create(['queue_id' => $queue->getKey(), 'patient_id' => $patient->getKey()]);
+    $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => $service])
+        ->call('openVisit', $queue->getKey())->set('data.'.$familyNumberField, 'Forged family number')->set('data.'.$clinicalField, 'Routine visit')
+        ->call('saveVisit')->assertHasNoErrors()->assertSet('data.'.$familyNumberField, $household?->family_number ?? '');
+    $record = $recordClass::where('patient_id', $patient->getKey())->sole();
+    expect($record->form_data[$familyNumberField])->toBe($household?->family_number ?? '')
+        ->and($record->form_data[$clinicalField])->toBe('Routine visit')->and($record->patient_id)->toBe($patient->getKey())
+        ->and($patient->fresh()->getAttributes())->toBe($patientBefore)->and($household?->fresh()->getAttributes())->toBe($householdBefore)
+        ->and(Household::count())->toBe($hasHousehold ? 1 : 0);
+    $component->call('closeVisit')->call('openVisit', $queue->getKey())->assertSet('readOnly', true)
+        ->assertSet('data.'.$familyNumberField, $household?->family_number ?? '');
+})->with([true, false])->with(['Pre-Natal', 'Vaccine']);
+
+it('displays the patients household family number when reopening older service forms without rewriting historical records', function (string $savedFamilyNumber, string $service) {
+    $familyNumberField = $service === 'Pre-Natal' ? 'fn' : 'family_number';
+    $recordClass = PatientServiceVisits::recordClass($service);
+    $record = $recordClass::factory()->create(['form_data' => array_replace(PatientServiceForms::emptyData($service), [$familyNumberField => $savedFamilyNumber])]);
+    $household = Household::factory()->create();
+    $record->patient->update(['household_id' => $household->getKey()]);
+    $before = $record->fresh()->getAttributes();
+    Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))->test(PatientServiceQueue::class, ['service' => $service])
+        ->set('showHistory', true)->call('openVisit', $record->queue_id)->assertSet('readOnly', true)->assertSet('data.'.$familyNumberField, $household->family_number);
+    expect($record->fresh()->getAttributes())->toBe($before);
+})->with(['', 'Older family number'])->with(['Pre-Natal', 'Vaccine']);

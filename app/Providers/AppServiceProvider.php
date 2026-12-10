@@ -41,6 +41,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('follow-ups-manage', fn (User $user): bool => $user->is_active && $user->hasAuthorizedRole());
         Gate::define('doctor-schedule-view', fn (User $user): bool => $user->is_active && $user->hasAuthorizedRole());
         Gate::define('manage-accounts', fn (User $user): bool => $user->is_active && $user->role === 'Admin');
+        Gate::define('professional-information-manage', fn (User $user): bool => $user->is_active && $user->role === 'Doctor');
         Gate::define('medical-records-view', fn (User $user): bool => $user->is_active && in_array($user->role, ['Admin', 'Doctor'], true));
         Gate::define('prescriptions-create', fn (User $user): bool => $user->is_active && $user->role === 'Doctor');
         Gate::define('medical-record-addendum-create', fn (User $user): bool => $user->is_active && $user->role === 'Doctor');

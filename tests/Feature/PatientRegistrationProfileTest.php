@@ -20,6 +20,7 @@ use Livewire\Livewire;
 function newRegistrationForProfile(?User $user = null): Testable
 {
     return Livewire::actingAs($user ?? User::factory()->create())->test(PatientInformationForm::class)
+        ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('contact_number', '09171234567')
         ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
         ->set('emergency_contact_middle_initial', 'r')
@@ -54,7 +55,7 @@ it('creates and edits structured emergency contact details', function () {
 it('registers an individual with optional information and a generated family number', function () {
     $staff = User::factory()->create();
     $form = newRegistrationForProfile($staff)->set('householdMode', 'new')
-        ->set('householdData', ['label' => 'Lopez Family', 'address' => 'Shared address', 'family_count' => 2, 'average_income' => '12500.50', 'water_source' => 'Communal Faucet'])
+        ->set('householdData', registrationHouseholdData(['label' => 'Lopez Family', 'address' => 'Shared address', 'family_count' => 2, 'average_income' => '12500.50', 'water_source' => 'Communal Faucet']))
         ->set('householdRelationship', 'Mother')->set('profile.civil_status', 'Married')
         ->set('profile.four_ps', 'Yes')->set('profile.four_ps_number', '4PS-1')->set('profile.preparer_designation', 'Health worker')
         ->call('reviewDetails')->assertHasNoErrors()->assertSet('showReview', true)
@@ -71,7 +72,7 @@ it('registers an individual with optional information and a generated family num
 });
 
 it('shares households while retaining distinct patient identifiers and medical relationships', function () {
-    $household = Household::factory()->create();
+    $household = Household::factory()->create(registrationHouseholdData());
     $first = PatientInformation::factory()->create(['household_id' => $household->id]);
     newRegistrationForProfile()->set('householdMode', 'existing')->set('householdSearch', $household->family_number)->assertSee($household->label)
         ->call('selectHousehold', $household->id)->set('householdRelationship', 'Child')
@@ -207,7 +208,7 @@ it('preserves saved reproductive assessments in history when a birthday correcti
 
 it('validates dates email income and numeric profile details', function (string $field, mixed $value, string $error) {
     $form = newRegistrationForProfile(User::factory()->create(['role' => 'Admin']))
-        ->set('householdMode', 'new')->set('householdData', ['label' => 'Family', 'address' => 'Address'])
+        ->set('householdMode', 'new')->set('householdData', registrationHouseholdData(['label' => 'Family', 'address' => 'Address']))
         ->set('profile.reproductive_applicable', 'Yes')->set('profile.pregnant', 'Yes')->set('profile.smoking', 'Yes');
     $form->set($field, $value)->call('savePatient')->assertHasErrors($error);
     expect(PatientInformation::count())->toBe(0)->and(Household::count())->toBe(0);
@@ -281,7 +282,7 @@ it('validates documented dose administration and custom vaccines', function (arr
 it('rolls back all registration tables when a later operation fails', function () {
     $otherDose = ImmunizationDose::factory()->create();
     newRegistrationForProfile()->set('birthdate', now('Asia/Manila')->subYears(9)->toDateString())
-        ->set('householdMode', 'new')->set('householdData', ['label' => 'Family', 'address' => 'Address'])
+        ->set('householdMode', 'new')->set('householdData', registrationHouseholdData(['label' => 'Family', 'address' => 'Address']))
         ->set('selectedConditions', ['Asthma'])->set('newDoses', [documentedDose(['supersedes_id' => $otherDose->id])])
         ->call('savePatient')->assertHasErrors('newDoses');
     expect(PatientInformation::count())->toBe(1)->and(Household::count())->toBe(0)
@@ -348,7 +349,7 @@ it('keeps historical adolescent assessments accessible to doctors as the patient
 it('does not allow doctors to create or transfer household membership', function () {
     $patient = PatientInformation::factory()->create();
     Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))->test(PatientProfileForm::class, ['patientId' => $patient->patient_id])
-        ->call('editProfile')->set('householdMode', 'new')->set('householdData', ['label' => 'Forbidden household', 'address' => 'Address'])
+        ->call('editProfile')->set('householdMode', 'new')->set('householdData', registrationHouseholdData(['label' => 'Forbidden household', 'address' => 'Address']))
         ->call('saveProfile')->assertForbidden();
     expect(Household::count())->toBe(0)->and($patient->fresh()->household_id)->toBeNull();
 });

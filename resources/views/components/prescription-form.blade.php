@@ -14,7 +14,7 @@
             <h3 class="text-sm font-semibold">Digital prescription</h3>
             <dl class="mt-3 grid gap-3 text-xs sm:grid-cols-2">
                 <div><dt class="text-muted">Patient</dt><dd>{{ trim(implode(' ', array_filter([$patient->first_name, $patient->middle_name, $patient->last_name]))) }}</dd></div>
-                <div><dt class="text-muted">Prescribing personnel</dt><dd>{{ auth()->user()->fullName() }}</dd></div>
+                <div><dt class="text-muted">Prescribing personnel</dt><dd>{{ auth()->user()->fresh()->prescriptionName() }}</dd></div>
                 <div><dt class="text-muted">Date of birth / Sex</dt><dd>{{ $patient->birthdate ?: 'Not recorded' }} / {{ $patient->sex ?: 'Not recorded' }}</dd></div>
                 <div><dt class="text-muted">Prescription date</dt><dd>{{ now('Asia/Manila')->format('d M Y') }}</dd></div>
                 <div class="sm:col-span-2"><dt class="text-muted">Address</dt><dd>{{ $patient->address ?: 'Not recorded' }}</dd></div>
