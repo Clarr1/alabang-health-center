@@ -24,4 +24,9 @@ class SurveillanceResult extends Model
     {
         return $this->belongsToMany(SurveillanceClassification::class, 'surveillance_result_cases');
     }
+
+    public function rule(): BelongsTo
+    {
+        return $this->belongsTo(SyndromeRuleVersion::class, 'syndrome_rule_version_id');
+    }
 }

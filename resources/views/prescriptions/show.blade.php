@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Digital prescription #{{ $prescription->id }}</title>
+    <title>Digital Prescription #{{ $prescription->id }} | Alabang Health Center</title>
     @include('prescriptions.styles')
     <style>
         :root { color-scheme: light; }

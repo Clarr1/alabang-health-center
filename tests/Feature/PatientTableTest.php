@@ -35,14 +35,14 @@ it('links the patients page to the patient registration form', function () {
     $this->actingAs(User::factory()->create())
         ->get(route('patients.index'))
         ->assertOk()
-        ->assertSee('<title>Patient Record</title>', false)
+        ->assertSee('<title>Patient Records | Alabang Health Center</title>', false)
         ->assertSeeLivewire(PatientTable::class)->assertDontSeeLivewire(PatientInformationForm::class)
         ->assertSee('href="'.route('patient.information-form').'" wire:navigate', false)
         ->assertSee('Register patient');
 
     $this->get(route('patient.information-form'))
         ->assertOk()
-        ->assertSee('<title>Patient Registration</title>', false)
+        ->assertSee('<title>Patient Registration | Alabang Health Center</title>', false)
         ->assertDontSeeLivewire(PatientTable::class)
         ->assertSeeLivewire(PatientInformationForm::class);
 });

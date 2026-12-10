@@ -40,6 +40,138 @@ class SurveillanceTestDataset
 
     public const FOUR_SYNDROME_ACTION = 'Four-syndrome nine-case fixture v1';
 
+    public const GRAPH_SAMPLE_ACTION = 'Syndrome graph sample fixture v1';
+
+    public const RECORD_SAMPLE_ACTION = 'Patient and medical record display samples v1';
+
+    private const SAMPLE_CATEGORIES = ['Febrile Syndrome', 'Respiratory Syndrome', 'Gastrointestinal Syndrome', 'Rash-Associated Syndrome',
+        'SEW TEST Dengue-like', 'SEW TEST Chickenpox-like', 'SEW TEST Malaria-like',
+        'SEW TEST No-outbreak respiratory control', 'SEW TEST Background headache'];
+
+    /** @return array<string, mixed> */
+    public function addSampleRecords(): array
+    {
+        $this->assertLocal();
+        if (SurveillanceEligibility::isTestMode()) {
+            throw new RuntimeException('Turn off SURVEILLANCE_TEST_MODE before adding normal-view sample records.');
+        }
+        $previousSms = config('textbee.enabled');
+        $previousMailer = config('mail.default');
+        config(['textbee.enabled' => false, 'mail.default' => 'array']);
+        try {
+            return Cache::lock('surveillance-fixture-write', 60)->block(5, function (): array {
+                return DB::transaction(function (): array {
+                    $existing = SurveillanceAudit::where('action', self::RECORD_SAMPLE_ACTION)->first();
+                    if ($existing !== null) {
+                        return $existing->details + ['reused_existing_batch' => true];
+                    }
+                    $admin = User::where('role', 'Admin')->where('is_active', true)->firstOrFail();
+                    $doctor = User::where('role', 'Doctor')->where('is_active', true)->firstOrFail();
+                    $batch = 'sew-records-'.Str::lower((string) Str::ulid());
+                    $visits = [];
+                    foreach ($this->categories()->whereIn('name', self::SAMPLE_CATEGORIES)->values() as $index => $category) {
+                        $rule = $category->rules->first();
+                        $symptoms = $rule?->symptoms->where('is_active', true)->take($rule->minimum_matches)->pluck('id')->all();
+                        if ($symptoms === null) {
+                            $names = $category->name === 'Gastrointestinal Syndrome' ? ['Diarrhea', 'Vomiting'] : ['Rash'];
+                            $symptoms = Symptom::whereIn('name', $names)->where('is_active', true)->pluck('id')->all();
+                        }
+                        $time = CarbonImmutable::now('UTC')->subMinutes(15 + $index);
+                        $visit = $this->visit($time, $symptoms, $batch, $index + 1, $admin, $doctor);
+                        PatientInformation::findOrFail($visit['patient_id'])->update(['first_name' => 'SAMPLE PATIENT']);
+                        $record = MedicalRecord::findOrFail($visit['record_id']);
+                        $record->update(['diagnosis' => 'FICTIONAL SAMPLE: '.$category->name]);
+                        if (app(SurveillanceEligibility::class)->decision($record->fresh())['eligible']) {
+                            throw new RuntimeException('Display samples must be excluded from clinical surveillance. No samples were committed.');
+                        }
+                        $visits[] = $visit + ['intended_syndrome' => $category->name];
+                    }
+                    $report = ['batch' => $batch, 'created_patients' => count($visits), 'created_medical_records' => count($visits), 'visits' => $visits];
+                    SurveillanceAudit::create(['actor_id' => $admin->getKey(), 'action' => self::RECORD_SAMPLE_ACTION, 'details' => $report]);
+
+                    return $report;
+                });
+            });
+        } finally {
+            config(['textbee.enabled' => $previousSms, 'mail.default' => $previousMailer]);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function addGraphSamples(): array
+    {
+        $this->assertLocal();
+        $previousSms = config('textbee.enabled');
+        $previousMailer = config('mail.default');
+        config(['textbee.enabled' => false, 'mail.default' => 'array']);
+        try {
+            return $this->createGraphSamples();
+        } finally {
+            config(['textbee.enabled' => $previousSms, 'mail.default' => $previousMailer]);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function createGraphSamples(): array
+    {
+        $this->assertSmsBlocked();
+        if (! SurveillanceEligibility::isTestMode()) {
+            throw new RuntimeException('Enable local SURVEILLANCE_TEST_MODE before adding graph samples.');
+        }
+        $names = self::SAMPLE_CATEGORIES;
+        $categories = $this->categories()->whereIn('name', $names)->filter(fn ($category): bool => $category->rules->first() !== null
+            && $category->rules->first()->symptoms->where('is_active', true)->count() >= $category->rules->first()->minimum_matches)->values();
+        if ($categories->isEmpty()) {
+            throw new RuntimeException('No requested syndrome has an effective approved symptom rule.');
+        }
+        $admin = User::where('role', 'Admin')->where('is_active', true)->firstOrFail();
+        $doctor = User::where('role', 'Doctor')->where('is_active', true)->firstOrFail();
+
+        return Cache::lock('surveillance-fixture-write', 3600)->block(5, function () use ($categories, $names, $admin, $doctor): array {
+            return DB::transaction(function () use ($categories, $names, $admin, $doctor): array {
+                $existing = SurveillanceAudit::where('action', self::GRAPH_SAMPLE_ACTION)->first();
+                if ($existing !== null) {
+                    return $existing->details + ['reused_existing_batch' => true];
+                }
+                $batch = 'sew-graph-'.Str::lower((string) Str::ulid());
+                $visits = [];
+                $runs = [];
+                for ($stage = 0; $stage < 3; $stage++) {
+                    foreach ($categories as $index => $category) {
+                        $rule = $category->rules->first();
+                        $symptoms = $rule->symptoms->where('is_active', true)->take($rule->minimum_matches)->pluck('id')->all();
+                        $count = $stage < 2 ? 1 : $index + 1;
+                        for ($case = 0; $case < $count; $case++) {
+                            $time = CarbonImmutable::now('UTC')->startOfMinute()->subHours(2)->subMinutes(count($visits));
+                            if ($rule->applies_from > $time) {
+                                throw new RuntimeException('An approved rule does not cover sample encounter dates. No samples were committed.');
+                            }
+                            $visits[] = $this->visit($time, $symptoms, $batch, count($visits) + 1, $admin, $doctor)
+                                + ['intended_syndrome' => $category->name, 'category_id' => $category->id];
+                        }
+                    }
+                    $run = app(SurveillanceEngine::class)->run('console');
+                    if ($run->status !== 'Completed') {
+                        throw new RuntimeException('Detection is busy. Graph samples were rolled back; retry later.');
+                    }
+                    foreach ($categories as $category) {
+                        $recordIds = collect($visits)->where('category_id', $category->id)->pluck('record_id');
+                        $result = $run->results()->where('syndrome_category_id', $category->id)->firstOrFail();
+                        if ($result->cases()->whereIn('medical_record_id', $recordIds)->count() !== $recordIds->count()) {
+                            throw new RuntimeException('A sample did not qualify for its intended syndrome. Graph samples were rolled back.');
+                        }
+                    }
+                    $runs[] = ['run_id' => $run->id, 'counts' => $run->results()->pluck('observed', 'syndrome_name')->all()];
+                }
+                $report = ['batch' => $batch, 'created_patients' => count($visits), 'visits' => $visits, 'stages' => $runs,
+                    'skipped_categories' => array_values(array_diff($names, $categories->pluck('name')->all()))];
+                SurveillanceAudit::create(['actor_id' => $admin->getKey(), 'action' => self::GRAPH_SAMPLE_ACTION, 'details' => $report]);
+
+                return $report;
+            });
+        });
+    }
+
     /** @return array<string, mixed> */
     public function addFourSyndromeCases(): array
     {

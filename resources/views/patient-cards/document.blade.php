@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Patient Identification Card &mdash; {{ $familyNumber ?? 'Family number not assigned' }}</title>
+    <title>Patient Identification Card &mdash; {{ $familyNumber ?? 'Family number not assigned' }} | Alabang Health Center</title>
     <style>
         @page { size: A4 portrait; margin: 15mm; }
         * { box-sizing: border-box; }

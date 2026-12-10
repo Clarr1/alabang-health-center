@@ -15,7 +15,7 @@ class PatientServiceForms
             return [
                 'General data' => self::fields([
                     'family_number' => 'Family Number', 'epi_number' => 'EPI Number',
-                    'delivery_time' => ['Time of Delivery', 'time'], 'delivery_place' => 'Place of Delivery',
+                    'delivery_time' => 'Time of Delivery', 'delivery_place' => 'Place of Delivery',
                     'mother_name' => 'Name of Mother', 'father_name' => 'Name of Father',
                 ]),
                 'Birth history' => self::fields([

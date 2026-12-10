@@ -12,6 +12,7 @@ use App\Models\Symptom;
 use App\Models\User;
 use App\Services\QueueWorkflow;
 use App\Services\SurveillanceAdministration;
+use App\Services\SurveillanceEligibility;
 use Carbon\CarbonImmutable;
 use Database\Factories\MedicalRecordFactory;
 use Database\Factories\VitalSignFactory;
@@ -42,7 +43,7 @@ function completeScheduledConsultation(): MedicalRecord
     $queue->patient->update(['surveillance_residence' => 'Alabang']);
     $vital = VitalSignFactory::new()->create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id]);
 
-    return app(QueueWorkflow::class)->saveMedicalRecord($queue->queue_id, $queue->patient_id, $vital->vital_id,
+    $record = app(QueueWorkflow::class)->saveMedicalRecord($queue->queue_id, $queue->patient_id, $vital->vital_id,
         function () use ($queue, $vital): MedicalRecord {
             $record = MedicalRecordFactory::new()->create([
                 'queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'vital_signs_id' => $vital->vital_id,
@@ -52,6 +53,9 @@ function completeScheduledConsultation(): MedicalRecord
 
             return $record;
         });
+    app(SurveillanceEligibility::class)->review($record->fresh(), 'Clinical', 'Alabang', 'Isolated positive clinical eligibility fixture with independently supplied residency evidence.');
+
+    return $record;
 }
 
 it('classifies completed consultations immediately but waits for the configured scheduler interval to detect', function () {

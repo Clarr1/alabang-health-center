@@ -29,6 +29,7 @@ class SurveillanceEmail
     {
         $result = $alert->result;
         abort_unless($result?->run && ! $result->run->is_replay, 422, 'A saved non-replay SEW alert is required.');
+        abort_if($result->run->settings['test_mode'] ?? false, 422, 'Test-mode alerts cannot be emailed to the City Health Office.');
 
         return [
             'reference' => $alert->reference, 'syndrome' => $result->syndrome_name,

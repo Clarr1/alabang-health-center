@@ -1,4 +1,5 @@
 <x-guest-layout>
+    <x-slot name="title">Create User Account</x-slot>
     <h1 class="mb-4 text-lg font-semibold">Create staff account</h1>
     <x-auth-session-status class="mb-4" :status="session('status')" />
     <form method="POST" action="{{ route('register') }}">

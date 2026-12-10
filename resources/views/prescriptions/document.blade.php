@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Prescription #{{ $prescription->id }}</title>
+    <title>Prescription #{{ $prescription->id }} | Alabang Health Center</title>
     @include('prescriptions.styles')
     <style>
         @page { size: A4 portrait; margin: 18mm; }

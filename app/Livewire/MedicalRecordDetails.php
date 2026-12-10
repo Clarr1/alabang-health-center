@@ -568,6 +568,11 @@ class MedicalRecordDetails extends Component
             'patient' => $patient,
             'latestQueue' => $patient->queues()->orderByDesc('queue_date')->orderByDesc('queue_id')->first(),
             'supervisingPhysicians' => User::query()->where('role', 'Doctor')->where('is_active', true)->orderBy('name')->get(),
-        ])->title($this->fullHistory ? 'Full medical history' : 'Medical Record Details');
+        ])->title(match (true) {
+            $this->fullHistory => 'Full Medical History',
+            $this->familyMedicalContext => 'Family Member Medical History',
+            $this->familyHouseholdId !== null => 'Family Member Patient Record',
+            default => 'Medical Record Details',
+        });
     }
 }

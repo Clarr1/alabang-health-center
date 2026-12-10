@@ -71,6 +71,8 @@ it('saves multiple vaccine doses and visits in the existing vaccination history 
         app(QueueWorkflow::class)->saveVitalSigns($queue->queue_id, $queue->patient_id, fn (Queue $visit): VitalSign => VitalSign::create(['queue_id' => $visit->queue_id, 'patient_id' => $visit->patient_id, 'recorded_by' => auth()->id(), 'recorded_at' => now()]));
         $component = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => 'Vaccine'])
             ->call('openVisit', $queue->queue_id)->assertSet('data.immunizations', [])
+            ->assertSeeHtml('id="service-data-delivery_time" type="text"')
+            ->set('data.delivery_time', 'Around 8 AM (estimated)')
             ->set('data.mother_name', 'Maria Example')->set('data.feeding_type', ['BF', 'MF'])
             ->set('data.newborn_screening', 'Y')->set('data.nutritional_status', 'Normal')
             ->call('addRow', 'immunizations')->set('data.immunizations.0.antigen', 'OPV')
@@ -78,7 +80,8 @@ it('saves multiple vaccine doses and visits in the existing vaccination history 
             ->call('addRow', 'immunizations')->set('data.immunizations.1.antigen', 'PentaHib')
             ->set('data.immunizations.1.dose', (string) $doseNumber)->set('data.immunizations.1.date', now('Asia/Manila')->toDateString())
             ->call('saveVisit')->assertHasNoErrors()->assertSee('Vaccination history');
-        expect($queue->fresh()->vaccineRecord->doses()->count())->toBe(2)->and($queue->fresh()->status)->toBe('Completed');
+        expect($queue->fresh()->vaccineRecord->doses()->count())->toBe(2)->and($queue->fresh()->status)->toBe('Completed')
+            ->and($queue->fresh()->vaccineRecord->form_data['delivery_time'])->toBe('Around 8 AM (estimated)');
     }
     expect($patient->vaccineRecords()->count())->toBe(2)->and($patient->immunizationDoses()->count())->toBe(5)
         ->and($patient->immunizationDoses()->where('vaccine_name', 'OPV')->pluck('dose')->all())->toBe(['1', '2'])

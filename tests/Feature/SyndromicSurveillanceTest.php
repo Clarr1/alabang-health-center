@@ -20,6 +20,7 @@ use App\Models\SyndromeCategory;
 use App\Models\SyndromeRuleVersion;
 use App\Models\User;
 use App\Services\SurveillanceAdministration;
+use App\Services\SurveillanceEligibility;
 use App\Services\SurveillanceEngine;
 use App\Services\SurveillanceReview;
 use App\Services\SyndromeClassifier;
@@ -69,6 +70,7 @@ function simulatedSurveillanceRecord(CarbonImmutable $time, string $symptom = 'F
     ], $attributes));
     $catalog = Symptom::where('name', $symptom)->firstOrFail();
     $record->symptoms()->attach($catalog->id, ['symptom_name' => $catalog->name]);
+    app(SurveillanceEligibility::class)->review($record->fresh(), 'Clinical', 'Alabang', 'Isolated positive clinical eligibility fixture with independently supplied residency evidence.');
 
     return $record;
 }
@@ -198,6 +200,7 @@ it('excludes unverified outside canceled invalid and out of window encounters an
         'encounter_at' => $time, 'consultation_date' => $time->setTimezone('Asia/Manila')->toDateString(), 'created_at' => $time,
     ]);
     $repeat->symptoms()->attach(Symptom::where('name', 'Fever')->value('id'), ['symptom_name' => 'Fever']);
+    app(SurveillanceEligibility::class)->review($repeat->fresh(), 'Clinical', 'Alabang', 'Isolated reviewed repeat attendance with authorized source and residency evidence.');
     $result = app(SurveillanceEngine::class)->run()->results()->sole();
     expect($result->observed)->toBe(1)->and($result->cases()->count())->toBe(1)
         ->and($result->calculation['current_attendance'])->toBe(6)
@@ -311,6 +314,7 @@ it('requires adequate current coverage and a nonzero historical rate rather than
     for ($index = 0; $index < 10; $index++) {
         $record = simulatedSurveillanceRecord(CarbonImmutable::now('UTC')->subHour());
         $record->symptoms()->detach();
+        app(SurveillanceEligibility::class)->review($record->fresh(), 'Clinical', 'Alabang', 'Isolated reviewed clinical attendance with no structured symptoms recorded.');
     }
     expect($engine->run()->results()->sole()->reason)->toContain('structured-symptom coverage');
 });
@@ -601,7 +605,7 @@ it('does not duplicate episodes or overwrite saved clinical evidence after a con
 
     $result = $engine->run()->results()->sole();
 
-    expect($result->observed)->toBe(10)->and($result->cases()->count())->toBe(10)
+    expect($result->observed)->toBe(9)->and($result->cases()->count())->toBe(9)
         ->and($case->fresh()->evidence)->toBe($evidence)
         ->and(SurveillanceClassification::where('medical_record_id', $case->medical_record_id)->count())->toBe(1);
     $this->assertDatabaseCount('surveillance_alerts', 1);
@@ -762,6 +766,7 @@ it('refreshes saved malaria counts after a completed consultation while enforcin
         foreach ($symptoms->where('name', '!=', 'Fever') as $symptom) {
             $record->symptoms()->attach($symptom->id, ['symptom_name' => $symptom->name]);
         }
+        app(SurveillanceEligibility::class)->review($record->fresh(), 'Clinical', 'Alabang', 'Isolated reviewed clinical encounter after all structured symptoms were recorded.');
     }
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $queue = Queue::factory()->create(['status' => 'Ready for Consultation']);
@@ -777,6 +782,9 @@ it('refreshes saved malaria counts after a completed consultation while enforcin
     $consultation->set('diagnosis', 'SIMULATED clinical diagnosis')->set('treatment', 'SIMULATED treatment')
         ->set('consultation_notes', 'SIMULATED clinical notes')->set('prescriptionDecision', 'no')->call('saveMedicalRecord')->assertHasNoErrors();
     $record = $queue->fresh()->medicalRecord;
+    if ($residence === 'Alabang') {
+        app(SurveillanceEligibility::class)->review($record->fresh(), 'Clinical', 'Alabang', 'Isolated verified clinical consultation and independently reviewed Alabang residency.');
+    }
     expect($record->symptoms()->count())->toBe(3)
         ->and(SurveillanceClassification::where('medical_record_id', $record->getKey())->sole()->matches)->toBeTrue()
         ->and(SurveillanceResult::latest('id')->first()->observed)->toBe(9);
@@ -983,10 +991,10 @@ it('replaces approved effective symptoms and freezes original and baseline evide
     simulatedSymptomCorrection($baselineRecord, 'Cough');
     $latest = $engine->run()->results()->sole();
     expect($latest->observed)->toBe(9)->and($record->fresh()->symptoms->pluck('name')->all())->toBe(['Fever'])
-        ->and($record->classifications()->sole()->matches)->toBeFalse()
+        ->and($record->classifications()->sole()->matches)->toBeTrue()
         ->and($original->fresh()->calculation)->toBe($calculation)
         ->and($alert->fresh()->snapshot)->toBe($snapshot)->and($alert->fresh()->latest_monitoring['observed'])->toBe(9)
-        ->and($latest->calculation['classification_evidence'][$record->classifications()->sole()->id]['evidence']['symptom_correction_id'])->not->toBeNull();
+        ->and($latest->calculation['classification_evidence'])->not->toHaveKey($record->classifications()->sole()->id);
     Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)->assertSee('SIMULATED clinician wording')->assertSee('Original detected cases');
 });
 

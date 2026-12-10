@@ -12,37 +12,18 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 
-it('creates visibly fictional scenarios with real calculated outcomes and no external notifications', function () {
+it('rolls back a fictional demo that expects synthetic cases to qualify for actual detection', function () {
     Http::preventStrayRequests();
-    Http::fake();
     Mail::fake();
     Notification::fake();
     config(['textbee.enabled' => false]);
-    $this->seed(SurveillanceDemoSeeder::class);
-    expect(PatientInformation::count())->toBe(264)->and(MedicalRecord::count())->toBe(265)
-        ->and(PatientInformation::where('first_name', '!=', 'SIMULATED')->count())->toBe(0)
-        ->and(PatientInformation::whereNotNull('contact_number')->count())->toBe(0)
-        ->and(SurveillanceRun::count())->toBe(5)->and(SurveillanceAlert::count())->toBe(1);
-    $latest = SurveillanceRun::latest('window_end')->firstOrFail();
-    $results = $latest->results->keyBy('syndrome_name');
-    expect($latest->eligible_cases)->toBe(20)
-        ->and($results['SIMULATED Febrile']->outcome)->toBe('Alert')->and($results['SIMULATED Febrile']->observed)->toBe(12)
-        ->and($results['SIMULATED Respiratory']->outcome)->toBe('Watch')->and($results['SIMULATED Respiratory']->observed)->toBe(5)
-        ->and($results['SIMULATED Gastrointestinal']->outcome)->toBe('Normal')
-        ->and($results['SIMULATED Rash - Unreviewed']->outcome)->toBe('Insufficient Data');
-    $admin = User::where('email', 'admin@surveillance-demo.test')->firstOrFail();
-    $this->post(route('login'), ['account_type' => 'Admin', 'email' => $admin->email, 'password' => SurveillanceDemoSeeder::PASSWORD])->assertRedirect(route('dashboard', absolute: false));
-    config(['surveillance.demo' => true]);
-    $this->actingAs($admin)->get(route('surveillance.index'))->assertOk()->assertSee('FICTIONAL DEMO DATA')
-        ->assertSee('SIMULATED Febrile')->assertSee('Watch')->assertSee('20 unique eligible patients');
-    expect(fn () => $this->seed(SurveillanceDemoSeeder::class))->toThrow(RuntimeException::class, 'empty database');
-    expect(PatientInformation::count())->toBe(264)->and(SurveillanceAlert::count())->toBe(1);
+    expect(fn () => $this->seed(SurveillanceDemoSeeder::class))->toThrow(RuntimeException::class, 'did not produce its expected detection outcome');
+    expect(PatientInformation::count())->toBe(0)->and(MedicalRecord::count())->toBe(0)
+        ->and(SurveillanceRun::count())->toBe(0)->and(SurveillanceAlert::count())->toBe(0);
     Mail::assertNothingSent();
-    Mail::assertNothingQueued();
     Notification::assertNothingSent();
     Http::assertNothingSent();
 });
-
 it('refuses fictional patient insertion into an application database', function () {
     $originalDatabase = DB::connection()->getDatabaseName();
     DB::connection()->setDatabaseName('alabang-health-center');

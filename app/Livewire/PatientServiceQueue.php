@@ -236,6 +236,6 @@ class PatientServiceQueue extends Component
             'selectedRecord' => $selectedRecord,
             'queues' => $queues, 'selectedQueue' => $selectedQueue, 'previousRecords' => $previousRecords, 'previousDoses' => $previousDoses,
             'sections' => PatientServiceForms::sections($this->service), 'repeatingSections' => PatientServiceForms::repeatingSections($this->service),
-        ]);
+        ])->title($this->service === 'Vaccine' ? 'Vaccine Consultation' : 'Pre-Natal Consultation');
     }
 }

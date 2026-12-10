@@ -58,6 +58,6 @@ class FamilyRecord extends Component
             ->orderBy('last_name')->orderBy('first_name')->orderBy('patient_id')->get();
         $selectedMember = ! Gate::allows('medical-records-view') || $this->selectedMemberId === null ? null : $household->members()->findOrFail($this->selectedMemberId);
 
-        return view('livewire.family-record', compact('household', 'members', 'selectedMember'))->title($this->medicalContext ? 'Family medical records' : 'Family Record');
+        return view('livewire.family-record', compact('household', 'members', 'selectedMember'))->title($this->medicalContext ? 'Family Medical Record Details' : 'Family Record Details');
     }
 }

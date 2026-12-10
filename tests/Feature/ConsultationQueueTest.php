@@ -219,7 +219,7 @@ it('opens the renamed page without manual patient selection and redirects legacy
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $queue = consultationVisit($doctor);
     $this->actingAs($doctor)->get(route('doctors-consultation.index'))->assertOk()
-        ->assertSee('<title>General Check-up</title>', false)
+        ->assertSee('<title>Doctor Consultation | Alabang Health Center</title>', false)
         ->assertSee('General Check-up Queue', false)
         ->assertSee('Select a patient from the queue to start general check-up.')
         ->assertDontSee('id="patient-search"', false)

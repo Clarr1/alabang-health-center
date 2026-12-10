@@ -73,6 +73,6 @@ class FamilyTable extends Component
     {
         Gate::authorize($this->medicalContext ? 'medical-records-view' : 'queue-view');
 
-        return view('livewire.family-table')->title($this->medicalContext ? 'Family medical records' : 'Family Records');
+        return view('livewire.family-table')->title($this->medicalContext ? 'Family Medical Records' : 'Family Records');
     }
 }

@@ -7,6 +7,7 @@ return [
         'contact' => env('SEW_EMAIL_CONTACT', ''),
     ],
     'demo' => (bool) env('SURVEILLANCE_DEMO', false),
+    'test_mode' => (bool) env('SURVEILLANCE_TEST_MODE', false),
     /** Initial software-testing minimum; requires local clinical validation. */
     'minimum_case_threshold' => 10,
     /**

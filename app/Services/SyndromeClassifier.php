@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Models\MedicalRecord;
 use App\Models\SurveillanceClassification;
+use App\Models\SurveillanceResult;
 use App\Models\Symptom;
 use App\Models\SyndromeCategory;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class SyndromeClassifier
 {
@@ -49,10 +51,18 @@ class SyndromeClassifier
         $hasApprovedCorrection = $record->relationLoaded('addendums')
             ? $record->addendums->where('addendum_type', 'correction')->where('status', 'approved')->whereIn('corrected_field', $correctionFields)->isNotEmpty()
             : $record->addendums()->where('addendum_type', 'correction')->where('status', 'approved')->whereIn('corrected_field', $correctionFields)->exists();
+        $approvedCorrectionIds = $record->addendums->where('addendum_type', 'correction')->where('status', 'approved')->whereIn('corrected_field', $correctionFields)->pluck('id')->sort()->values()->all();
         foreach ($categories ?? SyndromeCategory::where('is_active', true)->get() as $category) {
             $existing = $existingClassifications->get($category->id);
-            if ($existing && ! $hasApprovedCorrection) {
-                $classifications->push($existing);
+            if ($existing && (! $hasApprovedCorrection || collect($existing->evidence['approved_correction_ids'] ?? [])->sort()->values()->all() === $approvedCorrectionIds)) {
+                $recordedSymptoms = $existing->evidence['original_structured_symptoms'] ?? $existing->evidence['structured_symptoms'] ?? null;
+                $currentSymptomIds = $record->symptoms->modelKeys();
+                $recordedSymptomIds = is_array($recordedSymptoms) ? array_keys($recordedSymptoms) : [];
+                sort($currentSymptomIds);
+                sort($recordedSymptomIds);
+                if ($recordedSymptoms !== null && $recordedSymptomIds === $currentSymptomIds) {
+                    $classifications->push($existing);
+                }
 
                 continue;
             }
@@ -61,6 +71,10 @@ class SyndromeClassifier
                 : $category->rules()->whereNotNull('approved_at')->where('approved_at', '<=', now())
                     ->where('applies_from', '<=', $occurredAt)->latest('version')->with('symptoms')->first();
             if (! $rule) {
+                continue;
+            }
+            if ($existing && ((int) $existing->syndrome_rule_version_id !== (int) $rule->id
+                || $this->hasHistoricalReferences($existing->id))) {
                 continue;
             }
             $matched = $record->symptoms->modelKeys();
@@ -106,5 +120,18 @@ class SyndromeClassifier
         }
 
         return $classifications;
+    }
+
+    private function hasHistoricalReferences(int $classificationId): bool
+    {
+        if (DB::table('surveillance_result_cases')->where('surveillance_classification_id', $classificationId)->exists()) {
+            return true;
+        }
+        $baselineReference = DB::getDriverName() === 'sqlite'
+            ? "exists (select 1 from json_each(surveillance_results.calculation, '$.baseline_periods') as saved_period join json_each(saved_period.value, '$.episode_classification_ids') as saved_case where saved_case.value = cast(? as integer))"
+            : "json_contains(json_extract(calculation, '$.baseline_periods[*].episode_classification_ids'), ?)";
+
+        return SurveillanceResult::whereNotNull('calculation->classification_evidence->'.$classificationId)
+            ->orWhereRaw($baselineReference, [json_encode($classificationId, JSON_THROW_ON_ERROR)])->exists();
     }
 }

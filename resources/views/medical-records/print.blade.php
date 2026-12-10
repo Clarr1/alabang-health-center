@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Print Medical Record - {{ \App\Services\PatientClinicalHistory::date($record)?->format('d M Y') ?: 'Undated visit' }} - {{ $patient->first_name }} {{ $patient->last_name }}</title>
+    <title>Print Medical Record - {{ \App\Services\PatientClinicalHistory::date($record)?->format('d M Y') ?: 'Undated visit' }} - {{ $patient->first_name }} {{ $patient->last_name }} | Alabang Health Center</title>
     <style>
         body { margin: 0; font-family: Arial, sans-serif; color: #293952; background: #f5f7fb; }
         .toolbar { padding: 16px 24px; background: white; border-bottom: 1px solid #dfe5ed; }

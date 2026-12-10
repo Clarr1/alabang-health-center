@@ -26,7 +26,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
-#[Title('General Check-up')]
+#[Title('Doctor Consultation')]
 class MedicalRecordsForm extends Component
 {
     use ManagesPrescriptionEntry;

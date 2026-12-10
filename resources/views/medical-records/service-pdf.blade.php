@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Alabang Health Center - Medical Record - {{ $fullName }}</title>
+    <title>Medical Record - {{ $fullName }} | Alabang Health Center</title>
     <style>
         @page { size: A4 portrait; margin: 29mm 17mm 20mm; }
         body { margin: 0; font-family: "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.5; color: #263447; }

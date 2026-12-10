@@ -20,7 +20,7 @@ class SurveillanceWarning extends Component
             ->where('detected_at', '>', $now->copy()->subHours(48))
             ->where('detected_at', '<=', $now)
             ->whereHas('result', fn ($query) => $query->whereIn('outcome', ['Alert', 'Signal'])
-                ->whereHas('run', fn ($query) => $query->where('status', 'Completed')->where('is_replay', false)))
+                ->whereHas('run', fn ($query) => $query->forCurrentMode()->where('status', 'Completed')->where('is_replay', false)))
             ->with('result.run')->oldest('id')->first();
     }
 

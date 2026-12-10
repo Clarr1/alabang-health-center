@@ -16,11 +16,13 @@ use Illuminate\Validation\Rules;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Throwable;
 
 #[Layout('layouts.app')]
+#[Title('User Management')]
 class UsersRoles extends Component
 {
     use WithPagination;

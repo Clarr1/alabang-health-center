@@ -1,6 +1,5 @@
 <?php
 
-use App\Jobs\SendSurveillanceSms;
 use App\Models\MedicalRecord;
 use App\Models\PatientInformation;
 use App\Models\SurveillanceAlert;
@@ -13,7 +12,6 @@ use App\Models\User;
 use App\Services\SurveillanceAdministration;
 use App\Services\SurveillanceEngine;
 use App\Services\SurveillanceTestDataset;
-use App\Services\SyndromeClassifier;
 use Database\Factories\PatientInformationFactory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -60,40 +58,21 @@ function approvedFourSyndromeFixtureCategories(): void
     }
 }
 
-it('adds an idempotent four-syndrome batch using existing rules and counts legitimate overlap', function () {
+it('rolls back a four-syndrome batch rather than treating its synthetic cases as actual surveillance', function () {
     approvedFourSyndromeFixtureCategories();
-    $genuine = PatientInformationFactory::new()->create();
-    $originalPatient = $genuine->fresh()->getAttributes();
+    $unmarked = PatientInformationFactory::new()->create();
+    $original = $unmarked->fresh()->getAttributes();
     $settings = SurveillanceSetting::current();
     $rules = DB::table('syndrome_rule_versions')->get()->toJson();
-    $dataset = app(SurveillanceTestDataset::class);
-    $report = $dataset->addFourSyndromeCases();
-    $summary = collect($report['summary'])->keyBy('syndrome');
-
-    expect($report['visits'])->toHaveCount(36)
-        ->and(collect($report['visits'])->pluck('patient_id')->unique())->toHaveCount(36)
-        ->and(collect($report['visits'])->countBy('intended_syndrome')->values()->all())->toBe([9, 9, 9, 9])
-        ->and($summary['SEW TEST Malaria-like']['added_case_count'])->toBe(9)
-        ->and($summary['SEW TEST Chickenpox-like']['added_case_count'])->toBe(9)
-        ->and($summary['Respiratory Syndrome']['added_case_count'])->toBe(18)
-        ->and($summary['SEW TEST No-outbreak respiratory control']['added_case_count'])->toBe(9)
-        ->and($report['excluded_record_ids'])->toBe([])
-        ->and($dataset->addFourSyndromeCases()['reused_existing_batch'])->toBeTrue()
-        ->and(PatientInformation::count())->toBe(37)->and(MedicalRecord::count())->toBe(36)
-        ->and(SurveillanceRun::count())->toBe(2)
-        ->and($genuine->fresh()->getAttributes())->toBe($originalPatient)
+    expect(fn () => app(SurveillanceTestDataset::class)->addFourSyndromeCases())
+        ->toThrow(RuntimeException::class, 'Detection excluded synthetic consultations');
+    expect(PatientInformation::count())->toBe(1)->and(MedicalRecord::count())->toBe(0)
+        ->and(SurveillanceRun::count())->toBe(0)->and(SurveillanceAlert::count())->toBe(0)
+        ->and($unmarked->fresh()->getAttributes())->toBe($original)
         ->and(SurveillanceSetting::current())->toBe($settings)
         ->and(DB::table('syndrome_rule_versions')->get()->toJson())->toBe($rules);
-    foreach (MedicalRecord::with('patient', 'queue', 'vitalSign')->get() as $record) {
-        expect(app(SyndromeClassifier::class)->isValid($record))->toBeTrue()
-            ->and($record->queue->status)->toBe('Completed')
-            ->and($record->patient->residence_verified_at)->not->toBeNull()
-            ->and($record->patient->residence_verified_by)->not->toBeNull();
-    }
-    Queue::assertNotPushed(SendSurveillanceSms::class);
     Http::assertNothingSent();
 });
-
 it('refuses a four-syndrome batch when a configured target is missing', function () {
     expect(fn () => app(SurveillanceTestDataset::class)->addFourSyndromeCases())
         ->toThrow(RuntimeException::class, 'All four named syndromes');
@@ -139,7 +118,7 @@ it('reports insufficient existing definitions without inventing categories or ch
         ->and(SurveillanceSetting::current())->toBe($before);
 });
 
-it('preserves the fixture and includes a completed tenth consultation at the next scheduled check', function () {
+it('preserves fixtures but excludes even completed synthetic consultations from actual scheduled checks', function () {
     approvedRealtimeFixtureCategories();
     $settings = SurveillanceSetting::current();
     $definitions = DB::table('syndrome_rule_versions')->get()->toJson();
@@ -149,9 +128,9 @@ it('preserves the fixture and includes a completed tenth consultation at the nex
     expect(strlen(json_encode($storedManifest)))->toBeLessThan(64000)
         ->and($storedManifest)->toHaveKey('visits_gzip_base64');
     expect($initial['synthetic_patients'])->toBe(765)->and($initial['historical_consultations'])->toBe(720)
-        ->and(array_column($initial['summary'], 'actual_count'))->toBe([9, 9, 9, 9, 9])
-        ->and(array_column($initial['summary'], 'baseline_periods'))->toBe([12, 12, 12, 12, 12])
-        ->and(SurveillanceAlert::count())->toBe(5)->and(SurveillanceSetting::current())->toBe($settings)
+        ->and(array_column($initial['summary'], 'actual_count'))->toBe([0, 0, 0, 0, 0])
+        ->and(array_column($initial['summary'], 'baseline_periods'))->toBe([0, 0, 0, 0, 0])
+        ->and(SurveillanceAlert::count())->toBe(0)->and(SurveillanceSetting::current())->toBe($settings)
         ->and(DB::table('syndrome_rule_versions')->get()->toJson())->toBe($definitions);
     $saved = $dataset->live($initial['batch'], $initial['summary'][0]['category_id']);
     expect(SurveillanceRun::count())->toBe(1);
@@ -160,8 +139,8 @@ it('preserves the fixture and includes a completed tenth consultation at the nex
     $this->travel((int) SurveillanceSetting::current()['frequency_minutes'])->minutes();
     expect(app(SurveillanceEngine::class)->run('scheduled')->status)->toBe('Completed');
     $verified = $dataset->verify($initial['batch']);
-    expect($verified['latest_source'])->toBe('scheduled')->and(array_column($verified['summary'], 'actual_count'))->toBe([10, 9, 9, 9, 9])
-        ->and($verified['summary'][0]['outcome'])->toBe('Alert')->and(SurveillanceAlert::count())->toBe(5)
+    expect($verified['latest_source'])->toBe('scheduled')->and(array_column($verified['summary'], 'actual_count'))->toBe([0, 0, 0, 0, 0])
+        ->and($verified['summary'][0]['outcome'])->toBe('Insufficient Data')->and(SurveillanceAlert::count())->toBe(0)
         ->and(SurveillanceRun::count())->toBe(2)->and($verified['live_consultations'])->toBe(1);
     expect($verified['verification_checks'])->toBe([
         'historical_cases_in_current_window' => 0, 'cases_outside_saved_window' => 0, 'duplicate_patient_syndrome_episodes' => 0,

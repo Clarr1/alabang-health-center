@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\SurveillanceEligibility;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -116,6 +117,14 @@ class MedicalRecord extends Model
         return $this->hasMany(MedicalRecordAddendum::class, 'medical_record_id', 'medical_record_id')
             ->orderBy('created_at')
             ->orderBy('id');
+    }
+
+    public function surveillanceEligibilityReview(): HasOne
+    {
+        return $this->hasOne(SurveillanceAudit::class, 'subject_id', 'medical_record_id')
+            ->ofMany(['id' => 'max'], fn ($query) => $query
+                ->where('subject_type', 'medical-record')
+                ->where('action', SurveillanceEligibility::REVIEW_ACTION));
     }
 
     public function effectiveValue(string $field, mixed $original = null): mixed

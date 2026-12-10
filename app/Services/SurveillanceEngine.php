@@ -30,6 +30,7 @@ class SurveillanceEngine
         abort_unless(in_array($source, ['manual', 'scheduled', 'console'], true), 422);
         $isReplay = $end !== null;
         $settings = SurveillanceSetting::current();
+        $settings['test_mode'] = SurveillanceEligibility::isTestMode();
         $end = ($end ?? CarbonImmutable::now('UTC'))->utc()->startOfMinute();
         $start = $end->subHours((int) $settings['window_hours']);
         $run = SurveillanceRun::create([
@@ -49,7 +50,7 @@ class SurveillanceEngine
                 SurveillanceRun::where('id', '!=', $run->id)->where('status', 'Running')->update([
                     'status' => 'Failed', 'error' => 'Previous detection was interrupted. A subsequent run recovered the lock.', 'finished_at' => now(),
                 ]);
-                if ($run->source === 'scheduled' && SurveillanceRun::where('is_replay', false)->where('status', 'Completed')
+                if ($run->source === 'scheduled' && SurveillanceRun::forCurrentMode()->where('is_replay', false)->where('status', 'Completed')
                     ->where('created_at', '>', now()->subMinutes((int) $settings['frequency_minutes']))->exists()) {
                     $run->update(['status' => 'Skipped', 'error' => 'Configured interval has not elapsed.', 'finished_at' => now()]);
 
@@ -62,22 +63,30 @@ class SurveillanceEngine
                 }
                 $records = collect();
                 $encounterTimes = [];
+                $classificationIds = [];
+                $eligibilityExclusions = [];
+                $eligibilityReviews = [];
                 if ($earliestRule !== null) {
-                    MedicalRecord::with('symptoms', 'queue', 'patient', 'vitalSign', 'classifications', 'addendums')
-                        ->when(Schema::hasTable('surveillance_intakes'), fn ($query) => $query->whereNotExists(fn ($intake) => $intake->selectRaw('1')->from('surveillance_intakes')->whereColumn('surveillance_intakes.queue_id', 'medical_records.queue_id')->where('is_synthetic', true)))
+                    MedicalRecord::with('symptoms', 'queue', 'patient', 'vitalSign', 'classifications', 'addendums', 'surveillanceEligibilityReview.actor')
+                        ->when(! $settings['test_mode'] && Schema::hasTable('surveillance_intakes'), fn ($query) => $query->whereNotExists(fn ($intake) => $intake->selectRaw('1')->from('surveillance_intakes')->whereColumn('surveillance_intakes.queue_id', 'medical_records.queue_id')->where('is_synthetic', true)))
                         ->whereDate('consultation_date', '>=', CarbonImmutable::parse($earliestRule)->setTimezone('Asia/Manila')->toDateString())
                         ->whereDate('consultation_date', '<=', $end->setTimezone('Asia/Manila')->toDateString())
-                        ->orderBy('medical_record_id')->chunkById(500, function ($batch) use ($end, $categories, &$records, &$encounterTimes): void {
+                        ->orderBy('medical_record_id')->chunkById(500, function ($batch) use ($end, $categories, &$records, &$encounterTimes, &$classificationIds, &$eligibilityExclusions, &$eligibilityReviews): void {
                             foreach ($batch as $record) {
                                 $time = $this->classifier->encounterTime($record);
                                 if ($time === null || $time >= $end || ! $this->classifier->isValid($record)) {
                                     continue;
                                 }
-                                $this->classifier->classify($record, $categories);
-                                if ($record->patient?->surveillance_residence === 'Alabang' && $record->patient->residence_verified_at !== null) {
-                                    $records->put($record->getKey(), $record);
-                                    $encounterTimes[$record->getKey()] = $time;
+                                $decision = app(SurveillanceEligibility::class)->decision($record);
+                                if (! $decision['eligible']) {
+                                    $eligibilityExclusions[$decision['reason']] = ($eligibilityExclusions[$decision['reason']] ?? 0) + 1;
+
+                                    continue;
                                 }
+                                $classificationIds = array_merge($classificationIds, $this->classifier->classify($record, $categories)->pluck('id')->all());
+                                $records->put($record->getKey(), $record);
+                                $encounterTimes[$record->getKey()] = $time;
+                                $eligibilityReviews[] = $decision['review_id'];
                             }
                         }, 'medical_record_id');
                 }
@@ -88,7 +97,7 @@ class SurveillanceEngine
                     $minimumCases = SurveillanceSetting::minimumCases($category->id, $settings);
                     $rule = $category->rules->first();
                     $snapshots = $rule ? SurveillanceClassification::where('syndrome_category_id', $category->id)->where('syndrome_rule_version_id', $rule->id)
-                        ->whereIn('medical_record_id', $records->keys())->orderBy('occurred_at')->orderBy('medical_record_id')->get() : collect();
+                        ->whereIn('id', $classificationIds)->whereIn('medical_record_id', $records->keys())->orderBy('occurred_at')->orderBy('medical_record_id')->get() : collect();
                     $caseTimes = $snapshots->mapWithKeys(fn (SurveillanceClassification $case): array => [$case->id => $case->occurred_at]);
                     $episodes = $this->episodes($snapshots->where('matches', true), $records, (int) $settings['episode_gap_hours']);
                     $currentCases = $episodes->filter(fn ($case): bool => $caseTimes[$case->id] >= $start && $caseTimes[$case->id] < $end);
@@ -134,6 +143,10 @@ class SurveillanceEngine
                         return false;
                     });
                     $calculation = [
+                        'eligibility_policy' => $settings['test_mode'] ? 'synthetic-test-v1' : SurveillanceEligibility::POLICY,
+                        'test_mode' => $settings['test_mode'],
+                        'eligibility_exclusions' => $eligibilityExclusions,
+                        'eligibility_review_ids' => array_values(array_unique($eligibilityReviews)),
                         'classification_evidence' => $evidenceSnapshots->mapWithKeys(fn (SurveillanceClassification $case): array => [$case->id => [
                             'medical_record_id' => $case->medical_record_id, 'syndrome_rule_version_id' => $case->syndrome_rule_version_id,
                             'occurred_at' => $case->occurred_at->toIso8601String(), 'matches' => $case->matches, 'evidence' => $case->evidence,
@@ -239,6 +252,7 @@ class SurveillanceEngine
     private function monitorAlerts(SurveillanceResult $result, Collection $cases): void
     {
         $previousAlerts = SurveillanceAlert::where('syndrome_category_id', $result->syndrome_category_id)
+            ->whereHas('result.run', fn ($query) => $query->forCurrentMode())
             ->whereHas('result', fn ($query) => $query->where('syndrome_rule_version_id', $result->syndrome_rule_version_id))
             ->with(['result' => fn ($query) => $query->select('id', 'syndrome_rule_version_id')
                 ->with(['cases' => fn ($query) => $query->select('surveillance_classifications.id')])])->lockForUpdate()->get();
@@ -304,7 +318,7 @@ class SurveillanceEngine
     {
         $keys = $cases->pluck('id')->all();
         sort($keys);
-        $fingerprint = hash('sha256', $result->syndrome_rule_version_id.':'.implode(',', $keys));
+        $fingerprint = hash('sha256', (($result->run->settings['test_mode'] ?? false) ? 'test:' : '').$result->syndrome_rule_version_id.':'.implode(',', $keys));
         if (SurveillanceAlert::where('fingerprint', $fingerprint)->exists()) {
             return;
         }
@@ -312,7 +326,7 @@ class SurveillanceEngine
             'reference' => 'SUR-'.now('Asia/Manila')->format('Ymd').'-'.Str::upper((string) Str::ulid()),
             'syndrome_category_id' => $result->syndrome_category_id, 'surveillance_result_id' => $result->id,
             'fingerprint' => $fingerprint, 'detected_at' => now('UTC'), 'status' => 'New',
-            'syndrome' => $result->syndrome_name, 'mode' => 'development', 'snapshot' => [
+            'syndrome' => $result->syndrome_name, 'mode' => ($result->run->settings['test_mode'] ?? false) ? 'test' : 'development', 'snapshot' => [
                 'result_id' => $result->id, 'engine' => 'structured-statistical-v1',
                 'signal_type' => $result->calculation['evaluation_path'],
                 'minimum_case_threshold' => $result->calculation['minimum_case_threshold'],

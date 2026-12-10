@@ -1,4 +1,10 @@
 <div @class(['mx-auto max-w-screen-2xl space-y-6 px-4 py-7 sm:px-7 lg:px-8', 'surveillance-overview' => $section === 'overview']) wire:poll.60s x-on:surveillance-alert-opened.window="$nextTick(() => document.getElementById('alert-investigation')?.focus())">
+    @if ($isTestMode)
+        <div role="status" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><strong>SEW TEST MODE</strong><p class="mt-1">Counts and trends include only explicitly marked test encounters with Alabang residence. Clinical encounters are excluded. Test alerts cannot be emailed to the City Health Office.</p></div>
+    @endif
+    @if ($section === 'investigation' && ($selected?->result?->run?->settings['test_mode'] ?? false))
+        <p class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">TEST DATA: This investigation belongs to a saved test-mode detection.</p>
+    @endif
     @unless ($section === 'investigation')
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div><p class="text-xs font-semibold uppercase tracking-wide text-muted">Syndromic Surveillance</p><h1 class="mt-2 text-2xl font-semibold">{{ match ($section) { 'alerts' => 'Surveillance Alerts', 'history' => 'Surveillance History', default => 'Overview' } }}</h1><p class="mt-2 text-sm text-muted">Barangay Alabang, Muntinlupa City · All displayed times Asia/Manila</p></div>
@@ -176,8 +182,8 @@
             <div class="patient-card"><h3 class="font-semibold">Alert action history</h3><p class="mt-2 text-xs text-muted">{{ $selected->created_at->setTimezone('Asia/Manila')->format('d M Y H:i') }} · Internal alert generated automatically · New</p>@foreach ($selected->reviews->sortByDesc('id') as $review)<article class="mt-3 rounded-lg bg-blush p-3 text-xs"><p class="font-semibold">{{ $review->from_status }} ? {{ $review->to_status }} · {{ $review->user->name }} · {{ $review->created_at->setTimezone('Asia/Manila')->format('d M Y H:i') }}</p><p class="mt-2 whitespace-pre-line">{{ $review->notes }}</p>@if ($review->outcome)<p class="mt-2 whitespace-pre-line">Assessment: {{ $review->outcome }}</p>@endif</article>@endforeach</div>
             @can('surveillance-notify')
             <section class="patient-card space-y-4" aria-label="City Health Office email notification" wire:poll.10s>
-                <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#a33864]">Outbound notification</p><h3 class="text-lg font-semibold">City Health Office email notification</h3></div><button type="button" wire:click="prepareEmail" wire:loading.attr="disabled" class="patient-button investigation-primary">Send Alert</button></div>
-                <p class="text-sm text-muted">Only this saved alert will be emailed. Accepted means Resend accepted the request; delivery remains unconfirmed until verified with the provider.</p>
+                <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#a33864]">Outbound notification</p><h3 class="text-lg font-semibold">City Health Office email notification</h3></div><button type="button" wire:click="prepareEmail" wire:loading.attr="disabled" @disabled($selected->result->run->settings['test_mode'] ?? false) class="patient-button investigation-primary">Send Alert</button></div>
+                <p class="text-sm text-muted">{{ ($selected->result->run->settings['test_mode'] ?? false) ? 'Email is disabled for this saved test-mode alert.' : 'Only this saved alert will be emailed. Accepted means Resend accepted the request; delivery remains unconfirmed until verified with the provider.' }}</p>
                 @if ($emailConfirmation)
                 <div wire:key="email-confirmation-{{ $emailConfirmation['token'] }}">
                 <x-modal name="sew-email-confirmation" :show="true" focusable>

@@ -10,8 +10,10 @@ use App\Models\SurveillanceSetting;
 use App\Models\SyndromeCategory;
 use App\Models\User;
 use App\Services\AlertExplanation;
+use App\Services\SurveillanceEligibility;
 use App\Services\SurveillanceEmail;
 use App\Services\SurveillanceEngine;
+use App\Services\SurveillanceReliability;
 use App\Services\SurveillanceReview;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -244,13 +246,20 @@ class SyndromicSurveillance extends Component
         $summaryColumns = ['id', 'surveillance_run_id', 'syndrome_category_id', 'syndrome_name', 'observed', 'expected', 'outcome',
             DB::raw("json_object('minimum_case_threshold', json_extract(chart_summary, '$.minimum'), 'threshold_reached', json_extract(chart_summary, '$.threshold_reached')) as calculation"),
         ];
-        $latestQuery = SurveillanceRun::where('status', 'Completed')->where('is_replay', false);
+        $latestQuery = SurveillanceRun::forCurrentMode()->where('status', 'Completed')->where('is_replay', false);
         if ($this->section === 'overview') {
             $latestQuery = $this->dateFilters($latestQuery, 'window_end');
         }
-        $latest = $latestQuery->latest('window_end')->latest('id')->with(['results' => fn ($query) => $query->select($summaryColumns)])->first();
+        $latest = $latestQuery->latest('window_end')->latest('id')->with(['results' => function (HasMany $query) use ($summaryColumns): void {
+            $query->select($summaryColumns);
+            if ($this->section === 'overview') {
+                $query->addSelect('syndrome_rule_version_id', 'reason')->addSelect(app(SurveillanceReliability::class)->selectColumns())
+                    ->with('rule:id,version,applies_from,approved_at');
+            }
+        }])->first();
         $results = $latest?->results->when(ctype_digit($this->syndromeFilter), fn ($rows) => $rows->where('syndrome_category_id', $this->syndromeFilter)) ?? collect();
         $alerts = $this->dateFilters(SurveillanceAlert::whereNotNull('surveillance_result_id'), 'detected_at')
+            ->whereHas('result.run', fn (Builder $query): Builder => $query->forCurrentMode())
             ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter))
             ->when(in_array($this->statusFilter, SurveillanceAlert::STATUSES, true), fn (Builder $query): Builder => $query->where('status', $this->statusFilter));
         $selected = $this->selectedAlertId !== null && Gate::allows('surveillance-review')
@@ -260,6 +269,7 @@ class SyndromicSurveillance extends Component
                 'Alert' => 4, 'Signal' => 3, 'Watch' => 2, 'Insufficient Data' => 1, default => 0,
             }) * 100000 + $result->observed)->first();
         $trendSnapshots = $this->dateFilters(SurveillanceResult::query()
+            ->whereHas('run', fn (Builder $query): Builder => $query->forCurrentMode())
             ->join('surveillance_runs', 'surveillance_runs.id', '=', 'surveillance_results.surveillance_run_id')
             ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter))
             ->when($this->section === 'overview', fn (Builder $query): Builder => $query
@@ -281,7 +291,7 @@ class SyndromicSurveillance extends Component
                 fn (SurveillanceResult $first, SurveillanceResult $second): int => $first->run->window_end <=> $second->run->window_end,
                 ['id', 'asc'],
             ])->groupBy('syndrome_category_id');
-        $runs = SurveillanceRun::with(['results' => function (HasMany $results) use ($summaryColumns): void {
+        $runs = SurveillanceRun::forCurrentMode()->with(['results' => function (HasMany $results) use ($summaryColumns): void {
             $results->select($summaryColumns);
             if (ctype_digit($this->syndromeFilter)) {
                 $results->where('syndrome_category_id', $this->syndromeFilter);
@@ -290,12 +300,13 @@ class SyndromicSurveillance extends Component
         $runs->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query
             ->whereHas('results', fn (Builder $results): Builder => $results->where('syndrome_category_id', $this->syndromeFilter)));
         $observations = $this->dateFilters(SurveillanceResult::query()
+            ->whereHas('run', fn (Builder $query): Builder => $query->forCurrentMode())
             ->join('surveillance_runs', 'surveillance_runs.id', '=', 'surveillance_results.surveillance_run_id')
             ->where('surveillance_runs.status', 'Completed')
             ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter)), 'surveillance_runs.window_end')
             ->select(array_map(fn (mixed $column): mixed => is_string($column) ? 'surveillance_results.'.$column : $column, $summaryColumns))
             ->addSelect('surveillance_results.created_at')
-            ->with('run:id,source,is_replay,window_start,window_end,created_at');
+            ->with('run:id,source,is_replay,window_start,window_end,created_at,settings');
         $trendPoints = $focusedResult ? $trends->flatten(1)->where('syndrome_category_id', $focusedResult->syndrome_category_id)
             ->sortBy(fn (SurveillanceResult $result): string => $result->run->window_end->format('Y-m-d H:i:s').sprintf('%020d', $result->id))->take(-24)->values() : collect();
         $overviewCharts = [
@@ -316,8 +327,8 @@ class SyndromicSurveillance extends Component
         ];
 
         $frequency = (int) SurveillanceSetting::current()['frequency_minutes'];
-        $successfulDetection = SurveillanceRun::where('is_replay', false)->where('status', 'Completed')->latest('id')->first();
-        $attempt = SurveillanceRun::where('is_replay', false)->whereIn('status', ['Running', 'Completed', 'Failed'])->latest('id')->first();
+        $successfulDetection = SurveillanceRun::forCurrentMode()->where('is_replay', false)->where('status', 'Completed')->latest('id')->first();
+        $attempt = SurveillanceRun::forCurrentMode()->where('is_replay', false)->whereIn('status', ['Running', 'Completed', 'Failed'])->latest('id')->first();
         $nextDetection = $successfulDetection?->created_at->toImmutable()->addMinutes($frequency);
         $isOverdue = $nextDetection === null || now()->gt($nextDetection->addMinute());
         $detectionStatus = match (true) {
@@ -328,6 +339,7 @@ class SyndromicSurveillance extends Component
         };
 
         return view('livewire.syndromic-surveillance', [
+            'isTestMode' => SurveillanceEligibility::isTestMode(),
             'successfulDetection' => $successfulDetection, 'detectionFrequency' => $frequency, 'nextDetection' => $nextDetection,
             'detectionStatus' => $detectionStatus, 'isDetectionOverdue' => $isOverdue,
             'latest' => $latest,
@@ -348,11 +360,14 @@ class SyndromicSurveillance extends Component
             'thresholdsReached' => $latest ? $results->filter(fn (SurveillanceResult $result): bool => (bool) ($result->calculation['threshold_reached'] ?? false))->count() : null,
             'monitoredCategories' => SyndromeCategory::where('is_active', true)->count(),
             'results' => $results,
+            'reliabilityDetails' => $this->section === 'overview' && $latest ? $results->mapWithKeys(fn (SurveillanceResult $result): array => [
+                $result->id => app(SurveillanceReliability::class)->explain($result, $latest),
+            ]) : collect(),
             'alerts' => $alerts->with(['result' => fn ($query) => $query->select($summaryColumns), 'result.run', 'reviewer'])->latest('id')->paginate(10),
             'categories' => SyndromeCategory::orderBy('name')->get(), 'selected' => $selected,
             'reviewStatuses' => $selected ? app(SurveillanceReview::class)->allowedStatuses($selected->status) : [],
-            'activeAlerts' => SurveillanceAlert::whereNotNull('surveillance_result_id')->whereIn('status', ['New', 'Under Review', 'Escalated'])->count(),
-            'awaitingReview' => SurveillanceAlert::whereNotNull('surveillance_result_id')->whereIn('status', ['New', 'Escalated'])->count(),
+            'activeAlerts' => SurveillanceAlert::whereHas('result.run', fn (Builder $query): Builder => $query->forCurrentMode())->whereIn('status', ['New', 'Under Review', 'Escalated'])->count(),
+            'awaitingReview' => SurveillanceAlert::whereHas('result.run', fn (Builder $query): Builder => $query->forCurrentMode())->whereIn('status', ['New', 'Escalated'])->count(),
             'reviewers' => Gate::allows('surveillance-review') ? User::where('is_active', true)->whereIn('role', ['Admin', 'Doctor'])->orderBy('name')->get() : collect(),
             'observations' => $this->section === 'history' ? $this->observationTypeFilter($observations, 'surveillance_runs.is_replay')
                 ->orderByDesc('surveillance_runs.window_end')->orderByDesc('surveillance_results.id')->paginate(20, ['*'], 'observationsPage') : null,
@@ -360,6 +375,11 @@ class SyndromicSurveillance extends Component
                 ->latest('window_end')->latest('id')->paginate(20, ['*'], 'runsPage') : null,
             'trends' => $trends,
             'legacyAlerts' => Gate::allows('surveillance-review') ? SurveillanceAlert::whereNull('surveillance_result_id')->latest('id')->limit(20)->get() : collect(),
-        ])->title($this->section === 'investigation' ? 'Alert investigation' : 'Syndromic Surveillance');
+        ])->title(match ($this->section) {
+            'alerts' => 'Surveillance Alerts',
+            'investigation' => 'Alert Investigation',
+            'history' => 'Surveillance History',
+            default => 'Syndromic Surveillance',
+        });
     }
 }

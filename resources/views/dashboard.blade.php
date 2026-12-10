@@ -1,4 +1,5 @@
 <x-app-layout>
+    <x-slot name="title">{{ auth()->user()->role === 'Admin' ? 'Admin Dashboard' : 'Dashboard' }}</x-slot>
     @if (auth()->user()->role === 'Admin')
         <livewire:admin-dashboard />
     @else

@@ -20,7 +20,7 @@ use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('layouts.app')]
-#[Title('Patient Record')]
+#[Title('Patient Records')]
 class PatientTable extends Component
 {
     use WithPagination;

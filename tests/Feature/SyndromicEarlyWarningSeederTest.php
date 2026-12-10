@@ -12,6 +12,7 @@ use App\Models\SurveillanceSetting;
 use App\Models\Symptom;
 use App\Models\SyndromeCategory;
 use App\Models\User;
+use App\Services\SurveillanceEligibility;
 use App\Services\SurveillanceEngine;
 use App\Services\SyndromeClassifier;
 use Carbon\CarbonImmutable;
@@ -25,7 +26,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
-it('seeds rerunnable historical workflows and calculates alerts through the real engine', function () {
+it('preserves rerunnable marked historical workflows without counting them as actual surveillance', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-16 06:00:00', 'UTC'));
     Http::preventStrayRequests();
     Mail::fake();
@@ -68,11 +69,8 @@ it('seeds rerunnable historical workflows and calculates alerts through the real
         $run = SurveillanceRun::latest('id')->firstOrFail();
         expect($run->status)->toBe('Completed')->and($run->window_start->diffInHours($run->window_end))->toEqual(48);
         foreach ($run->results as $result) {
-            $expected = $name === 'Combined current spike'
-                ? (in_array($result->syndrome_name, ['SEW TEST Dengue-like', 'SEW TEST Chickenpox-like', 'SEW TEST Malaria-like'], true) ? 'Alert' : 'Normal')
-                : ($result->syndrome_name === 'SEW TEST '.$name ? 'Alert' : 'Normal');
-            expect($result->outcome)->toBe($expected)->and(count($result->calculation['baseline_periods']))->toBe(12)
-                ->and($result->calculation['current_coverage'])->toEqual(1);
+            expect($result->outcome)->toBe('Insufficient Data')->and(count($result->calculation['baseline_periods']))->toBe(0)
+                ->and($result->calculation['current_coverage'])->toEqual(0);
         }
         unset($result, $run);
         gc_collect_cycles();
@@ -80,21 +78,20 @@ it('seeds rerunnable historical workflows and calculates alerts through the real
     expect(SurveillanceAlert::count())->toBe(0);
     $run = SurveillanceRun::latest('id')->firstOrFail();
     $result = $run->results->firstWhere('syndrome_name', 'SEW TEST Dengue-like');
-    expect($result->observed)->toBe(43)->and($run->eligible_cases)->toBe(161);
+    expect($result->observed)->toBe(0)->and($run->eligible_cases)->toBe(0);
     $end = CarbonImmutable::parse($manifest['anchor']);
     $inside = MedicalRecord::where('encounter_at', $end->subHours(48))->sole();
     $outside = MedicalRecord::where('encounter_at', $end->subHours(49))->sole();
-    expect($result->cases->pluck('medical_record_id')->all())->toContain($inside->getKey())->not->toContain($outside->getKey());
+    expect($result->cases)->toBeEmpty();
     $repeat = MedicalRecord::where('encounter_at', $end->subHour())->sole();
     expect($result->cases->pluck('medical_record_id')->all())->not->toContain($repeat->getKey());
     $this->artisan('surveillance:detect')->assertSuccessful();
-    expect(SurveillanceAlert::count())->toBe(3);
+    expect(SurveillanceAlert::count())->toBe(0);
     foreach (['surveillance.index', 'surveillance.alerts', 'surveillance.history'] as $route) {
         $this->actingAs($admin)->get(route($route))->assertOk()->assertSee('SEW TEST Dengue-like')->assertSee('SEW TEST Chickenpox-like')->assertSee('SEW TEST Malaria-like');
     }
     Livewire::actingAs($admin)->test(SyndromicSurveillance::class)
-        ->call('openAlert', SurveillanceAlert::latest('id')->firstOrFail()->id)
-        ->assertSee('Counted illness episodes')->assertSee('SEW TEST Patient')->assertHasNoErrors();
+        ->assertViewHas('activeAlerts', 0)->assertSee('Syndrome monitoring')->assertDontSee('Detection Reliability Details')->assertHasNoErrors();
     Mail::assertNothingSent();
     Mail::assertNothingQueued();
     Notification::assertNothingSent();
@@ -133,6 +130,7 @@ it('rejects invalid or future replay dates and scheduled replays', function (arr
 
 it('honors the upper exclusive window boundary when replaying encounters', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-16 06:00:00', 'UTC'));
+    $this->actingAs(User::factory()->create(['role' => 'Admin']));
     $end = CarbonImmutable::now('UTC');
     $record = MedicalRecordFactory::new()->create(['encounter_at' => $end]);
     $record->patient->update(['surveillance_residence' => 'Alabang']);
@@ -140,5 +138,6 @@ it('honors the upper exclusive window boundary when replaying encounters', funct
     expect($run->eligible_cases)->toBe(0);
 
     $record->update(['encounter_at' => $end->subMinute()]);
+    app(SurveillanceEligibility::class)->review($record->fresh(), 'Clinical', 'Alabang', 'Isolated reviewed positive clinical encounter and independent residency evidence.');
     expect(app(SurveillanceEngine::class)->run('console', $end)->eligible_cases)->toBe(1);
 });

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Alabang Health Center — {{ $report['title'] ?? 'Reports & Analytics' }}</title>
+    <title>{{ $report['title'] ?? 'Reports & Analytics' }} | Alabang Health Center</title>
     <style>
         @page { margin: 35px; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #293952; line-height: 1.5; }

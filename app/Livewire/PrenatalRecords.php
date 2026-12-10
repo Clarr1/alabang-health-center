@@ -6,10 +6,12 @@ use App\Models\PrenatalRecord;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
+#[Title('Pre-Natal Records')]
 class PrenatalRecords extends Component
 {
     use ClinicalRecordFilters;
