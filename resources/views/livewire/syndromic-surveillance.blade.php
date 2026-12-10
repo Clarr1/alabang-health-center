@@ -26,7 +26,7 @@
         </div>
     @endif
     @if ($errors->any())<div role="alert" class="rounded-lg bg-red-50 p-4 text-sm text-red-700"><ul class="list-inside list-disc">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-    <p wire:loading.delay role="status" class="text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,syndromeFilter,statusFilter,from,to,detect,clearFilters,openAlert,closeAlert,saveReview">Updating surveillance information…</p>
+    <p wire:loading.delay role="status" class="text-xs text-muted" wire:target="gotoPage,nextPage,previousPage,syndromeFilter,statusFilter,observationType,from,to,detect,clearFilters,openAlert,closeAlert,saveReview">Updating surveillance information…</p>
 
     @if ($section !== 'overview')
     <section class="patient-card">
@@ -34,6 +34,7 @@
         <div class="mt-4 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div><label for="syndrome-filter" class="patient-label">Syndrome</label><select id="syndrome-filter" wire:model.live="syndromeFilter" class="patient-input w-full"><option value="">All syndromes</option>@foreach ($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></div>
             @if ($section === 'alerts')<div><label for="alert-status" class="patient-label">Alert status</label><select id="alert-status" wire:model.live="statusFilter" class="patient-input w-full"><option value="">All statuses</option>@foreach (\App\Models\SurveillanceAlert::STATUSES as $status)<option>{{ $status }}</option>@endforeach</select></div>@endif
+            @if ($section === 'history')<div><label for="observation-type" class="patient-label">Observation type</label><select id="observation-type" wire:model.live="observationType" class="patient-input w-full"><option value="">All observations</option><option value="ordinary">Ordinary detections</option><option value="replay">Historical replays</option></select></div>@endif
             <div><label for="surveillance-from" class="patient-label">From date</label><input id="surveillance-from" type="date" wire:model.live="from" class="patient-input w-full"></div>
             <div><label for="surveillance-to" class="patient-label">To date</label><input id="surveillance-to" type="date" wire:model.live="to" class="patient-input w-full"></div>
             <button type="button" wire:click="clearFilters" class="patient-button">Clear filters</button>
@@ -55,15 +56,40 @@
         @include('livewire.syndromic-surveillance-overview')
     @endif
     @if ($section === 'history')
+    <section class="patient-card space-y-4" aria-label="Saved surveillance observations">
+        <div><h2 class="text-lg font-semibold">Saved observations</h2><p class="mt-2 text-sm text-muted">Every saved result is available here, including unchanged observations. Newest monitoring windows appear first. Historical replays were calculated later for an earlier window; they are not observations recorded at that time. Unavailable expected values remain unavailable.</p></div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-blush"><tr><th class="p-3">Window (PHT)</th><th class="p-3">Syndrome</th><th class="p-3">Observed</th><th class="p-3">Expected</th><th class="p-3">Outcome</th><th class="p-3">Observation type / source</th><th class="p-3">Recorded at (PHT)</th></tr></thead>
+                <tbody class="divide-y divide-line">
+                    @forelse ($observations as $observation)
+                        <tr wire:key="surveillance-observation-{{ $observation->id }}">
+                            <td class="p-3">{{ $observation->run->window_start->setTimezone('Asia/Manila')->format('d M Y H:i:s') }} to {{ $observation->run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i:s') }}</td>
+                            <td class="p-3">{{ $observation->syndrome_name }}</td>
+                            <td class="p-3">{{ $observation->observed }}</td>
+                            <td class="p-3">{{ $observation->expected !== null ? number_format($observation->expected, 2) : 'Not available' }}</td>
+                            <td class="p-3"><x-surveillance-outcome :outcome="$observation->outcome" :threshold-reached="$observation->calculation['threshold_reached'] ?? false" /></td>
+                            <td class="p-3">{{ $observation->run->is_replay ? 'Historical replay' : 'Ordinary detection' }}<span class="mt-1 block text-muted">{{ ucfirst($observation->run->source) }} / Run #{{ $observation->run->id }} / Result #{{ $observation->id }}</span></td>
+                            <td class="p-3">{{ $observation->created_at->setTimezone('Asia/Manila')->format('d M Y H:i:s') }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="p-3 text-muted">No saved observations match these filters.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        {{ $observations->links() }}
+    </section>
     <section class="patient-card space-y-4">
-        <h2 class="text-lg font-semibold">Current and expected case trends</h2><p class="text-sm text-muted">Blue: current cases · Dashed gray: expected cases · Pink: alert · Amber: watch or below-minimum signal. Each point is a saved change; consecutive unchanged results are omitted. Points are spaced by changes, not elapsed time. All checks remain in Recent detection checks. Rolling windows overlap; counts should not be added together.</p>
+        <h2 class="text-lg font-semibold">Current and expected case trends</h2><p class="text-sm text-muted">Blue: current cases · Dashed gray: expected cases · Pink: alert · Amber: watch or below-minimum signal. Each point is a saved change; consecutive unchanged results are omitted. Points are spaced by changes, not elapsed time. Charts show up to 120 saved changes across the selected syndromes. All observations, including unchanged results, remain in Saved observations above. Rolling windows overlap; counts should not be added together.</p>
         <div class="grid gap-5 lg:grid-cols-2">
-            @forelse ($trends as $name => $points)
+            @forelse ($trends as $categoryId => $points)
                 @php
                     $series = $points->values();
+                    $name = $series->last()->syndrome_name;
                     $historyChart = [
                         'trend' => [
-                            'labels' => $series->map(fn ($point) => $point->run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i'))->all(),
+                            'labels' => $series->map(fn ($point) => $point->run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i').' / '.($point->run->is_replay ? 'Replay' : ucfirst($point->run->source)))->all(),
                             'observed' => $series->pluck('observed')->all(),
                             'expected' => $series->pluck('expected')->all(),
                             'outcomes' => $series->pluck('outcome')->all(),
@@ -71,7 +97,7 @@
                         'comparison' => ['labels' => []],
                     ];
                 @endphp
-                <figure class="min-w-0 rounded-lg border border-line p-4" wire:key="history-chart-{{ hash('sha256', $name.json_encode($historyChart)) }}" x-data="surveillanceCharts(@js($historyChart))">
+                <figure class="min-w-0 rounded-lg border border-line p-4" wire:key="history-chart-{{ hash('sha256', $categoryId.json_encode($historyChart)) }}" x-data="surveillanceCharts(@js($historyChart))">
                     <figcaption class="text-sm font-semibold">{{ $name }}</figcaption>
                     <div class="relative mt-3 h-72 w-full sm:h-80" wire:ignore><canvas x-ref="trend" role="img" aria-label="{{ $name }} current versus expected cases">Exact values appear in the chart data table below.</canvas></div>
                     <p x-show="loading" role="status" class="text-xs text-muted">Loading chart...</p>
@@ -180,6 +206,6 @@
         <section class="patient-card"><h2 class="text-lg font-semibold">Preserved legacy surveillance alerts</h2><p class="mt-2 text-xs text-muted">Historical records from the previous surveillance prototype. These alerts are read only and are excluded from this engine's statistical results.</p><div class="mt-4 space-y-3">@foreach ($legacyAlerts as $legacy)<details wire:key="legacy-alert-{{ $legacy->id }}" wire:ignore.self class="rounded-lg border border-line p-3 text-xs"><summary class="cursor-pointer">{{ $legacy->reference }} · {{ $legacy->syndrome }} · {{ $legacy->status }} · {{ $legacy->mode }}</summary><p class="mt-2">Peak count: {{ $legacy->peak_count }} · First detected: {{ $legacy->first_detected_at?->setTimezone('Asia/Manila')->format('d M Y H:i') }}</p><p class="mt-2 whitespace-pre-line">{{ $legacy->review_notes ?? 'No legacy review notes recorded.' }}</p></details>@endforeach</div></section>
     @endif
     @if ($section === 'history')
-        @can('surveillance-manage')<section class="patient-card"><h2 class="text-lg font-semibold">Recent detection checks</h2><p class="mt-2 text-sm text-muted">The latest 20 checks within the selected dates, including failed or skipped checks. Saved results retain the settings used at that time.</p><div class="mt-4 space-y-3">@forelse ($runs as $run)<details wire:key="surveillance-run-{{ $run->id }}" wire:ignore.self class="rounded-lg border border-line p-4"><summary class="cursor-pointer text-sm font-medium">#{{ $run->id }} · {{ ucfirst($run->source) }} · {{ $run->status }} · {{ $run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i') }}</summary><p class="mt-3 text-xs">{{ $run->window_start->setTimezone('Asia/Manila')->format('d M Y H:i') }} to {{ $run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i') }} · {{ $run->eligible_cases }} eligible patients</p>@if ($run->error)<p class="mt-2 text-sm text-red-700">{{ $run->error }}</p>@endif<div class="mt-3 overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr><th class="p-2">Syndrome category</th><th class="p-2">Current cases</th><th class="p-2">Expected cases</th><th class="p-2">Result</th></tr></thead><tbody>@foreach ($run->results as $result)<tr><td class="p-2">{{ $result->syndrome_name }}</td><td class="p-2">{{ $result->observed }}</td><td class="p-2">{{ $result->expected !== null ? number_format($result->expected, 2) : 'Not enough data' }}</td><td class="p-2"><x-surveillance-outcome :outcome="$result->outcome" :threshold-reached="$result->calculation['threshold_reached'] ?? false" /></td></tr>@endforeach</tbody></table></div></details>@empty<p class="text-sm text-muted">No detection runs recorded in these dates.</p>@endforelse</div></section>@endcan
+        @can('surveillance-manage')<section class="patient-card"><h2 class="text-lg font-semibold">Recent detection checks</h2><p class="mt-2 text-sm text-muted">All checks within the selected filters, including failed or skipped checks, shown 20 per page with newest monitoring windows first. Saved results retain the settings used at that time.</p><div class="mt-4 space-y-3">@forelse ($runs as $run)<details wire:key="surveillance-run-{{ $run->id }}" wire:ignore.self class="rounded-lg border border-line p-4"><summary class="cursor-pointer text-sm font-medium">#{{ $run->id }} · {{ $run->is_replay ? 'Historical replay' : 'Ordinary detection' }} / {{ ucfirst($run->source) }} · {{ $run->status }} · {{ $run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i') }}</summary><p class="mt-3 text-xs">{{ $run->window_start->setTimezone('Asia/Manila')->format('d M Y H:i') }} to {{ $run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i') }} · {{ $run->eligible_cases }} eligible patients</p>@if ($run->error)<p class="mt-2 text-sm text-red-700">{{ $run->error }}</p>@endif<div class="mt-3 overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr><th class="p-2">Syndrome category</th><th class="p-2">Current cases</th><th class="p-2">Expected cases</th><th class="p-2">Result</th></tr></thead><tbody>@foreach ($run->results as $result)<tr><td class="p-2">{{ $result->syndrome_name }}</td><td class="p-2">{{ $result->observed }}</td><td class="p-2">{{ $result->expected !== null ? number_format($result->expected, 2) : 'Not enough data' }}</td><td class="p-2"><x-surveillance-outcome :outcome="$result->outcome" :threshold-reached="$result->calculation['threshold_reached'] ?? false" /></td></tr>@endforeach</tbody></table></div></details>@empty<p class="text-sm text-muted">No detection runs recorded in these dates.</p>@endforelse</div>{{ $runs->links() }}</section>@endcan
     @endif
 </div>

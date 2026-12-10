@@ -42,6 +42,8 @@ class SyndromicSurveillance extends Component
 
     public string $statusFilter = '';
 
+    public string $observationType = '';
+
     public string $from = '';
 
     public string $to = '';
@@ -112,6 +114,7 @@ class SyndromicSurveillance extends Component
             'syndromeFilter' => ['nullable', 'integer', 'exists:syndrome_categories,id'],
             'trendCategoryId' => ['nullable', 'integer', 'exists:syndrome_categories,id'],
             'statusFilter' => ['nullable', Rule::in(SurveillanceAlert::STATUSES)],
+            'observationType' => ['nullable', Rule::in(['ordinary', 'replay'])],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', Rule::when($this->validDate($this->from), ['after_or_equal:from'])],
         ];
@@ -125,6 +128,8 @@ class SyndromicSurveillance extends Component
                 $this->trendCategoryId = '';
             }
             $this->resetPage();
+            $this->resetPage('observationsPage');
+            $this->resetPage('runsPage');
             $this->validateOnly($property);
         }
     }
@@ -132,8 +137,10 @@ class SyndromicSurveillance extends Component
     public function clearFilters(): void
     {
         Gate::authorize('surveillance-view');
-        $this->reset('syndromeFilter', 'trendCategoryId', 'statusFilter', 'from', 'to');
+        $this->reset('syndromeFilter', 'trendCategoryId', 'statusFilter', 'observationType', 'from', 'to');
         $this->resetPage();
+        $this->resetPage('observationsPage');
+        $this->resetPage('runsPage');
         $this->resetValidation();
     }
 
@@ -221,6 +228,12 @@ class SyndromicSurveillance extends Component
         return preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) === 1 && CarbonImmutable::hasFormat($date, 'Y-m-d');
     }
 
+    private function observationTypeFilter(Builder $query, string $column): Builder
+    {
+        return $query->when(in_array($this->observationType, ['ordinary', 'replay'], true),
+            fn (Builder $query): Builder => $query->where($column, $this->observationType === 'replay'));
+    }
+
     public function render(): View
     {
         Gate::authorize('surveillance-view');
@@ -242,30 +255,47 @@ class SyndromicSurveillance extends Component
             ->when(in_array($this->statusFilter, SurveillanceAlert::STATUSES, true), fn (Builder $query): Builder => $query->where('status', $this->statusFilter));
         $selected = $this->selectedAlertId !== null && Gate::allows('surveillance-review')
             ? SurveillanceAlert::with('result.run', 'result.cases.record.patient', 'reviews.user', 'reviewer')->findOrFail($this->selectedAlertId) : null;
+        $focusedResult = $results->firstWhere('syndrome_category_id', $this->trendCategoryId)
+            ?? $results->sortByDesc(fn (SurveillanceResult $result): int => (match ($result->outcome) {
+                'Alert' => 4, 'Signal' => 3, 'Watch' => 2, 'Insufficient Data' => 1, default => 0,
+            }) * 100000 + $result->observed)->first();
         $trendSnapshots = $this->dateFilters(SurveillanceResult::query()
             ->join('surveillance_runs', 'surveillance_runs.id', '=', 'surveillance_results.surveillance_run_id')
             ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter))
+            ->when($this->section === 'overview', fn (Builder $query): Builder => $query
+                ->where('syndrome_category_id', $focusedResult?->syndrome_category_id)
+                ->where('surveillance_runs.is_replay', false))
             ->where('surveillance_runs.status', 'Completed'), 'surveillance_runs.window_end')
-            ->select('surveillance_results.id', 'syndrome_category_id', 'surveillance_runs.window_end')
+            ->select('surveillance_results.id', 'syndrome_category_id', 'surveillance_runs.window_end', 'surveillance_runs.is_replay')
             ->selectRaw('chart_summary as chart_state');
-        $trendChanges = DB::query()->fromSub($trendSnapshots, 'snapshots')->select('id', 'chart_state')
-            ->selectRaw('lag(chart_state) over (partition by syndrome_category_id order by window_end, id) as previous_chart_state');
+        if ($this->section === 'history') {
+            $this->observationTypeFilter($trendSnapshots, 'surveillance_runs.is_replay');
+        }
+        $trendChanges = DB::query()->fromSub($trendSnapshots, 'snapshots')->select('id', 'window_end', 'chart_state')
+            ->selectRaw('lag(chart_state) over (partition by syndrome_category_id, is_replay order by window_end, id) as previous_chart_state');
         $changedResultIds = DB::query()->fromSub($trendChanges, 'changes')->select('id')
             ->where(fn ($query) => $query->whereNull('previous_chart_state')->orWhereColumn('chart_state', '<>', 'previous_chart_state'))
-            ->orderByDesc('id')->limit(120)->pluck('id');
+            ->orderByDesc('window_end')->orderByDesc('id')->limit(120)->pluck('id');
         $trends = SurveillanceResult::select($summaryColumns)->with('run')->whereIn('id', $changedResultIds)
-            ->latest('id')->limit(120)->get()->reverse()->groupBy('syndrome_name');
+            ->get()->sortBy([
+                fn (SurveillanceResult $first, SurveillanceResult $second): int => $first->run->window_end <=> $second->run->window_end,
+                ['id', 'asc'],
+            ])->groupBy('syndrome_category_id');
         $runs = SurveillanceRun::with(['results' => function (HasMany $results) use ($summaryColumns): void {
             $results->select($summaryColumns);
             if (ctype_digit($this->syndromeFilter)) {
                 $results->where('syndrome_category_id', $this->syndromeFilter);
             }
         }]);
-
-        $focusedResult = $results->firstWhere('syndrome_category_id', $this->trendCategoryId)
-            ?? $results->sortByDesc(fn (SurveillanceResult $result): int => (match ($result->outcome) {
-                'Alert' => 4, 'Signal' => 3, 'Watch' => 2, 'Insufficient Data' => 1, default => 0,
-            }) * 100000 + $result->observed)->first();
+        $runs->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query
+            ->whereHas('results', fn (Builder $results): Builder => $results->where('syndrome_category_id', $this->syndromeFilter)));
+        $observations = $this->dateFilters(SurveillanceResult::query()
+            ->join('surveillance_runs', 'surveillance_runs.id', '=', 'surveillance_results.surveillance_run_id')
+            ->where('surveillance_runs.status', 'Completed')
+            ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter)), 'surveillance_runs.window_end')
+            ->select(array_map(fn (mixed $column): mixed => is_string($column) ? 'surveillance_results.'.$column : $column, $summaryColumns))
+            ->addSelect('surveillance_results.created_at')
+            ->with('run:id,source,is_replay,window_start,window_end,created_at');
         $trendPoints = $focusedResult ? $trends->flatten(1)->where('syndrome_category_id', $focusedResult->syndrome_category_id)
             ->sortBy(fn (SurveillanceResult $result): string => $result->run->window_end->format('Y-m-d H:i:s').sprintf('%020d', $result->id))->take(-24)->values() : collect();
         $overviewCharts = [
@@ -324,7 +354,10 @@ class SyndromicSurveillance extends Component
             'activeAlerts' => SurveillanceAlert::whereNotNull('surveillance_result_id')->whereIn('status', ['New', 'Under Review', 'Escalated'])->count(),
             'awaitingReview' => SurveillanceAlert::whereNotNull('surveillance_result_id')->whereIn('status', ['New', 'Escalated'])->count(),
             'reviewers' => Gate::allows('surveillance-review') ? User::where('is_active', true)->whereIn('role', ['Admin', 'Doctor'])->orderBy('name')->get() : collect(),
-            'runs' => $this->section === 'history' && Gate::allows('surveillance-manage') ? $this->dateFilters($runs, 'window_end')->latest('id')->limit(20)->get() : collect(),
+            'observations' => $this->section === 'history' ? $this->observationTypeFilter($observations, 'surveillance_runs.is_replay')
+                ->orderByDesc('surveillance_runs.window_end')->orderByDesc('surveillance_results.id')->paginate(20, ['*'], 'observationsPage') : null,
+            'runs' => $this->section === 'history' && Gate::allows('surveillance-manage') ? $this->observationTypeFilter($this->dateFilters($runs, 'window_end'), 'is_replay')
+                ->latest('window_end')->latest('id')->paginate(20, ['*'], 'runsPage') : null,
             'trends' => $trends,
             'legacyAlerts' => Gate::allows('surveillance-review') ? SurveillanceAlert::whereNull('surveillance_result_id')->latest('id')->limit(20)->get() : collect(),
         ])->title($this->section === 'investigation' ? 'Alert investigation' : 'Syndromic Surveillance');
