@@ -26,6 +26,7 @@ class SurveillanceEligibility
     {
         return str_starts_with((string) $record->consultation_notes, 'SYNTHETIC SURVEILLANCE BATCH ')
             || str_starts_with((string) $record->consultation_notes, 'FICTIONAL TEST RECORD. SEW TEST.')
+            || $record->consultation_notes === 'FICTIONAL development record. Never use for patient care.'
             || $record->diagnosis === 'FICTIONAL surveillance software assessment'
             || str_starts_with((string) $record->diagnosis, 'SEW TEST ');
     }

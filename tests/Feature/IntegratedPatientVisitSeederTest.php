@@ -3,11 +3,19 @@
 use App\Livewire\ConsultationRecords;
 use App\Livewire\MedicalRecordsForm;
 use App\Livewire\MedicalRecordsTable;
+use App\Livewire\SyndromicSurveillance;
 use App\Models\MedicalRecord;
 use App\Models\PatientInformation;
 use App\Models\Queue;
+use App\Models\Symptom;
+use App\Models\SyndromeCategory;
+use App\Models\SyndromeRuleVersion;
 use App\Models\User;
 use App\Models\VitalSign;
+use App\Services\SurveillanceAdministration;
+use App\Services\SurveillanceEligibility;
+use App\Services\SurveillanceEngine;
+use App\Services\SyndromeClassifier;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DiagnosisSeeder;
@@ -15,6 +23,7 @@ use Database\Seeders\MedicalRecordSeeder;
 use Database\Seeders\PatientInformationSeeder;
 use Database\Seeders\QueueSeeder;
 use Database\Seeders\SymptomSeeder;
+use Database\Seeders\SyndromeCategorySeeder;
 use Database\Seeders\UserSeeder;
 use Database\Seeders\VitalSignsSeeder;
 use Illuminate\Support\Facades\Auth;
@@ -108,7 +117,7 @@ it('continues the existing daily sequence and preserves unrelated visits', funct
 });
 
 it('uses the intended queue assessment even when the patient has a newer standalone assessment', function () {
-    $this->seed([UserSeeder::class, PatientInformationSeeder::class, DiagnosisSeeder::class, SymptomSeeder::class, QueueSeeder::class, VitalSignsSeeder::class]);
+    $this->seed([UserSeeder::class, PatientInformationSeeder::class, DiagnosisSeeder::class, SymptomSeeder::class, SyndromeCategorySeeder::class, QueueSeeder::class, VitalSignsSeeder::class]);
     $patient = PatientInformation::firstOrFail();
     $queue = $patient->queues()->sole();
     $visitVital = $queue->vitalSign()->sole();
@@ -154,3 +163,142 @@ it('rejects clinical development seeders in production before writing', function
         app()->detectEnvironment(fn (): string => 'testing');
     }
 })->with([QueueSeeder::class, VitalSignsSeeder::class, MedicalRecordSeeder::class]);
+
+it('distributes structured symptoms across ten draft definitions with five nonmatching controls', function () {
+    $this->seed(DatabaseSeeder::class);
+    $presentations = [
+        'Dengue-like Syndrome' => ['Fever', 'Severe headache', 'Pain behind the eyes', 'Muscle pain', 'Joint pain'],
+        'Acute Respiratory Infection (ARI)' => ['Cough', 'Sore Throat', 'Runny nose', 'Nasal congestion'],
+        'Influenza-like Illness (ILI)' => ['Fever', 'Cough', 'Sore Throat', 'Chills', 'Muscle pain', 'Fatigue'],
+        'Acute Gastroenteritis (AGE)' => ['Diarrhea', 'Vomiting', 'Nausea', 'Abdominal pain'],
+        'Measles-like Syndrome' => ['Fever', 'Rash', 'Cough', 'Runny nose', 'Red eyes'],
+        'Chickenpox-like Syndrome' => ['Fever', 'Itchy skin', 'Skin blisters', 'Fluid-filled rash'],
+        'Leptospirosis-like Syndrome' => ['Fever', 'Muscle pain', 'Calf tenderness', 'Red eyes'],
+        'Urinary Tract Infection (UTI) Syndrome' => ['Painful urination', 'Frequent urination', 'Urgent urination', 'Lower abdominal pain', 'Cloudy urine'],
+        'Acute Febrile Illness (AFI)' => ['Fever', 'Chills', 'Headache', 'Fatigue', 'Weakness'],
+        'Skin and Soft Tissue Infection (SSTI)' => ['Skin redness', 'Skin swelling', 'Skin warmth', 'Skin pain'],
+    ];
+    $records = MedicalRecord::with('symptoms', 'vitalSign')->orderBy('patient_id')->get();
+    expect($records)->toHaveCount(25)->and(SyndromeCategory::count())->toBe(10)
+        ->and(SyndromeRuleVersion::count())->toBe(10)->and(Symptom::count())->toBe(40);
+    foreach (array_keys($presentations) as $index => $name) {
+        $category = SyndromeCategory::where('name', $name)->sole();
+        $rule = $category->rules()->sole();
+        expect($category->is_active)->toBeFalse()->and($rule->approved_at)->toBeNull()
+            ->and($rule->approved_by)->toBeNull()->and($rule->minimum_matches)->toBe(1);
+        foreach ($records->slice($index * 2, 2) as $record) {
+            expect($record->symptoms->pluck('name')->all())->toEqualCanonicalizing($presentations[$name])
+                ->and(array_diff($record->symptoms->modelKeys(), $rule->symptoms->modelKeys()))->toBe([]);
+            if ($record->symptoms->contains('name', 'Fever')) {
+                expect($record->chief_complaint)->toContain('reported at home; afebrile')
+                    ->and((float) $record->vitalSign->temperature)->toBeLessThan(38);
+            }
+            foreach ($record->symptoms as $symptom) {
+                expect($symptom->pivot->symptom_name)->toBe($symptom->name);
+            }
+        }
+    }
+    $mappedIds = DB::table('syndrome_rule_symptoms')->pluck('symptom_id')->unique()->all();
+    foreach ($records->slice(20) as $control) {
+        expect(array_intersect($mappedIds, $control->symptoms->modelKeys()))->toBe([])
+            ->and($control->chief_complaint)->not->toBeEmpty();
+    }
+    expect($records->slice(20)->pluck('diagnosis')->countBy()->all())->toBe([
+        'Muscle strain' => 2, 'Seasonal allergies' => 2, 'Hypertension' => 1,
+    ]);
+    foreach (['surveillance_runs', 'surveillance_classifications', 'surveillance_results', 'surveillance_alerts', 'surveillance_events'] as $table) {
+        expect(DB::table($table)->count())->toBe(0);
+    }
+});
+
+it('classifies the intended presentations only after explicit test approval and preserves the engine eligibility gate', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-11T06:00:00Z'));
+    $this->seed(DatabaseSeeder::class);
+    $records = MedicalRecord::with('symptoms', 'queue', 'vitalSign')->orderBy('patient_id')->get();
+    $diagnoses = $records->pluck('diagnosis', 'medical_record_id')->all();
+    $classifier = app(SyndromeClassifier::class);
+    foreach ($records as $record) {
+        expect($classifier->isValid($record))->toBeTrue()->and($classifier->classify($record))->toBeEmpty()
+            ->and(app(SurveillanceEligibility::class)->decision($record)['reason'])->toBe('explicit_synthetic_source');
+    }
+    $this->actingAs(User::where('email', 'admin@gmail.com')->sole());
+    $administration = app(SurveillanceAdministration::class);
+    $categories = SyndromeCategory::orderBy('id')->get();
+    foreach ($categories as $category) {
+        $administration->approve($category->rules()->sole()->getKey());
+    }
+    foreach ($records as $record) {
+        expect($classifier->classify($record->fresh()))->toBeEmpty();
+    }
+    foreach ($categories as $category) {
+        $administration->toggle($category->getKey());
+    }
+    foreach ($records->take(20) as $index => $record) {
+        $category = $categories[intdiv($index, 2)];
+        $match = $classifier->classify($record->fresh())->where('syndrome_category_id', $category->getKey())->sole();
+        expect($match->matches)->toBeTrue()
+            ->and($match->syndrome_rule_version_id)->toBe($category->rules()->sole()->getKey());
+    }
+    foreach ($records->slice(20) as $record) {
+        expect($classifier->classify($record->fresh())->where('matches', true))->toBeEmpty();
+    }
+    $this->travel(2)->minutes();
+    $run = app(SurveillanceEngine::class)->run('console');
+    expect($run->status)->toBe('Completed')->and($run->eligible_cases)->toBe(0)
+        ->and($run->results)->toHaveCount(10)
+        ->and(MedicalRecord::orderBy('patient_id')->pluck('diagnosis', 'medical_record_id')->all())->toBe($diagnoses)
+        ->and(DB::table('surveillance_alerts')->count())->toBe(0);
+    foreach ($run->results as $result) {
+        expect($result->calculation['eligibility_exclusions']['explicit_synthetic_source'])->toBe(25);
+    }
+    config(['surveillance.test_mode' => true]);
+    $testRun = app(SurveillanceEngine::class)->run('console');
+    expect($testRun->status)->toBe('Completed')->and($testRun->eligible_cases)->toBe(25)
+        ->and($testRun->settings['test_mode'])->toBeTrue()->and($testRun->results)->toHaveCount(10);
+    foreach ($testRun->results as $result) {
+        expect($result->observed)->toBeGreaterThanOrEqual(2)
+            ->and($result->calculation['eligibility_policy'])->toBe('synthetic-test-v1')
+            ->and(array_intersect($result->cases()->pluck('medical_record_id')->all(), $records->slice(20)->modelKeys()))->toBe([])
+            ->and($result->outcome)->toBe('Insufficient Data');
+    }
+    Livewire::test(SyndromicSurveillance::class)->assertSee('SEW TEST MODE')
+        ->assertViewHas('latest', fn ($latest): bool => $latest->getKey() === $testRun->getKey())
+        ->assertViewHas('results', fn ($results): bool => $results->count() === 10 && $results->every(fn ($result): bool => $result->observed >= 2));
+    expect(DB::table('surveillance_alerts')->count())->toBe(0);
+    $records->first()->update(['chief_complaint' => 'Reviewed presentation retained with its historical surveillance evidence.']);
+    $snapshots = [];
+    foreach (['medical_records', 'medical_record_symptoms', 'syndrome_categories', 'syndrome_rule_versions', 'syndrome_rule_symptoms', 'surveillance_settings', 'surveillance_runs', 'surveillance_classifications', 'surveillance_results', 'surveillance_result_cases', 'surveillance_events'] as $table) {
+        $snapshots[$table] = DB::table($table)->get()->toJson();
+    }
+    $this->seed(DatabaseSeeder::class);
+    foreach ($snapshots as $table => $snapshot) {
+        expect(DB::table($table)->get()->toJson())->toBe($snapshot);
+    }
+});
+
+it('refreshes earlier fictional consultations in place and leaves patient visit identities unchanged', function () {
+    $this->seed(DatabaseSeeder::class);
+    $record = MedicalRecord::orderBy('patient_id')->firstOrFail();
+    $record->update(['chief_complaint' => 'Earlier seeded allergy presentation.', 'diagnosis' => 'Seasonal allergies']);
+    $record->symptoms()->sync([Symptom::where('name', 'Cough')->sole()->getKey() => ['symptom_name' => 'Cough']]);
+    $snapshots = [];
+    foreach (['patient_information', 'queues', 'vital_signs', 'clinical_record_audits'] as $table) {
+        $snapshots[$table] = DB::table($table)->get()->toJson();
+    }
+    $identity = $record->only(['medical_record_id', 'patient_id', 'queue_id', 'vital_signs_id', 'handled_by', 'consultation_date', 'encounter_at', 'created_at']);
+    $this->seed(DatabaseSeeder::class);
+    expect($record->fresh()->diagnosis)->toBe('Acute febrile illness')
+        ->and($record->fresh()->symptoms->pluck('name')->all())->toContain('Pain behind the eyes')
+        ->and($record->fresh()->only(array_keys($identity)))->toEqual($identity)
+        ->and(MedicalRecord::count())->toBe(25);
+    foreach ($snapshots as $table => $snapshot) {
+        expect(DB::table($table)->get()->toJson())->toBe($snapshot);
+    }
+});
+
+it('rolls back consultation creation when the syndrome symptom references have not been seeded', function () {
+    $this->seed([UserSeeder::class, PatientInformationSeeder::class, DiagnosisSeeder::class, SymptomSeeder::class, QueueSeeder::class, VitalSignsSeeder::class]);
+    expect(fn () => $this->seed(MedicalRecordSeeder::class))->toThrow(RuntimeException::class, 'required symptom reference data');
+    expect(MedicalRecord::count())->toBe(0)->and(Queue::where('status', 'Ready for Consultation')->count())->toBe(25)
+        ->and(Auth::user())->toBeNull();
+});

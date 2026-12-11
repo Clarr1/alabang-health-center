@@ -12,7 +12,11 @@ class DiagnosisSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach (['Seasonal allergies', 'Acute upper respiratory infection', 'Hypertension'] as $name) {
+        foreach ([
+            'Seasonal allergies', 'Acute upper respiratory infection', 'Hypertension',
+            'Acute febrile illness', 'Acute gastroenteritis', 'Viral exanthem',
+            'Vesicular eruption', 'Acute cystitis', 'Localized skin infection', 'Muscle strain',
+        ] as $name) {
             Diagnosis::firstOrCreate(['normalized_name' => Diagnosis::normalizeName($name)], ['name' => $name]);
         }
     }

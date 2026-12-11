@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\MedicalRecordFactory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -105,6 +106,23 @@ it('ignores test mode in production', function () {
     app()->instance('env', 'production');
     expect(SurveillanceEligibility::isTestMode())->toBeFalse()
         ->and(app(SurveillanceEligibility::class)->decision($record)['eligible'])->toBeFalse();
+});
+
+it('recognizes integrated fictional visits only as synthetic data and prevents clinical attestation', function () {
+    $record = testModeEncounter([
+        'diagnosis' => 'Acute febrile illness',
+        'consultation_notes' => 'FICTIONAL development record. Never use for patient care.',
+    ]);
+    $eligibility = app(SurveillanceEligibility::class);
+    expect($eligibility->decision($record)['eligible'])->toBeTrue();
+    config(['surveillance.test_mode' => false]);
+    expect($eligibility->decision($record)['reason'])->toBe('explicit_synthetic_source');
+    expect(fn () => $eligibility->review($record, 'Clinical', 'Alabang', 'Fictional development records must never receive a clinical attestation.'))
+        ->toThrow(ValidationException::class);
+    config(['surveillance.test_mode' => true]);
+    app()->instance('env', 'production');
+    expect(SurveillanceEligibility::isTestMode())->toBeFalse()
+        ->and($eligibility->decision($record)['eligible'])->toBeFalse();
 });
 
 it('rejects emailing a saved test alert even after test mode is disabled', function () {

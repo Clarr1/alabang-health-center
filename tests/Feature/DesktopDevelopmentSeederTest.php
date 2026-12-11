@@ -68,14 +68,15 @@ it('seeds the requested patients families and completed visits and preserves the
     foreach (['vital_signs', 'medical_records', 'queues'] as $table) {
         expect(DB::table($table)->count())->toBe(25);
     }
-    expect(DB::table('diagnoses')->count())->toBe(3)->and(DB::table('symptoms')->count())->toBe(8)
+    expect(DB::table('diagnoses')->count())->toBe(10)->and(DB::table('symptoms')->count())->toBe(40)
+        ->and(DB::table('syndrome_categories')->count())->toBe(10)
         ->and(DB::table('queue_days')->count())->toBe(1);
-    foreach (['prescriptions', 'prescription_medications', 'prenatal_records', 'vaccine_records', 'immunization_doses', 'patient_conditions', 'follow_ups', 'surveillance_runs', 'surveillance_alerts', 'syndrome_categories'] as $table) {
+    foreach (['prescriptions', 'prescription_medications', 'prenatal_records', 'vaccine_records', 'immunization_doses', 'patient_conditions', 'follow_ups', 'surveillance_runs', 'surveillance_alerts'] as $table) {
         expect(DB::table($table)->count())->toBe(0);
     }
     expect(DB::select('PRAGMA foreign_key_check'))->toBe([]);
     $snapshots = [];
-    foreach (['users', 'patient_information', 'patient_profiles', 'households', 'queues', 'queue_days', 'vital_signs', 'medical_records', 'medical_record_symptoms', 'clinical_record_audits', 'audit_logs'] as $table) {
+    foreach (['users', 'patient_information', 'patient_profiles', 'households', 'queues', 'queue_days', 'vital_signs', 'medical_records', 'medical_record_symptoms', 'clinical_record_audits', 'audit_logs', 'diagnoses', 'symptoms', 'syndrome_categories', 'syndrome_rule_versions', 'syndrome_rule_symptoms', 'surveillance_settings'] as $table) {
         $snapshots[$table] = DB::table($table)->get()->toJson();
     }
     $this->travel(1)->days();

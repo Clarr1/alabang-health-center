@@ -13,6 +13,7 @@ use App\Services\QueueWorkflow;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class MedicalRecordSeeder extends Seeder
@@ -35,10 +36,20 @@ class MedicalRecordSeeder extends Seeder
                     $queue = $patient->queues()->where('service', Queue::CONSULTATION_SERVICE)
                         ->where('assigned_by', $staff->getKey())->oldest('queue_id')->lockForUpdate()->firstOrFail();
                     $vital = $queue->vitalSign()->where('patient_id', $patient->getKey())->sole();
-                    if ($record = $queue->medicalRecord()->first()) {
+                    $record = $queue->medicalRecord()->first();
+                    if ($record !== null) {
                         if ((int) $record->patient_id !== (int) $patient->getKey() || (int) $record->vital_signs_id !== (int) $vital->getKey()) {
                             throw new RuntimeException('The sample consultation does not match its patient and visit vital signs.');
                         }
+                        if ($record->consultation_notes !== 'FICTIONAL development record. Never use for patient care.'
+                            || (int) $record->handled_by !== (int) $doctor->getKey()
+                            || $record->addendums()->exists() || $record->classifications()->exists()
+                            || $record->surveillanceEligibilityReview()->exists()) {
+                            $this->command?->warn('Preserving an edited or reviewed sample consultation: '.$record->getKey());
+
+                            continue;
+                        }
+                        $this->populateConsultation($record, $this->scenario($index));
                         if ($queue->status !== 'Completed') {
                             $workflow->transition($queue->getKey(), 'In Consultation', 'Completed');
                         }
@@ -49,34 +60,16 @@ class MedicalRecordSeeder extends Seeder
                     if ($queue->status === 'Ready for Consultation') {
                         $queue = $workflow->transition($queue->getKey(), 'Ready for Consultation', 'In Consultation');
                     }
-                    $scenario = $this->scenario($patient, $index);
-                    $diagnosis = Diagnosis::where('normalized_name', Diagnosis::normalizeName($scenario['diagnosis']))->sole();
-                    $symptoms = Symptom::whereIn('name', $scenario['symptoms'])->get();
-                    if ($symptoms->count() !== count($scenario['symptoms'])) {
-                        throw new RuntimeException('Seed the required symptom reference data before consultations.');
-                    }
-
-                    $workflow->saveMedicalRecord($queue->getKey(), $patient->getKey(), $vital->getKey(), function (Queue $visit) use ($patient, $vital, $doctor, $diagnosis, $scenario, $symptoms): MedicalRecord {
-                        $examination = IndividualTreatmentRecord::emptyExamination();
-                        $examination['skin']['findings'] = ['Good Skin Turgor'];
-                        $examination['chest_lungs']['findings'] = ['Symmetrical Chest Expansion', 'Clear Breath Sounds'];
-                        $examination['heart']['findings'] = ['Normal Rate Regular Rhythm'];
-                        $examination['heent']['other'] = $scenario['findings'];
-                        $record = MedicalRecord::create([
+                    $scenario = $this->scenario($index);
+                    $workflow->saveMedicalRecord($queue->getKey(), $patient->getKey(), $vital->getKey(), function (Queue $visit) use ($patient, $vital, $doctor, $scenario): MedicalRecord {
+                        $record = new MedicalRecord([
                             'patient_id' => $patient->getKey(), 'queue_id' => $visit->getKey(),
                             'vital_signs_id' => $vital->getKey(), 'handled_by' => $doctor->getKey(),
-                            'diagnosis_id' => $diagnosis->getKey(), 'diagnosis' => $diagnosis->name,
-                            'chief_complaint' => $scenario['complaint'], 'subjective_notes' => $scenario['complaint'],
-                            'past_medical_history' => $scenario['history'], 'physical_examination' => $examination,
-                            'custom_symptoms' => [], 'assessment_notes' => $scenario['assessment'],
-                            'treatment' => $scenario['treatment'], 'follow_up_instructions' => $scenario['advice'],
                             'consultation_notes' => 'FICTIONAL development record. Never use for patient care.',
                             'consultation_date' => $visit->queue_date, 'encounter_at' => $visit->created_at,
                             'created_at' => now(), 'follow_up_date' => null,
                         ]);
-                        $record->symptoms()->attach($symptoms->mapWithKeys(
-                            fn (Symptom $symptom): array => [$symptom->getKey() => ['symptom_name' => $symptom->name]]
-                        )->all());
+                        $this->populateConsultation($record, $scenario);
 
                         return $record;
                     });
@@ -91,41 +84,153 @@ class MedicalRecordSeeder extends Seeder
         }
     }
 
-    /** @return array{diagnosis: string, symptoms: list<string>, complaint: string, history: string, findings: string, assessment: string, treatment: string, advice: string} */
-    private function scenario(PatientInformation $patient, int $index): array
+    /** @param array{diagnosis: string, symptoms: list<string>, complaint: string, findings: string, assessment: string, treatment: string} $scenario */
+    private function populateConsultation(MedicalRecord $record, array $scenario): void
     {
-        if ($patient->age >= 40 && $index % 3 === 2) {
-            return [
-                'diagnosis' => 'Hypertension', 'symptoms' => [],
-                'complaint' => 'Scheduled blood pressure follow-up; no chest pain, headache, or dizziness.',
-                'history' => 'Known hypertension; reports adherence to the previously prescribed regimen.',
-                'findings' => 'No acute abnormality; alert and comfortable.',
-                'assessment' => 'Known hypertension, controlled at this visit; no acute symptoms.',
-                'treatment' => 'Reviewed adherence and home blood pressure log; reinforced reduced salt intake and regular activity.',
-                'advice' => 'Continue the existing care plan and routine blood pressure review. Seek urgent care for chest pain, weakness, or severe headache.',
-            ];
+        $diagnosis = Diagnosis::where('normalized_name', Diagnosis::normalizeName($scenario['diagnosis']))->sole();
+        $catalog = Symptom::orderBy('id')->get()->groupBy(
+            fn (Symptom $symptom): string => Str::lower(preg_replace('/\s+/u', ' ', trim($symptom->name)))
+        )->map(fn ($matches): Symptom => $matches->first());
+        $mappings = [];
+        foreach ($scenario['symptoms'] as $name) {
+            $symptom = $catalog->get(Str::lower($name));
+            if ($symptom === null && $name === 'Skin rash') {
+                $symptom = $catalog->get('rash');
+            }
+            if ($symptom === null) {
+                throw new RuntimeException('Seed the required symptom reference data before consultations: '.$name);
+            }
+            $mappings[$symptom->getKey()] = ['symptom_name' => $symptom->name];
         }
-
-        if ($index % 2 === 0) {
-            return [
-                'diagnosis' => 'Seasonal allergies', 'symptoms' => ['Cough'],
-                'complaint' => 'Intermittent sneezing, itchy nose, and mild dry cough after dust exposure; no fever.',
-                'history' => 'Similar episodes with dust exposure; no known asthma or medication allergy.',
-                'findings' => 'Pale nasal mucosa with clear discharge; no respiratory distress.',
-                'assessment' => 'Symptoms consistent with allergic rhinitis; stable vital signs and clear lungs.',
-                'treatment' => 'Discussed dust avoidance, cleaning sleeping areas, and supportive nasal care.',
-                'advice' => 'Return if symptoms persist or disrupt sleep. Seek prompt review for wheezing, breathing difficulty, or fever.',
-            ];
+        $examination = IndividualTreatmentRecord::emptyExamination();
+        $examination['skin']['findings'] = ['Good Skin Turgor'];
+        $examination['chest_lungs']['findings'] = ['Symmetrical Chest Expansion', 'Clear Breath Sounds'];
+        $examination['heart']['findings'] = ['Normal Rate Regular Rhythm'];
+        $complaint = $scenario['complaint'];
+        if (in_array('Fever', $scenario['symptoms'], true)) {
+            $complaint .= ' Fever was reported at home; afebrile at this assessment.';
         }
+        $record->fill([
+            'diagnosis_id' => $diagnosis->getKey(), 'diagnosis' => $diagnosis->name,
+            'chief_complaint' => $complaint, 'subjective_notes' => $complaint,
+            'past_medical_history' => 'Medical history, current medicines and allergies reviewed with patient or accompanying guardian.',
+            'physical_examination' => $examination, 'other_pe_findings' => $scenario['findings'],
+            'custom_symptoms' => [], 'assessment_notes' => $scenario['assessment'], 'treatment' => $scenario['treatment'],
+            'follow_up_instructions' => 'Early follow-up as advised; seek urgent review for breathing difficulty, bleeding, persistent vomiting, reduced urine output, spreading skin redness or altered alertness.',
+        ]);
+        if (! $record->exists || $record->isDirty()) {
+            $record->save();
+        }
+        $record->symptoms()->sync($mappings);
+    }
 
-        return [
-            'diagnosis' => 'Acute upper respiratory infection', 'symptoms' => ['Cough', 'Sore Throat'],
-            'complaint' => 'Mild cough and sore throat for two days without fever or difficulty breathing.',
-            'history' => 'No known chronic respiratory disease or medication allergy.',
-            'findings' => 'Mild pharyngeal erythema without exudate; well hydrated.',
-            'assessment' => 'Uncomplicated upper respiratory symptoms; stable vital signs without respiratory distress.',
-            'treatment' => 'Supportive care with rest, adequate oral fluids, and avoidance of smoke exposure.',
-            'advice' => 'Return if symptoms persist or worsen. Seek urgent review for breathing difficulty, persistent fever, or poor oral intake.',
-        ];
+    /** @return array{diagnosis: string, symptoms: list<string>, complaint: string, findings: string, assessment: string, treatment: string} */
+    private function scenario(int $index): array
+    {
+        return match (intdiv($index, 2)) {
+            0 => [
+                'diagnosis' => 'Acute febrile illness',
+                'symptoms' => ['Fever', 'Severe headache', 'Pain behind the eyes', 'Muscle pain', 'Joint pain'],
+                'complaint' => 'Reported fever for two days with severe headache, pain behind the eyes, and muscle and joint aches; no bleeding or persistent vomiting.',
+                'findings' => 'Alert, well perfused and hydrated; no bleeding or abdominal tenderness.',
+                'assessment' => 'Acute febrile illness with dengue in the differential; etiology is unconfirmed.',
+                'treatment' => 'Arranged same-day physician-directed laboratory assessment and close review; discussed hydration and avoidance of NSAIDs while dengue is being considered.',
+            ],
+            1 => [
+                'diagnosis' => 'Acute upper respiratory infection',
+                'symptoms' => ['Cough', 'Sore throat', 'Runny nose', 'Nasal congestion'],
+                'complaint' => 'Cough, sore throat, runny nose and nasal congestion for two days; no fever or difficulty breathing.',
+                'findings' => 'Mild pharyngeal erythema with clear nasal discharge; no respiratory distress.',
+                'assessment' => 'Uncomplicated acute upper respiratory infection.',
+                'treatment' => 'Discussed rest, oral fluids, nasal care and respiratory hygiene.',
+            ],
+            2 => [
+                'diagnosis' => 'Acute febrile illness',
+                'symptoms' => ['Fever', 'Cough', 'Sore throat', 'Chills', 'Muscle pain', 'Fatigue'],
+                'complaint' => 'Reported abrupt fever yesterday with cough, sore throat, chills, muscle aches and fatigue.',
+                'findings' => 'Mild throat erythema; comfortable breathing, no focal lung findings.',
+                'assessment' => 'Acute febrile respiratory illness; influenza is a differential, without virologic confirmation.',
+                'treatment' => 'Reviewed hydration, respiratory precautions and prompt reassessment according to age and risk factors.',
+            ],
+            3 => [
+                'diagnosis' => 'Acute gastroenteritis',
+                'symptoms' => ['Diarrhea', 'Vomiting', 'Nausea', 'Abdominal pain'],
+                'complaint' => 'Loose non-bloody stools with nausea, two episodes of vomiting and intermittent abdominal cramps since yesterday.',
+                'findings' => 'Soft abdomen with mild diffuse discomfort; no guarding, clinically well hydrated.',
+                'assessment' => 'Acute gastroenteritis without clinical dehydration.',
+                'treatment' => 'Discussed oral rehydration, continued age-appropriate feeding and food hygiene.',
+            ],
+            4 => [
+                'diagnosis' => 'Viral exanthem',
+                'symptoms' => ['Fever', 'Skin rash', 'Cough', 'Runny nose', 'Red eyes'],
+                'complaint' => 'Reported fever preceding a spreading rash, with cough, runny nose and red eyes.',
+                'findings' => 'Maculopapular eruption and conjunctival redness; no respiratory distress.',
+                'assessment' => 'Viral exanthem with measles in the differential; no laboratory-confirmed measles diagnosis.',
+                'treatment' => 'Separated from the waiting area; arranged same-day referral under local infection-control and reporting procedures.',
+            ],
+            5 => [
+                'diagnosis' => 'Vesicular eruption',
+                'symptoms' => ['Fever', 'Itchy skin', 'Skin blisters', 'Fluid-filled rash'],
+                'complaint' => 'Reported low-grade fever yesterday followed by itchy fluid-filled blisters on the trunk.',
+                'findings' => 'Scattered vesicular lesions at different stages without secondary bacterial infection.',
+                'assessment' => 'Vesicular eruption; varicella considered clinically, without confirmed etiology.',
+                'treatment' => 'Discussed skin care and isolation; arranged prompt risk assessment and avoidance of contact with pregnant or immunocompromised people.',
+            ],
+            6 => [
+                'diagnosis' => 'Acute febrile illness',
+                'symptoms' => ['Fever', 'Muscle pain', 'Calf tenderness', 'Red eyes'],
+                'complaint' => 'Reported fever with muscle aches, tender calves and red eyes after recent floodwater exposure.',
+                'findings' => 'Bilateral calf tenderness and conjunctival suffusion; no jaundice or circulatory instability.',
+                'assessment' => 'Acute febrile illness after floodwater exposure; leptospirosis requires urgent evaluation and is not confirmed.',
+                'treatment' => 'Arranged same-day referral for diagnostic evaluation and clinician-directed treatment; reviewed urine output and warning signs.',
+            ],
+            7 => [
+                'diagnosis' => 'Acute cystitis',
+                'symptoms' => ['Painful urination', 'Frequent urination', 'Urgent urination', 'Lower abdominal pain', 'Cloudy urine'],
+                'complaint' => 'Painful, frequent and urgent urination with suprapubic discomfort and cloudy urine; no fever, flank pain or vomiting.',
+                'findings' => 'Mild suprapubic tenderness; no costovertebral angle tenderness.',
+                'assessment' => 'Clinical lower urinary tract infection; organism unconfirmed.',
+                'treatment' => 'Requested urine assessment and clinician-directed management based on age and risk factors.',
+            ],
+            8 => [
+                'diagnosis' => 'Acute febrile illness',
+                'symptoms' => ['Fever', 'Chills', 'Headache', 'Fatigue', 'Weakness'],
+                'complaint' => 'Reported fever since yesterday with chills, headache, fatigue and weakness; no localizing respiratory, urinary or gastrointestinal symptoms.',
+                'findings' => 'Alert, well hydrated, with no focal infection found on examination.',
+                'assessment' => 'Acute febrile illness of undetermined cause; no disease-specific diagnosis established.',
+                'treatment' => 'Discussed hydration, observation and age-appropriate reassessment for evolving symptoms.',
+            ],
+            9 => [
+                'diagnosis' => 'Localized skin infection',
+                'symptoms' => ['Skin redness', 'Skin swelling', 'Skin warmth', 'Skin pain'],
+                'complaint' => 'Small painful, red, warm and swollen area around a superficial leg abrasion; no fever or rapidly spreading redness.',
+                'findings' => 'Localized erythema, warmth and tenderness around a healing abrasion; no fluctuance or systemic illness.',
+                'assessment' => 'Localized superficial skin infection; no organism confirmed.',
+                'treatment' => 'Discussed wound care and clinician-directed treatment with early review.',
+            ],
+            default => match ($index) {
+                20, 23 => [
+                    'diagnosis' => 'Muscle strain', 'symptoms' => ['Body Pain'],
+                    'complaint' => 'Mild localized shoulder soreness after carrying groceries; no fever, generalized muscle pain or joint pain.',
+                    'findings' => 'Mild muscular tenderness on movement without redness, swelling or restricted joint movement.',
+                    'assessment' => 'Minor activity-related muscle strain without systemic symptoms.',
+                    'treatment' => 'Discussed relative rest, gentle movement and review if pain persists.',
+                ],
+                24 => [
+                    'diagnosis' => 'Hypertension', 'symptoms' => [],
+                    'complaint' => 'Routine blood pressure follow-up without acute symptoms.',
+                    'findings' => 'Comfortable and alert, with no acute abnormality.',
+                    'assessment' => 'Known hypertension, controlled at this visit.',
+                    'treatment' => 'Reviewed adherence, blood pressure monitoring and the existing care plan.',
+                ],
+                default => [
+                    'diagnosis' => 'Seasonal allergies', 'symptoms' => [],
+                    'complaint' => 'Intermittent sneezing and itchy nose after dust exposure; no cough or fever.',
+                    'findings' => 'Pale nasal mucosa; no rash or respiratory distress.',
+                    'assessment' => 'Mild allergic rhinitis without infectious symptoms.',
+                    'treatment' => 'Discussed dust avoidance and supportive nasal care.',
+                ],
+            },
+        };
     }
 }

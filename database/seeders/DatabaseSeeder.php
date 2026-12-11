@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
                     PatientInformationSeeder::class,
                     DiagnosisSeeder::class,
                     SymptomSeeder::class,
+                    SyndromeCategorySeeder::class,
                     QueueSeeder::class,
                     VitalSignsSeeder::class,
                     MedicalRecordSeeder::class,
