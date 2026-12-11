@@ -20,7 +20,7 @@ class PrescriptionSeeder extends Seeder
 
         $records = MedicalRecord::where('consultation_notes', 'FICTIONAL development record. Never use for patient care.')
             ->whereHas('patient', fn (Builder $query): Builder => $query->where('address', 'like', PatientInformationSeeder::ADDRESS_PREFIX.'%'))
-            ->whereHas('handledBy', fn (Builder $query): Builder => $query->where('email', 'doctor@example.test')->where('role', 'Doctor'))->with('handledBy')->get();
+            ->whereHas('handledBy', fn (Builder $query): Builder => $query->where('email', 'doctor@gmail.com')->where('role', 'Doctor'))->with('handledBy')->get();
         foreach ($records as $record) {
             if ($record->digitalPrescription()->exists()) {
                 continue;

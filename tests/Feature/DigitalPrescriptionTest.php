@@ -182,7 +182,7 @@ it('requires an account full name rather than a username when prescribing', func
 });
 
 it('seeds only explicitly fictional development visits without duplicating prescriptions', function () {
-    $doctor = User::factory()->create(['role' => 'Doctor', 'email' => 'doctor@example.test']);
+    $doctor = User::factory()->create(['role' => 'Doctor', 'email' => 'doctor@gmail.com']);
     $fixture = MedicalRecordFactory::new()->create(['handled_by' => $doctor->user_id, 'consultation_notes' => 'FICTIONAL development record. Never use for patient care.']);
     $fixture->patient->update(['address' => PatientInformationSeeder::ADDRESS_PREFIX.' Prescription fixture']);
     $ordinary = MedicalRecordFactory::new()->create(['handled_by' => $doctor->user_id]);

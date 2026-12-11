@@ -22,12 +22,12 @@ class DatabaseSeeder extends Seeder
             DB::transaction(function (): void {
                 $this->call([
                     UserSeeder::class,
-                    SymptomSeeder::class,
-                    DiagnosisSeeder::class,
                     PatientInformationSeeder::class,
+                    DiagnosisSeeder::class,
+                    SymptomSeeder::class,
+                    QueueSeeder::class,
                     VitalSignsSeeder::class,
                     MedicalRecordSeeder::class,
-                    SyndromicEarlyWarningSeeder::class,
                 ]);
             });
         } finally {

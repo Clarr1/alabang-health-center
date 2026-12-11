@@ -16,14 +16,18 @@ class UserSeeder extends Seeder
         }
 
         foreach ([
-            ['admin@gmail.com', 'Admin', 'Admin', 'admin'],
-            ['staff@example.test', 'Demo Staff', 'Local Health Unit Staff', 'staff-demo'],
-            ['doctor@example.test', 'Demo Doctor', 'Doctor', 'doctor-demo'],
+            ['admin@gmail.com', 'Development Administrator', User::ACCOUNT_TYPES['Admin'], 'admin'],
+            ['staff@gmail.com', 'Development Staff', User::ACCOUNT_TYPES['Staff'], 'staff123'],
+            ['doctor@gmail.com', 'Development Doctor', User::ACCOUNT_TYPES['Healthcare Personnel'], 'doctor123'],
         ] as [$email, $name, $role, $password]) {
             $user = User::firstOrNew(['email' => $email]);
             if ($user->exists) {
                 if ($user->role !== $role || ! $user->is_active) {
                     throw new RuntimeException('Existing development account has an incompatible role or is inactive: '.$email);
+                }
+
+                if (! Hash::check($password, $user->password)) {
+                    throw new RuntimeException('Existing development account has a different password: '.$email);
                 }
 
                 continue;
