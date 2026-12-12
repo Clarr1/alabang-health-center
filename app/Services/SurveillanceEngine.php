@@ -8,7 +8,9 @@ use App\Models\SurveillanceClassification;
 use App\Models\SurveillanceResult;
 use App\Models\SurveillanceRun;
 use App\Models\SurveillanceSetting;
+use App\Models\Symptom;
 use App\Models\SyndromeCategory;
+use App\Models\SyndromeRuleVersion;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -96,7 +98,9 @@ class SurveillanceEngine
                 foreach ($categories as $category) {
                     $minimumCases = SurveillanceSetting::minimumCases($category->id, $settings);
                     $rule = $category->rules->first();
-                    $snapshots = $rule ? SurveillanceClassification::where('syndrome_category_id', $category->id)->where('syndrome_rule_version_id', $rule->id)
+                    $compatibleRuleIds = $rule ? $this->compatibleRuleIds($category, $rule) : [];
+                    $snapshots = $rule ? SurveillanceClassification::where('syndrome_category_id', $category->id)
+                        ->whereIn('syndrome_rule_version_id', $compatibleRuleIds)->where('occurred_at', '>=', $rule->applies_from)
                         ->whereIn('id', $classificationIds)->whereIn('medical_record_id', $records->keys())->orderBy('occurred_at')->orderBy('medical_record_id')->get() : collect();
                     $caseTimes = $snapshots->mapWithKeys(fn (SurveillanceClassification $case): array => [$case->id => $case->occurred_at]);
                     $episodes = $this->episodes($snapshots->where('matches', true), $records, (int) $settings['episode_gap_hours']);
@@ -144,6 +148,7 @@ class SurveillanceEngine
                     });
                     $calculation = [
                         'eligibility_policy' => $settings['test_mode'] ? 'synthetic-test-v1' : SurveillanceEligibility::POLICY,
+                        'compatible_rule_version_ids' => $compatibleRuleIds,
                         'test_mode' => $settings['test_mode'],
                         'eligibility_exclusions' => $eligibilityExclusions,
                         'eligibility_review_ids' => array_values(array_unique($eligibilityReviews)),
@@ -192,6 +197,11 @@ class SurveillanceEngine
                     } elseif (array_sum(array_column($periods, 'count')) === 0) {
                         $resultData['reason'] = 'The historical baseline has no syndrome episodes; an expected rate cannot be reliably estimated.';
                     }
+                    if ($rule !== null && $settings['settings_reviewed'] && $calculation['threshold_reached']) {
+                        $resultData['outcome'] = 'Alert';
+                        $resultData['reason'] = 'The configured minimum qualifying case count was reached. Healthcare personnel review is required. This alert does not confirm an outbreak.';
+                        $calculation['alert_trigger'] = 'case_threshold';
+                    }
                     $result = $run->results()->create($resultData + ['calculation' => $calculation]);
                     $result->cases()->attach($currentCases->pluck('id')->all());
                     if (! $run->is_replay) {
@@ -209,6 +219,15 @@ class SurveillanceEngine
         }
 
         return $run->refresh();
+    }
+
+    /** @return list<int> */
+    private function compatibleRuleIds(SyndromeCategory $category, SyndromeRuleVersion $rule): array
+    {
+        $mappings = $rule->symptoms->mapWithKeys(fn (Symptom $symptom): array => [$symptom->getKey() => $symptom->pivot->symptom_name])->sortKeys()->all();
+
+        return $category->rules->filter(fn (SyndromeRuleVersion $candidate): bool => (int) $candidate->minimum_matches === (int) $rule->minimum_matches
+            && $candidate->symptoms->mapWithKeys(fn (Symptom $symptom): array => [$symptom->getKey() => $symptom->pivot->symptom_name])->sortKeys()->all() === $mappings)->modelKeys();
     }
 
     /** @param Collection<int, MedicalRecord> $records
@@ -295,6 +314,11 @@ class SurveillanceEngine
     private function monitoring(SurveillanceResult $result, Collection $cases): array
     {
         $data = $result->only(['expected', 'probability', 'adjusted_probability', 'model', 'outcome', 'reason']);
+        if ($result->expected === null && $cases->count() !== $result->observed) {
+            $thresholdReached = $cases->count() >= $result->calculation['minimum_case_threshold'];
+            $data['outcome'] = $thresholdReached ? 'Alert' : 'Insufficient Data';
+            $data['reason'] = $thresholdReached ? $result->reason : 'Below the case minimum without a reliable historical baseline.';
+        }
         if ($result->expected !== null && $cases->count() !== $result->observed) {
             $settings = $result->run->settings;
             $stats = $this->statistics->evaluate($cases->count(), $result->calculation['current_attendance'], $result->calculation['baseline_periods'], (float) $settings['overdispersion_ratio']);

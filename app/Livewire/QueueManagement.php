@@ -214,6 +214,7 @@ class QueueManagement extends Component
         $this->resetPage();
         unset($this->queues, $this->patientResults, $this->selectedPatient, $this->selectedActiveQueue, $this->assignedNumbers, $this->nextQueueNumber);
         session()->flash('success', "Patient added successfully. Assigned queue number: {$queue->formattedQueueNumber()}. Service: ".Queue::serviceLabel($queue->service).'.');
+        $this->dispatch('patient-added-to-queue', queueNumber: $queue->formattedQueueNumber(), service: Queue::serviceLabel($queue->service));
     }
 
     #[Computed]
@@ -266,6 +267,10 @@ class QueueManagement extends Component
 
         unset($this->queues);
         session()->flash('success', "Queue #{$queue->formattedQueueNumber()}: {$queue->statusLabel()}.");
+
+        if ($nextStatus === 'Called') {
+            $this->dispatch('queue-patient-called', queueNumber: $queue->formattedQueueNumber(), service: Queue::serviceLabel($queue->service));
+        }
 
         if ($nextStatus === 'Vital Signs') {
             $this->redirect(route('queues.vital-signs', ['patient_id' => $queue->patient_id, 'queue_id' => $queueId]), navigate: true);

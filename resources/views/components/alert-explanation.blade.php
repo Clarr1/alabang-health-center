@@ -23,10 +23,10 @@
         : sprintf($value > 0 && $value < 0.001 ? '%.3e' : '%.4g', $value);
 @endphp
 
-<div class="alert-explanation-layout grid items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]" aria-label="AI-Generated Explanation" @if ($isGenerating) wire:poll.10s @endif>
+<div class="alert-explanation-layout grid items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]" aria-label="Generated Explanation" @if ($isGenerating) wire:poll.10s @endif>
     <section class="patient-card min-w-0 space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-5">
-        <h3 class="text-lg font-semibold">AI-Generated Explanation</h3>
+        <h3 class="text-lg font-semibold">Generated Explanation</h3>
         <span class="rounded-full bg-[#eef6ff] px-4 py-1.5 text-xs font-medium text-[#3e658b]">{{ ucfirst($alert->ai_status ?? 'Not generated') }}</span>
     </div>
 
@@ -49,7 +49,6 @@
         <div class="space-y-3">
             <div class="flex flex-wrap items-center gap-2">
                 <p class="text-xs font-semibold uppercase tracking-wide text-muted">Alert Summary</p>
-                @if ($isTestData)<span class="rounded-full bg-[#fffaed] px-4 py-1.5 text-[11px] font-medium text-[#9b620d]">TEST DATA</span>@endif
             </div>
             <h4 class="break-words text-2xl font-semibold leading-snug">{{ $headline }}</h4>
             <dl>

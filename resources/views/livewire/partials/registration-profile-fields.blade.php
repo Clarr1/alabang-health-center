@@ -2,7 +2,8 @@
     $schema = \App\Services\PatientRegistrationSchema::class;
     $householdFields = $schema::householdFields();
 @endphp
-<x-disclosure name="household-information" :open="true" x-cloak x-show="{{ isset($registrationStep) ? '$wire.registrationStep === 2 || $wire.showReview' : 'true' }}" class="patient-card relative">
+@if (! isset($registrationStep) || $registrationStep === 2 || $reviewing)
+<x-disclosure name="household-information" :open="true" class="patient-card relative">
     <summary class="text-base font-semibold">Household Information and Living Conditions @if (isset($registrationStep))<span aria-hidden="true">*</span>@endif</summary>
     <p class="mt-1 text-xs text-muted">One Family Number connects individual patients. Shared changes apply to all household members.</p>
     @if (! $reviewing && Gate::allows('queue-register') && ($registrationHouseholdId ?? null) === null)
@@ -55,6 +56,7 @@
     @endif
     @if ($reviewing && filled($transferReason))<p class="mt-4 text-sm">Transfer reason: {{ $transferReason }}</p>@endif
 </x-disclosure>
+@endif
 @foreach ($this->profileSections as $section => $fields)
     @php
         $sectionStep = match ($section) {
@@ -65,7 +67,8 @@
             default => 3,
         };
     @endphp
-    <x-disclosure name="profile-section-{{ md5($section) }}" :open="$reviewing || isset($registrationStep)" :reveal="$reviewing || collect(array_keys($fields))->contains(fn ($field) => $errors->has('profile.'.$field))" x-cloak x-show="{{ isset($registrationStep) ? '$wire.registrationStep === '.$sectionStep.' || $wire.showReview' : 'true' }}" class="patient-card relative">
+    @if (! isset($registrationStep) || $registrationStep === $sectionStep || $reviewing)
+    <x-disclosure name="profile-section-{{ md5($section) }}" :open="$reviewing || isset($registrationStep)" :reveal="$reviewing || collect(array_keys($fields))->contains(fn ($field) => $errors->has('profile.'.$field))" class="patient-card relative">
         <summary class="cursor-pointer text-sm font-semibold">{{ $section }} @if ($schema::sensitive($section))<span class="ml-2 text-xs text-muted">Restricted clinical assessment</span>@endif</summary>
         <dl class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             @foreach ($fields as $key => $field)
@@ -75,8 +78,10 @@
         @if ($section === 'Form Completion' && ($editing ?? true))<p class="mt-4 text-xs text-muted">Prepared by: {{ auth()->user()->name }}. Staff identity and completion time are recorded automatically when saved.</p>@endif
         @if ($section === 'Immunization Child Information')<p class="mt-4 text-xs text-muted">Baby name, birthdate, and age use the individual patient's Personal Information.</p>@endif
     </x-disclosure>
+    @endif
 @endforeach
-<x-disclosure name="registration-conditions" :open="$reviewing || isset($registrationStep)" :reveal="$reviewing || $errors->has('selectedConditions*') || $errors->has('otherCondition')" x-cloak x-show="{{ isset($registrationStep) ? '$wire.registrationStep === 4 || $wire.showReview' : 'true' }}" class="patient-card relative">
+@if (! isset($registrationStep) || $registrationStep === 4 || $reviewing)
+<x-disclosure name="registration-conditions" :open="$reviewing || isset($registrationStep)" :reveal="$reviewing || $errors->has('selectedConditions*') || $errors->has('otherCondition')" class="patient-card relative">
     <summary class="cursor-pointer text-sm font-semibold">Non-Communicable Diseases (NCD)</summary>
     <p class="mt-3 text-xs text-muted">Selections record reported history. A checkbox does not confirm a diagnosis.</p>
     @if ($reviewing)
@@ -87,7 +92,7 @@
     @endif
 </x-disclosure>
 @if ($this->canAddDoses)
-<x-disclosure name="registration-doses" :open="$reviewing || count($newDoses) > 0 || isset($registrationStep)" :reveal="$reviewing || count($newDoses) > 0 || $errors->has('newDoses*')" x-cloak x-show="{{ isset($registrationStep) ? '$wire.registrationStep === 4 || $wire.showReview' : 'true' }}" class="patient-card relative">
+<x-disclosure name="registration-doses" :open="$reviewing || count($newDoses) > 0 || isset($registrationStep)" :reveal="$reviewing || count($newDoses) > 0 || $errors->has('newDoses*')" class="patient-card relative">
     <summary class="cursor-pointer text-sm font-semibold">Immunization Records — new doses</summary>
     <p class="mt-3 text-xs text-muted">Record documented doses. Paper-form age columns are labels for recording, and do not prescribe a schedule. Completed doses require an administration date.</p>
     @foreach ($newDoses as $index => $dose)
@@ -116,4 +121,5 @@
     @endforeach
     @if (! $reviewing)<button type="button" wire:click="addDose" class="patient-button mt-4 text-xs">Add vaccine / supplement dose</button>@elseif (! count($newDoses))<p class="mt-3 text-sm">No new doses entered.</p>@endif
 </x-disclosure>
+@endif
 @endif

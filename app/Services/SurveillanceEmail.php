@@ -17,19 +17,27 @@ class SurveillanceEmail
     {
         return match (true) {
             ! config('surveillance.email.enabled') => 'SEW email is disabled. Configure SEW_EMAIL_ENABLED.',
-            ! filter_var(config('surveillance.email.recipient'), FILTER_VALIDATE_EMAIL) => 'Configure a valid SEW_EMAIL_RECIPIENT for the City Health Office.',
+            ! filter_var(config(config('surveillance.demo') ? 'surveillance.demo_notifications.email' : 'surveillance.email.recipient'), FILTER_VALIDATE_EMAIL) => 'Configure a valid surveillance email recipient.',
             ! config('services.resend.key') => 'Resend credentials are unavailable. Configure RESEND_API_KEY.',
             ! filter_var(config('mail.from.address'), FILTER_VALIDATE_EMAIL), str_ends_with((string) config('mail.from.address'), '@example.com') => 'Configure MAIL_FROM_ADDRESS using a verified Resend sender domain.',
             default => null,
         };
     }
 
-    /** @return array<string, string|int|float|null> */
+    public function recipient(SurveillanceAlert $alert): string
+    {
+        return ($alert->result?->run?->settings['test_mode'] ?? false)
+            ? app(DemoNotifications::class)->email() : (string) config('surveillance.email.recipient');
+    }
+
+    /** @return array<string, string|int|float|bool|null> */
     public function snapshot(SurveillanceAlert $alert): array
     {
         $result = $alert->result;
         abort_unless($result?->run && ! $result->run->is_replay, 422, 'A saved non-replay SEW alert is required.');
-        abort_if($result->run->settings['test_mode'] ?? false, 422, 'Test-mode alerts cannot be emailed to the City Health Office.');
+        $isDemo = (bool) ($result->run->settings['test_mode'] ?? false);
+        abort_if(config('surveillance.demo') && ! $isDemo, 422, 'An isolated demonstration may notify only about its saved test alerts.');
+        abort_if($isDemo && ! app(DemoNotifications::class)->enabled(), 422, 'Test-mode alerts cannot be emailed to the City Health Office.');
 
         return [
             'reference' => $alert->reference, 'syndrome' => $result->syndrome_name,
@@ -39,7 +47,7 @@ class SurveillanceEmail
             'detected' => ($alert->detected_at ?? $alert->created_at)->setTimezone('Asia/Manila')->format('d M Y H:i').' PHT',
             'investigation' => $alert->status,
             'contact' => config('surveillance.email.contact', ''),
-        ];
+        ] + ($isDemo ? ['is_demo' => true] : []);
     }
 
     /** @param array<string, mixed> $confirmation */
@@ -53,7 +61,7 @@ class SurveillanceEmail
             if (isset($history[$token])) {
                 return;
             }
-            $recipient = (string) config('surveillance.email.recipient');
+            $recipient = $this->recipient($alert);
             if ($recipient !== $confirmation['recipient'] || $this->snapshot($alert) !== $confirmation['snapshot']
                 || count($history) !== $confirmation['history_count']) {
                 throw ValidationException::withMessages(['email' => 'Alert, recipient, or notification history changed. Open Send Alert and confirm again.']);
@@ -97,7 +105,7 @@ class SurveillanceEmail
         Gate::authorize('surveillance-notify');
         $alert = SurveillanceAlert::with('result.run')->findOrFail($alertId);
 
-        return ['token' => (string) Str::uuid(), 'recipient' => (string) config('surveillance.email.recipient'),
+        return ['token' => (string) Str::uuid(), 'recipient' => $this->recipient($alert),
             'snapshot' => $this->snapshot($alert), 'history_count' => count($alert->email_notifications ?? [])];
     }
 

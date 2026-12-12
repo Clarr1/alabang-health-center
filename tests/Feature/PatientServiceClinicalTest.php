@@ -15,6 +15,7 @@ use App\Services\PatientServiceForms;
 use App\Services\PatientServiceVisits;
 use App\Services\QueueWorkflow;
 use Database\Factories\VitalSignFactory;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -38,12 +39,13 @@ it('completes prenatal visits with the reference fields and retains a separate r
         ->set('data.pregnancies.0.year_detected', '2022')->set('data.pregnancies.0.outcome', 'Live birth')
         ->call('addRow', 'postpartum')->set('data.postpartum.0.birth_weight', 3.2)
         ->set('data.remarks', 'First visit')->call('saveVisit')->assertHasNoErrors()->assertSet('readOnly', true)
-        ->assertSee('record saved and queue visit completed');
+        ->assertSee('record saved and queue visit completed')->assertDispatched('service-visit-saved')
+        ->refresh()->assertNotDispatched('service-visit-saved');
     $record = $patient->prenatalRecords()->sole();
     expect($record->form_data['hiv'])->toBe('Non-reactive')->and($record->queue_id)->toBe($first->queue_id)
         ->and($record->handled_by)->toBe($doctor->user_id)->and($record->patient_snapshot['name'])->toContain($patient->first_name)
         ->and($first->fresh()->status)->toBe('Completed')->and($first->fresh()->completed_at)->not->toBeNull();
-    $component->call('saveVisit')->assertHasErrors('queue');
+    $component->call('saveVisit')->assertHasErrors('queue')->assertNotDispatched('service-visit-saved');
     $this->actingAs($staff);
     $second = $workflow->addPatient($patient->patient_id, 'Pre-Natal');
     $workflow->transition($second->queue_id, 'Waiting', 'Called');
@@ -79,7 +81,8 @@ it('saves multiple vaccine doses and visits in the existing vaccination history 
             ->set('data.immunizations.0.dose', (string) $doseNumber)->set('data.immunizations.0.date', now('Asia/Manila')->toDateString())
             ->call('addRow', 'immunizations')->set('data.immunizations.1.antigen', 'PentaHib')
             ->set('data.immunizations.1.dose', (string) $doseNumber)->set('data.immunizations.1.date', now('Asia/Manila')->toDateString())
-            ->call('saveVisit')->assertHasNoErrors()->assertSee('Vaccination history');
+            ->call('saveVisit')->assertHasNoErrors()->assertSee('Vaccination history')
+            ->assertDispatched('service-visit-saved');
         expect($queue->fresh()->vaccineRecord->doses()->count())->toBe(2)->and($queue->fresh()->status)->toBe('Completed')
             ->and($queue->fresh()->vaccineRecord->form_data['delivery_time'])->toBe('Around 8 AM (estimated)');
     }
@@ -142,6 +145,22 @@ it('rejects waiting stale cancelled and already completed visits', function (str
     expect(PrenatalRecord::count())->toBe(0)->and($queue->fresh()->status)->toBe($status);
 })->with([['Waiting', false], ['Cancelled', false], ['Completed', false], ['In Consultation', true]]);
 
+it('does not announce a service record save when the database operation fails', function (string $service) {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $queue = Queue::factory()->create(['service' => $service, 'status' => 'Ready for Consultation']);
+    VitalSignFactory::new()->create(['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id, 'recorded_by' => $doctor->user_id]);
+    $form = Livewire::actingAs($doctor)->test(PatientServiceQueue::class, ['service' => $service])
+        ->call('openVisit', $queue->queue_id)->assertHasNoErrors();
+    $this->partialMock(PatientServiceVisits::class, function ($mock): void {
+        $mock->shouldReceive('save')->once()->andThrow(new QueryException('sqlite', 'insert', [], new RuntimeException('Simulated service save failure')));
+    });
+
+    $form->call('saveVisit')->assertHasErrors('queue')->assertSet('readOnly', false)
+        ->assertNotDispatched('service-visit-saved');
+    expect($queue->fresh()->status)->toBe('In Consultation')
+        ->and(PrenatalRecord::count())->toBe(0)->and(VaccineRecord::count())->toBe(0);
+})->with(['Pre-Natal', 'Vaccine']);
+
 it('requires a service record before direct completion', function (string $service) {
     $doctor = User::factory()->create(['role' => 'Doctor']);
     $this->actingAs($doctor);
@@ -159,7 +178,8 @@ it('validates dose information and form choices without completing or saving the
     $component = Livewire::test(PatientServiceQueue::class, ['service' => 'Vaccine'])->call('openVisit', $queue->queue_id)
         ->call('addRow', 'immunizations')->set('data.immunizations.0.antigen', 'OPV')->set('data.immunizations.0.dose', '1')
         ->set('data.immunizations.0.date', now('Asia/Manila')->toDateString())
-        ->set($field, $value)->call('saveVisit')->assertHasErrors($error);
+        ->set($field, $value)->call('saveVisit')->assertHasErrors($error)
+        ->assertNotDispatched('service-visit-saved');
     expect(VaccineRecord::count())->toBe(0)->and(ImmunizationDose::count())->toBe(0)->and($queue->fresh()->status)->toBe('In Consultation');
 })->with([
     ['data.immunizations.0.antigen', 'Invented antigen', 'data.immunizations.0.antigen'],

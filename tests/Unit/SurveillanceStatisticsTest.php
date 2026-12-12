@@ -2,6 +2,17 @@
 
 use App\Services\SurveillanceStatistics;
 
+it('automatically alerts at the case minimum regardless of the baseline or probability', function (int $observed, float $expected, float $probability, string $outcome) {
+    expect((new SurveillanceStatistics)->outcome($observed, $expected, $probability, 0.01, 0.05, 10))->toBe($outcome);
+})->with([
+    'below minimum watch' => [9, 3.3, 0.03, 'Watch'],
+    'below minimum normal' => [9, 12.0, 1.0, 'Normal'],
+    'below minimum safeguard' => [9, 1.0, 0.001, 'Signal'],
+    'at minimum previously watch' => [10, 3.3, 0.03, 'Alert'],
+    'at minimum stable' => [10, 10.0, 0.5, 'Alert'],
+    'above minimum below expected' => [11, 15.0, 1.0, 'Alert'],
+]);
+
 it('calculates Poisson upper tails including zero and large means', function () {
     $statistics = new SurveillanceStatistics;
     expect($statistics->poissonTail(3, 1))->toEqualWithDelta(0.0803013970713942, 1e-12)

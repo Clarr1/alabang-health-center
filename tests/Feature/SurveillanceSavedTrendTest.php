@@ -292,6 +292,37 @@ it('preserves surveillance history permissions and keeps execution details restr
     $this->get(route('surveillance.history'))->assertForbidden();
 });
 
+it('searches saved syndrome names as the search changes and resets observation pagination', function () {
+    $this->actingAs(User::factory()->create(['role' => 'Doctor']));
+    $category = SyndromeCategory::create(['name' => 'Febrile', 'is_active' => true]);
+    $end = CarbonImmutable::parse('2026-11-09 10:00:00', 'UTC');
+    for ($index = 0; $index < 21; $index++) {
+        savedTrendSnapshot($category, $end->addMinutes($index), 3);
+    }
+    savedTrendSnapshot($category, $end, 2, ['syndrome_name' => 'Saved Respiratory classification']);
+
+    $page = Livewire::test(SurveillanceHistoryTestComponent::class)
+        ->assertSee('Search observations')
+        ->assertSee('wire:model.live.debounce.300ms="observationSearch"', false)
+        ->call('nextPage', 'observationsPage')
+        ->set('observationSearch', ' Respiratory ')
+        ->assertHasNoErrors()
+        ->assertViewHas('observations', fn ($observations): bool => $observations->currentPage() === 1
+            && $observations->sole()->syndrome_name === 'Saved Respiratory classification')
+        ->set('observationSearch', 'No matching syndrome')
+        ->assertSee('No saved observations match these filters.')
+        ->assertViewHas('observations', fn ($observations): bool => $observations->total() === 0)
+        ->set('observationSearch', 'Febrile')
+        ->assertViewHas('observations', fn ($observations): bool => $observations->total() === 21)
+        ->set('observationSearch', '')
+        ->assertViewHas('observations', fn ($observations): bool => $observations->total() === 22)
+        ->call('clearFilters')->assertSet('observationSearch', '')
+        ->assertViewHas('observations', fn ($observations): bool => $observations->total() === 22);
+
+    $page->set('observationSearch', str_repeat('a', 256))
+        ->assertHasErrors(['observationSearch' => 'max']);
+});
+
 it('keeps ordinary and replay observations distinct even when their chart states are identical', function () {
     $this->actingAs(User::factory()->create(['role' => 'Admin']));
     $category = SyndromeCategory::create(['name' => 'Replay provenance', 'is_active' => true]);

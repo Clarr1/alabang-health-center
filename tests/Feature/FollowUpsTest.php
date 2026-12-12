@@ -13,6 +13,7 @@ use App\Services\FollowUpWorkflow;
 use App\Services\TextBee;
 use Database\Factories\MedicalRecordFactory;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -99,7 +100,9 @@ it('keeps the patient unchanged when selecting a patient on an existing follow-u
 it('saves a Manila appointment with consent, normalized contact, history and a 24 hour reminder', function () {
     Livewire::test(FollowUps::class)->set('patient_id', (string) $this->patient->patient_id)
         ->set('date', '2026-11-05')->set('time', '09:00')->set('purpose', 'Routine checkup')
-        ->set('mobile', '0917 123 4567')->set('sms_consent', true)->call('save')->assertHasNoErrors()->assertSee('Notification history');
+        ->set('mobile', '0917 123 4567')->set('sms_consent', true)->call('save')->assertHasNoErrors()->assertSee('Notification history')
+        ->assertDispatched('follow-up-saved')
+        ->refresh()->assertNotDispatched('follow-up-saved');
     $appointment = FollowUp::firstOrFail();
     expect($appointment->scheduled_at->format('Y-m-d H:i'))->toBe('2026-11-05 01:00')
         ->and($appointment->mobile)->toBe('+639171234567')
@@ -107,6 +110,22 @@ it('saves a Manila appointment with consent, normalized contact, history and a 2
         ->and($appointment->messages()->where('type', 'Reminder')->first()->due_at->format('Y-m-d H:i'))->toBe('2026-11-04 01:00');
     expect($this->patient->fresh()->sms_consent)->toBeTrue();
     Http::assertNothingSent();
+});
+
+it('does not finish saving a follow-up when its audit transaction fails', function () {
+    $form = Livewire::test(FollowUps::class)->set('patient_id', (string) $this->patient->patient_id)
+        ->set('date', '2026-11-05')->set('time', '09:00')->set('purpose', 'Routine checkup')
+        ->set('mobile', '09171234567')->set('sms_consent', true);
+    DB::statement("CREATE TRIGGER fail_follow_up_event BEFORE INSERT ON follow_up_events BEGIN SELECT RAISE(ABORT, 'Simulated follow-up failure'); END");
+
+    try {
+        expect(fn () => $form->call('save'))->toThrow(QueryException::class);
+        expect(FollowUp::count())->toBe(0)->and(FollowUpMessage::count())->toBe(0)
+            ->and($this->patient->fresh()->sms_consent)->toBeFalse();
+        expect(session()->has('follow-up-status'))->toBeFalse();
+    } finally {
+        DB::statement('DROP TRIGGER fail_follow_up_event');
+    }
 });
 
 it('reuses a consultation date and opens the same appointment from the consultation link', function () {
@@ -132,13 +151,13 @@ it('preserves failed scheduling inputs and form errors when filters are correcte
     $form = Livewire::test(FollowUps::class)->set('patient_id', (string) $this->patient->patient_id)
         ->set('date', '2026-11-05')->set('time', '09:00')->set('purpose', 'Synthetic checkup')
         ->set('internal_notes', 'Synthetic private note')->set('mobile', 'invalid')->call('save')
-        ->assertHasErrors('mobile')->assertSet('purpose', 'Synthetic checkup')->assertSet('mobile', 'invalid')
+        ->assertHasErrors('mobile')->assertNotDispatched('follow-up-saved')->assertSet('purpose', 'Synthetic checkup')->assertSet('mobile', 'invalid')
         ->assertSet('internal_notes', 'Synthetic private note')
         ->set('from', 'invalid')->assertHasErrors(['from', 'mobile'])
         ->call('clearFilters')->assertHasNoErrors('from')->assertHasErrors('mobile');
     expect(FollowUp::count())->toBe(0);
-    $form->set('mobile', '09171234567')->call('save')->assertHasNoErrors()
-        ->call('save')->assertHasNoErrors();
+    $form->set('mobile', '09171234567')->call('save')->assertHasNoErrors()->assertDispatched('follow-up-saved')
+        ->call('save')->assertHasNoErrors()->assertDispatched('follow-up-saved');
     expect(FollowUp::count())->toBe(1);
     $form->call('newAppointment')->assertSet('appointmentId', null)->assertSet('patient_id', '')
         ->assertSet('purpose', '')->assertSet('mobile', '')->assertSet('internal_notes', '')->assertHasNoErrors();

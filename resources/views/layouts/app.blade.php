@@ -20,11 +20,6 @@
             @include('layouts.navigation')
 
             <div class="min-w-0 transition-[margin] duration-200 motion-reduce:transition-none lg:ml-[var(--sidebar-width)]">
-                @if (config('surveillance.demo'))
-                    <div role="status" class="border-b border-amber-300 bg-amber-100 px-4 py-3 text-sm font-semibold text-amber-900">
-                        FICTIONAL DEMO DATA - Separate test database. Patients, clinical rules, and alerts are simulated for software testing. No clinical approval is implied.
-                    </div>
-                @endif
                 <header class="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-white px-4 py-3 text-xs sm:px-7 lg:px-8">
                     <div class="flex items-center gap-2">
                         <button x-ref="sidebarToggle" type="button" x-on:click="$el.focus(); mobileOpen = true"

@@ -13,6 +13,7 @@
         th { background: #f6f7fa; font-weight: bold; } thead { display: table-header-group; } tr { page-break-inside: avoid; }
         .toolbar { margin: 20px 0; } .toolbar button, .toolbar a { padding: 10px 15px; border: 1px solid #dfe4ec; border-radius: 6px; background: #f9b1cf; color: #293952; text-decoration: none; cursor: pointer; }
         li { margin-bottom: 7px; } .notice { background: #fff8e9; padding: 10px; } .keep-together { page-break-inside: avoid; }
+        .chart-heading { page-break-inside: avoid; } .chart-image { display: block; width: 100%; height: auto; margin: 10px 0; }
         @media screen { body { max-width: 900px; margin: 30px auto; padding: 0 20px; } }
         @media print { .toolbar { display: none; } body { margin: 0; } }
     </style>
@@ -26,7 +27,10 @@
     @endunless
     @foreach ($report['charts'] as $chart)
         <div @class(['keep-together' => count($chart['labels']) <= 10])>
+        <div class="chart-heading">
         <h2>{{ $chart['title'] }}</h2><p class="muted">{{ $chart['subtitle'] }}</p>
+        <img class="chart-image" src="{{ app(\App\Services\ReportChartImage::class)->dataUri($chart) }}" alt="{{ $chart['title'] }}. Exact values appear in the table below." width="1000" height="420">
+        </div>
         <table><thead><tr><th>Category / date</th>@foreach ($chart['datasets'] as $series)<th>{{ $series['label'] }}</th>@endforeach</tr></thead><tbody>@forelse ($chart['labels'] as $index => $label)<tr><td>{{ $label }}</td>@foreach ($chart['datasets'] as $series)<td>{{ number_format($series['data'][$index]) }}</td>@endforeach</tr>@empty<tr><td colspan="{{ count($chart['datasets']) + 1 }}">No records in this date range.</td></tr>@endforelse</tbody></table>
         </div>
     @endforeach

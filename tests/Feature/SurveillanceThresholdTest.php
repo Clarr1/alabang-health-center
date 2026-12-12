@@ -97,7 +97,7 @@ it('previews the saved category threshold rather than unsaved form values withou
         ->call('testDetection')->assertHasNoErrors()->assertSet('simulation.minimum_cases', 20)
         ->assertSet('simulation.is_active', false)->assertSet('simulation.results.0.observed', 19)
         ->assertSet('simulation.results.1.observed', 20)->assertSet('simulation.results.2.observed', 21)
-        ->assertSet('simulation.results.3.outcome', 'Normal');
+        ->assertSet('simulation.results.3.outcome', 'Alert');
 
     $this->assertDatabaseHas('syndrome_categories', ['id' => $category->id, 'is_active' => false]);
     $this->assertDatabaseCount('surveillance_runs', 0);

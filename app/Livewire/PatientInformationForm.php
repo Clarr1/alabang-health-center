@@ -8,6 +8,7 @@ use App\Services\PatientRegistration;
 use App\Services\PatientRegistrationSchema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -21,7 +22,10 @@ use Livewire\Component;
 #[Title('Patient Registration')]
 class PatientInformationForm extends Component
 {
-    use PatientFormFields;
+    use PatientFormFields {
+        duplicatePatients as protected findDuplicatePatients;
+        updated as protected updatePatientFields;
+    }
 
     public $patient;
 
@@ -34,7 +38,31 @@ class PatientInformationForm extends Component
     #[Locked]
     public ?int $registrationHouseholdId = null;
 
-    public function continueRegistration(): void
+    /** @var list<int>|null */
+    #[Locked]
+    public ?array $duplicatePatientIds = null;
+
+    public function updated(string $property): void
+    {
+        $this->updatePatientFields($property);
+
+        if (in_array($property, ['first_name', 'last_name', 'birthdate'], true)) {
+            $this->duplicatePatientIds = null;
+            unset($this->duplicatePatients);
+        }
+    }
+
+    /** @return Collection<int, PatientInformation> */
+    #[Computed]
+    public function duplicatePatients(): Collection
+    {
+        Gate::authorize('queue-register');
+
+        return empty($this->duplicatePatientIds) ? collect() : PatientInformation::query()
+            ->whereKey($this->duplicatePatientIds)->orderBy('patient_id')->get();
+    }
+
+    public function continueRegistration(bool $confirmDuplicate = false): void
     {
         Gate::authorize('queue-register');
         if ($this->registrationStep >= 4) {
@@ -45,10 +73,20 @@ class PatientInformationForm extends Component
         if ($this->registrationStep === 1) {
             $this->validate();
             $this->validateAutomaticPatientCategory();
+            $previousDuplicateIds = $this->duplicatePatientIds;
+            $this->duplicatePatientIds = $this->findDuplicatePatients()->modelKeys();
+            unset($this->duplicatePatients);
+
+            if ($this->duplicatePatientIds !== [] && (! $confirmDuplicate || $this->duplicatePatientIds !== $previousDuplicateIds)) {
+                $this->dispatch('duplicate-patients-found');
+
+                return;
+            }
         } else {
             $this->validateRegistrationHousehold();
             $this->validateRegistrationProfile(false);
         }
+        $this->resetValidation();
         $this->registrationStep++;
     }
 
@@ -172,6 +210,8 @@ class PatientInformationForm extends Component
         $this->resetValidation();
         $this->resetRegistrationProfile();
         $this->registrationStep = 1;
+        $this->duplicatePatientIds = null;
+        unset($this->duplicatePatients);
         $this->registeredPatientId = null;
         unset($this->registeredPatient);
         session()->forget('success');

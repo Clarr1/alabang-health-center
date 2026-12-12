@@ -123,6 +123,7 @@ it('does not enqueue an explanation when alert creation rolls back', function ()
 
 it('saves structured explanations once and sends only allowlisted aggregate data', function () {
     $alert = explanationAlert();
+    $alert->result->update(['calculation' => $alert->result->calculation + ['alert_trigger' => 'case_threshold']]);
     $otherAlert = explanationAlert();
     $original = $alert->result->getAttributes();
     SyndromicAlertExplainer::fake([explanationResponse()])->preventStrayPrompts();
@@ -147,6 +148,7 @@ it('saves structured explanations once and sends only allowlisted aggregate data
             ->and($prompt->prompt)->not->toContain('PRIVATE_SENTINEL', '987654321', 'patient_id', 'record_ids', 'scope_verification')
             ->and($prompt->attachments)->toBeEmpty()
             ->and($data['current_cases'])->toBe(10)
+            ->and($data['alert_trigger'])->toBe('case_threshold')
             ->and($data['baseline_periods'])->toBe([['cases' => 1, 'attendance' => 5]])
             ->and($data)->not->toHaveKey('percentage_increase');
 
@@ -215,7 +217,7 @@ it('shows saved explanations on refresh and allows reviewers to retry failures',
 
     $this->actingAs(User::factory()->create(['role' => 'Admin']));
     $page = Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)->assertSee('Retry Generation');
-    $page->call('$refresh')->assertSee('AI-Generated Explanation');
+    $page->call('$refresh')->assertSee('Generated Explanation');
     Queue::assertNothingPushed();
     SyndromicAlertExplainer::assertNeverPrompted();
     $page->call('retryExplanation', $alert->id)->assertSee('Pending');
@@ -330,7 +332,7 @@ it('rejects lengthy narrative sections rather than saving an unreadable response
     expect($alert->refresh()->ai_status)->toBe('failed')->and($alert->ai_explanation)->toBeNull();
 });
 
-it('shows engine counts and local monitoring dates with a separate test label without renaming saved classifications', function () {
+it('shows engine counts and local monitoring dates without a test badge or renaming saved classifications', function () {
     $this->actingAs(User::factory()->create(['role' => 'Admin']));
     $alert = explanationAlert();
     $alert->result->run->update([
@@ -344,8 +346,8 @@ it('shows engine counts and local monitoring dates with a separate test label wi
     $html = Blade::render('<x-alert-explanation :alert="$alert" />', ['alert' => $alert->fresh('result.run')]);
     $summary = Str::before($html, 'Technical Details');
 
-    expect($summary)->toContain('More Febrile Cases Than Usual', 'TEST DATA', 'SIMULATED Febrile', '>12</dd>', '>1.05</dd>', '21 Nov 2026', '23 Nov 2026')
-        ->not->toContain('More SIMULATED Febrile Cases Than Usual', '04:30:00', 'Asia/Manila')
+    expect($summary)->toContain('Generated Explanation', 'More Febrile Cases Than Usual', 'SIMULATED Febrile', '12 reported cases', '1.05 expected')
+        ->not->toContain('AI-Generated Explanation', 'TEST DATA', 'More SIMULATED Febrile Cases Than Usual', '04:30:00', 'Asia/Manila')
         ->and($html)->toContain('21 Nov 2026 04:30:00', '23 Nov 2026 04:30:00')
         ->and($alert->fresh()->ai_explanation['headline'])->toBe($response['headline'])
         ->and($alert->result->fresh()->getAttributes())->toBe($originalResult);
@@ -366,7 +368,7 @@ it('does not label ordinary syndromes as test data or invent an unavailable expe
     $html = Blade::render('<x-alert-explanation :alert="$alert" />', ['alert' => $alert->fresh('result.run')]);
     $summary = Str::before($html, 'Technical Details');
 
-    expect($summary)->toContain('Febrile', 'Expected cases', 'Not recorded')
+    expect($summary)->toContain('Febrile', 'Not recorded expected')
         ->not->toContain('TEST DATA', '>0.00</dd>');
 });
 

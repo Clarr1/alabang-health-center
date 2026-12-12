@@ -1,4 +1,4 @@
-<div wire:poll.60s x-data class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
+<div wire:poll.60s x-data="patientRegistration" x-on:patient-information-saved="showSuccess()" x-on:duplicate-patients-found="showDuplicateWarning()" class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <nav aria-label="Breadcrumb" class="relative mb-3 text-xs text-muted"><ol class="flex flex-wrap items-center gap-2"><li>Patient Management</li><li aria-hidden="true">/</li><li aria-current="page">Patient Registration</li></ol></nav>
     @if ($registrationHouseholdId !== null)
@@ -43,30 +43,25 @@
             <div role="alert" class="relative mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><ul class="list-disc space-y-1 pl-5">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
         @endif
 
-        <form wire:submit.prevent="submitRegistration" novalidate class="space-y-5">
-            <div x-show="$wire.registrationStep === 1 || $wire.showReview" class="space-y-5"><x-patient-information-fields :reviewing="$showReview" :details="$this->patientSummary" /></div>
+        <form wire:submit.prevent="submitRegistration" x-on:submit.prevent.capture="confirmSave($event)" novalidate class="space-y-5">
+            @if ($registrationStep === 1 || $showReview)
+                <div wire:key="registration-personal-information" class="space-y-5"><x-patient-information-fields :reviewing="$showReview" :details="$this->patientSummary" /></div>
+            @endif
             @include('livewire.partials.patient-category', ['reviewing' => $showReview, 'automaticCategory' => true])
             @if ($patientCategory !== null)
                 @include('livewire.partials.registration-profile-fields', ['reviewing' => $showReview])
             @endif
 
-            @can('queue-register')
-                @php($duplicates = $this->duplicatePatients)
-                <aside x-show="$wire.registrationStep === 1 || $wire.showReview" class="relative flex gap-3 rounded-lg border border-line bg-blush/80 px-4 py-4 text-xs" aria-label="Duplicate patient check">
-                    <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>
-                    <div>
-                        @if (! filled($first_name) || ! filled($last_name) || ! filled($birthdate) || $age === '')
-                            <p class="font-semibold">Duplicate check</p><p class="mt-1 text-[11px] leading-relaxed text-muted">Enter first name, last name, and birthdate to check existing records.</p>
-                        @elseif ($duplicates->isEmpty())
-                            <p class="font-semibold">Duplicate check: no matching record found</p><p class="mt-1 text-[11px] leading-relaxed text-muted">No existing records share this first name, last name, and birthdate.</p>
-                        @else
-                            <p class="font-semibold">Possible existing patient records</p><p class="mt-1 text-[11px] leading-relaxed text-muted">The first name, last name, and birthdate match. Review these records before registering another patient.</p>
-                            <ul class="mt-2 space-y-2">@foreach ($duplicates as $duplicate)<li wire:key="registration-duplicate-{{ $duplicate->patient_id }}"><a href="{{ route('patients.edit', $duplicate) }}" target="_blank" rel="noopener noreferrer" class="font-medium underline decoration-brand-pink underline-offset-4">Patient #{{ $duplicate->patient_id }} &middot; {{ $duplicate->first_name }} {{ $duplicate->middle_name }} {{ $duplicate->last_name }} &middot; {{ $duplicate->status }}</a></li>@endforeach</ul>
-                        @endif
-                    </div>
-                </aside>
-            @endcan
-
+            @if ($registrationStep === 1 && ! empty($duplicatePatientIds))
+                <template x-ref="duplicateRecords">
+                    <p class="text-sm">The first name, last name, and birthdate match. Review these records before registering another patient. Choose Continue anyway only if this is a different patient.</p>
+                    <ul class="mt-4 space-y-2 text-sm">
+                        @foreach ($this->duplicatePatients as $duplicate)
+                            <li><a href="{{ route('patients.edit', $duplicate) }}" target="_blank" rel="noopener noreferrer" class="font-medium underline decoration-brand-pink underline-offset-4">Patient #{{ $duplicate->patient_id }} &middot; {{ $duplicate->first_name }} {{ $duplicate->middle_name }} {{ $duplicate->last_name }} &middot; {{ $duplicate->status }}</a></li>
+                        @endforeach
+                    </ul>
+                </template>
+            @endif
             <footer class="relative flex flex-wrap items-center justify-between gap-4">
                 <p class="text-[11px] text-muted">Review the entered details with the patient before confirming.</p>
                 <div class="flex flex-wrap gap-2">

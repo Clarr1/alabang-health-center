@@ -141,6 +141,7 @@ it('exports the selected database statistics to printable HTML and a valid priva
         ->assertSee('28 Nov 2026')->assertSee('30 Nov 2026')->assertSee('Corrected assessment')
         ->assertSee('window.print()', false)->assertSee('Counting rules and scope');
     expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    expect(substr_count($response->getContent(), 'data:image/svg+xml;base64,'))->toBe(count(HealthCenterReport::CHART_KEYS));
     $pdf = $this->get(route('reports.pdf', $parameters))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect($pdf->getContent())->toStartWith('%PDF-')->and($pdf->headers->get('Content-Disposition'))->toContain('attachment');
     if (getenv('AHC_FORM_BROWSER_FIXTURE') === '1') {
@@ -187,6 +188,7 @@ it('downloads only the selected chart with its own reporting dates', function (s
         ->assertDontSee('Health center summary')->assertDontSee('Historical surveillance checks');
     $data = $response->viewData('report');
     expect(array_keys($data['charts']))->toBe([$chart])->and($data['from'])->toBe('2026-11-29')->and($data['to'])->toBe('2026-11-29');
+    expect(substr_count($response->getContent(), 'data:image/svg+xml;base64,'))->toBe(1);
     $pdf = $this->get(route('reports.pdf', $parameters))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect($pdf->getContent())->toStartWith('%PDF-')->and($pdf->headers->get('Content-Disposition'))->toContain('health-center-'.$chart.'-2026-11-29');
     if ($chart === 'diagnoses' && getenv('AHC_FORM_BROWSER_FIXTURE') === '1') {

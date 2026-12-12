@@ -60,7 +60,7 @@ class SyndromeCategorySeeder extends Seeder
     }
 
     /** @return array<string, list<string>> */
-    private function definitions(): array
+    public function definitions(): array
     {
         return [
             'Dengue-like Syndrome' => [

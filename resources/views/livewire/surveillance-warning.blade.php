@@ -31,7 +31,7 @@
                             <p class="font-semibold">This is not a confirmed outbreak or diagnosis.</p>
                             <p class="mt-1">Healthcare staff should review the signal before taking further action.</p>
                         </div>
-                        <p class="text-xs leading-relaxed text-muted">Detected {{ $alert->detected_at->setTimezone('Asia/Manila')->format('d M Y, H:i') }} PHT · {{ $alert->result->outcome === 'Signal' ? 'Below-minimum statistical signal' : 'Statistical alert' }}</p>
+                        <p class="text-xs leading-relaxed text-muted">Detected {{ $alert->detected_at->setTimezone('Asia/Manila')->format('d M Y, H:i') }} PHT · {{ $alert->result->outcome === 'Signal' ? 'Below-minimum statistical signal' : 'Alert for review' }}</p>
                         <div class="flex flex-wrap justify-end gap-3">
                             <button type="button" wire:click="dismiss({{ $alert->id }})" wire:loading.attr="disabled" class="min-h-12 rounded-lg border border-line bg-white px-5 py-3 text-sm font-semibold transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#a91024] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">Dismiss</button>
                             <button type="button" wire:click="review({{ $alert->id }})" wire:loading.attr="disabled" class="min-h-12 rounded-lg border border-[#a91024] bg-[#a91024] px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-[#8e0d1d] hover:bg-[#8e0d1d] focus:outline-none focus:ring-2 focus:ring-[#a91024] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">Review alert</button>

@@ -69,7 +69,10 @@ class PatientServiceQueue extends Component
         $this->reset('medications');
         session()->flash('success', $prescription ? 'Prescription saved and ready to preview or print.' : 'Visit completed. No prescription created.');
         if ($prescription !== null) {
+            session()->flash('saved_prescription_id', $prescription->id);
             $this->redirectRoute('prescriptions.show', ['prescription' => $prescription]);
+        } else {
+            $this->dispatch('service-prescription-saved');
         }
     }
 
@@ -196,6 +199,7 @@ class PatientServiceQueue extends Component
         $this->readOnly = true;
         $this->prescriptionStep = true;
         session()->flash('success', $this->service.' record saved and queue visit completed. Review the prescription decision.');
+        $this->dispatch('service-visit-saved');
     }
 
     public function render(): View

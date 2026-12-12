@@ -63,7 +63,7 @@ class AlertExplanation
      * Only approved aggregate fields cross the provider boundary. Never serialize a model,
      * a calculation snapshot, case evidence, or a relationship containing medical records.
      *
-     * @return array{syndrome: string, outcome: string, current_cases: int, expected_cases: ?float, probability: ?float, adjusted_probability: ?float, statistical_model: ?string, monitoring_period: array{start: ?string, end: ?string}, minimum_cases: ?int, alert_alpha: ?float, baseline_periods: list<array{cases: int, attendance: int}>}
+     * @return array{syndrome: string, outcome: string, alert_trigger: ?string, current_cases: int, expected_cases: ?float, probability: ?float, adjusted_probability: ?float, statistical_model: ?string, monitoring_period: array{start: ?string, end: ?string}, minimum_cases: ?int, alert_alpha: ?float, baseline_periods: list<array{cases: int, attendance: int}>}
      */
     public function aggregate(SurveillanceAlert $alert): array
     {
@@ -73,6 +73,7 @@ class AlertExplanation
         return [
             'syndrome' => $result->syndrome_name,
             'outcome' => $result->outcome,
+            'alert_trigger' => $calculation['alert_trigger'] ?? null,
             'current_cases' => (int) $result->observed,
             'expected_cases' => $result->expected,
             'probability' => $result->probability,

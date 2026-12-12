@@ -47,7 +47,7 @@ it('creates marked samples in three real detection stages without changing defin
         ->and(MedicalRecord::where('consultation_notes', 'SYNTHETIC SURVEILLANCE BATCH '.$report['batch'])->count())->toBe(7)
         ->and(PatientInformation::whereNotNull('contact_number')->count())->toBe(0)
         ->and(DB::table('syndrome_rule_versions')->get()->toJson())->toBe($rules);
-    Livewire::test(SyndromicSurveillance::class)->assertSee('SEW TEST MODE')
+    Livewire::test(SyndromicSurveillance::class)->assertDontSee('SEW TEST MODE')
         ->assertViewHas('overviewCharts', fn (array $charts): bool => $charts['comparison']['observed'] === [3, 4])
         ->assertViewHas('trendPoints', fn ($points): bool => $points->pluck('observed')->all() === [1, 2, 4]);
     expect(app(SurveillanceTestDataset::class)->addGraphSamples()['reused_existing_batch'])->toBeTrue()

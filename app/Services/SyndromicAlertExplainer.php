@@ -12,7 +12,7 @@ class SyndromicAlertExplainer implements Agent, HasStructuredOutput
 {
     use Promptable;
 
-    public const DISCLAIMER = 'This alert indicates an unusual increase in reported cases. It does not confirm an outbreak or establish a diagnosis. Further investigation by healthcare personnel is necessary.';
+    public const DISCLAIMER = 'This surveillance alert requires healthcare review. It does not confirm an outbreak or establish a diagnosis. Further investigation by healthcare personnel is necessary.';
 
     public function instructions(): string
     {
@@ -38,7 +38,9 @@ Return only these fields:
   Explain what the pattern may mean for review or monitoring of this specific syndrome, without repeating the counts or overview.
   Be cautious and concrete. Avoid vague phrases such as "increased vigilance" or unsupported claims about the community.
 - why_generated: Why Was This Alert Generated? One sentence, at most 35 words.
-  For an Alert, explain that cases exceeded the expected baseline and met the engine's statistical detection criteria.
+  For an Alert with alert_trigger case_threshold, explain that the configured qualifying case minimum was reached.
+  Do not claim statistical significance or an increase over the baseline unless supported by the supplied values.
+  For an older Alert without alert_trigger case_threshold, explain that the engine's statistical detection criteria were met.
   For a Signal, explain that the pattern met the engine's statistical review safeguard but was below the minimum case requirement.
   Do not imply a below-minimum Signal met all Alert requirements. Do not repeat the summary's numeric counts.
 - suggested_actions: Recommended Actions. Exactly 3 or 4 distinct, practical actions, each at most 20 words.
@@ -48,7 +50,7 @@ Return only these fields:
   Each action must serve a different purpose. Avoid redundant record-review instructions and generic filler.
   These are general public-health suggestions, never individual diagnosis, treatment, drug, isolation, or testing instructions.
 - disclaimer: Important Reminder. Use exactly:
-  "This alert indicates an unusual increase in reported cases. It does not confirm an outbreak or establish a diagnosis. Further investigation by healthcare personnel is necessary."
+  "This surveillance alert requires healthcare review. It does not confirm an outbreak or establish a diagnosis. Further investigation by healthcare personnel is necessary."
 Keep the entire response concise and avoid repeating the reminder elsewhere.
 Do not include model names, formulas, raw probabilities, p-values, alpha, or numerical detection thresholds in the narrative.
 The interface displays the engine's saved parameters separately in Technical Details.

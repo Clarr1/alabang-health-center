@@ -51,7 +51,7 @@ it('completes consultation with this visits vital signs doctor and optional fiel
         ->assertSet('queueId', $queue->queue_id)->assertSet('patient_id', $queue->patient_id)
         ->assertSet('vital_signs_id', $queue->vitalSign->vital_id)->assertSee('120/80')->assertDontSee('110/70')
         ->assertSee('Chief Complaint')->assertDontSee('Plan and Follow-up (P)')->assertDontSee('Treatment Plan')
-        ->assertSee('wire:confirm', false)
+        ->assertSee('confirmSave($event,', false)
         ->set('diagnosis', 'Allergies')->set('treatment', 'Rest')->set('consultation_notes', 'Sneezing')
         ->set('follow_up_date', $followUp);
 

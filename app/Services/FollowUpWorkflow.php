@@ -42,6 +42,9 @@ class FollowUpWorkflow
             throw ValidationException::withMessages(['date' => 'Choose a future appointment date and time in Asia/Manila.']);
         }
         $mobile = self::normalizeMobile($data['mobile']);
+        if (config('surveillance.demo') && $data['sms_consent'] && ! app(DemoNotifications::class)->allowsMobile($mobile)) {
+            throw ValidationException::withMessages(['mobile' => 'For demo SMS, enter only the configured presentation mobile number and enable demo notifications.']);
+        }
 
         return DB::transaction(function () use ($data, $id, $version, $scheduledAt, $mobile): FollowUp {
             $patient = PatientInformation::whereKey($data['patient_id'])->lockForUpdate()->firstOrFail();

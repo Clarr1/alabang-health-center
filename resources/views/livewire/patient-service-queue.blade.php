@@ -1,4 +1,4 @@
-<div wire:poll.10s x-data="{ queueOpen: false, historyOpen: false }" class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
+<div wire:poll.10s x-data="clinicalVisitForm(@js($service))" x-on:service-visit-saved="showSuccess('The clinical record has been saved and the queue visit completed. Review the prescription decision.')" x-on:service-prescription-saved="showSuccess('The prescription decision has been saved successfully.')" class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -74,7 +74,7 @@
             @else
                 <p class="my-5 text-xs leading-relaxed text-muted">Record the available findings. Blank fields mean not recorded. Review any history carried forward before saving.</p>
             @endif
-            <form wire:submit="saveVisit" class="space-y-4">
+            <form wire:submit="saveVisit" x-on:submit.prevent.capture="confirmSave($event, 'saveVisit')" class="space-y-4">
                 <x-form-progress :title="$service.' details'" :label="$service.' form sections'" class="service-progress" />
                 @foreach ($sections as $sectionLabel => $fields)
                     <x-disclosure :name="'service-'.$queueId.'-'.\Illuminate\Support\Str::slug($sectionLabel)" :open="true" :reveal="$errors->any()" class="patient-card">
@@ -116,10 +116,10 @@
                         </div>
                     </x-disclosure>
                 @endif
-                @if (! $readOnly)<div class="patient-card flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4"><p class="text-xs text-muted">Review all entries before completing this visit.</p><button type="submit" wire:loading.attr="disabled" wire:target="saveVisit" wire:confirm="Save this {{ $service }} record and complete the queue visit?" class="patient-button bg-brand-pink text-xs">Save and complete {{ $service }} visit</button></div>@endif
+                @if (! $readOnly)<div class="patient-card flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4"><p class="text-xs text-muted">Review all entries before completing this visit.</p><button type="submit" wire:loading.attr="disabled" wire:target="saveVisit" class="patient-button bg-brand-pink text-xs">Save and complete {{ $service }} visit</button></div>@endif
             </form>
             @if ($prescriptionStep)
-                <form wire:submit="finishPrescription">
+                <form wire:submit="finishPrescription" x-on:submit.prevent.capture="confirmSave($event, 'finishPrescription')">
                     <x-prescription-form :patient="$selectedQueue->patient" :prescription-decision="$prescriptionDecision" :medications="$medications" />
                     <button type="submit" wire:loading.attr="disabled" class="patient-button mt-4 bg-brand-pink text-xs">Save prescription decision</button>
                 </form>

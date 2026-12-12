@@ -10,6 +10,8 @@ use App\Models\SurveillanceSetting;
 use App\Models\SyndromeCategory;
 use App\Models\User;
 use App\Services\AlertExplanation;
+use App\Services\DemoNotifications;
+use App\Services\DemoSurveillanceSms;
 use App\Services\SurveillanceEligibility;
 use App\Services\SurveillanceEmail;
 use App\Services\SurveillanceEngine;
@@ -46,6 +48,11 @@ class SyndromicSurveillance extends Component
 
     public string $observationType = '';
 
+    public string $observationSearch = '';
+
+    #[Locked]
+    public string $appliedObservationSearch = '';
+
     public string $from = '';
 
     public string $to = '';
@@ -67,6 +74,19 @@ class SyndromicSurveillance extends Component
     /** @var array<string, mixed>|null */
     #[Locked]
     public ?array $emailConfirmation = null;
+
+    public function sendDemoSms(): void
+    {
+        abort_if($this->selectedAlertId === null, 404);
+        app(DemoSurveillanceSms::class)->enqueue($this->selectedAlertId);
+        session()->flash('surveillance-status', 'Demo syndrome SMS queued for the configured presentation number.');
+    }
+
+    public function refreshDemoSms(): void
+    {
+        abort_if($this->selectedAlertId === null, 404);
+        app(DemoSurveillanceSms::class)->refresh($this->selectedAlertId);
+    }
 
     public function prepareEmail(): void
     {
@@ -125,6 +145,12 @@ class SyndromicSurveillance extends Component
     public function updated(string $property): void
     {
         Gate::authorize('surveillance-view');
+        if ($property === 'observationSearch') {
+            $this->searchObservations();
+
+            return;
+        }
+
         if (array_key_exists($property, $this->rules())) {
             if ($property === 'syndromeFilter') {
                 $this->trendCategoryId = '';
@@ -136,10 +162,18 @@ class SyndromicSurveillance extends Component
         }
     }
 
+    public function searchObservations(): void
+    {
+        Gate::authorize('surveillance-view');
+        $this->validate(['observationSearch' => ['nullable', 'string', 'max:255']]);
+        $this->appliedObservationSearch = trim($this->observationSearch);
+        $this->resetPage('observationsPage');
+    }
+
     public function clearFilters(): void
     {
         Gate::authorize('surveillance-view');
-        $this->reset('syndromeFilter', 'trendCategoryId', 'statusFilter', 'observationType', 'from', 'to');
+        $this->reset('syndromeFilter', 'trendCategoryId', 'statusFilter', 'observationType', 'observationSearch', 'appliedObservationSearch', 'from', 'to');
         $this->resetPage();
         $this->resetPage('observationsPage');
         $this->resetPage('runsPage');
@@ -274,7 +308,7 @@ class SyndromicSurveillance extends Component
             ->when(ctype_digit($this->syndromeFilter), fn (Builder $query): Builder => $query->where('syndrome_category_id', $this->syndromeFilter))
             ->when($this->section === 'overview', fn (Builder $query): Builder => $query
                 ->where('syndrome_category_id', $focusedResult?->syndrome_category_id)
-                ->where('surveillance_runs.is_replay', false))
+                ->when(! SurveillanceEligibility::isTestMode(), fn (Builder $query): Builder => $query->where('surveillance_runs.is_replay', false)))
             ->where('surveillance_runs.status', 'Completed'), 'surveillance_runs.window_end')
             ->select('surveillance_results.id', 'syndrome_category_id', 'surveillance_runs.window_end', 'surveillance_runs.is_replay')
             ->selectRaw('chart_summary as chart_state');
@@ -318,7 +352,7 @@ class SyndromicSurveillance extends Component
             ],
             'trend' => [
                 'name' => $focusedResult?->syndrome_name,
-                'labels' => $trendPoints->map(fn (SurveillanceResult $result): string => $result->run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i'))->all(),
+                'labels' => $trendPoints->map(fn (SurveillanceResult $result): string => $result->run->window_end->setTimezone('Asia/Manila')->format('d M Y H:i').($result->run->is_replay ? ' (replay)' : ''))->all(),
                 'observed' => $trendPoints->pluck('observed')->all(),
                 'expected' => $trendPoints->pluck('expected')->all(),
                 'minimum' => $trendPoints->map(fn (SurveillanceResult $result): ?int => $result->calculation['minimum_case_threshold'] ?? null)->all(),
@@ -340,6 +374,7 @@ class SyndromicSurveillance extends Component
 
         return view('livewire.syndromic-surveillance', [
             'isTestMode' => SurveillanceEligibility::isTestMode(),
+            'demoNotificationsEnabled' => app(DemoNotifications::class)->enabled(),
             'successfulDetection' => $successfulDetection, 'detectionFrequency' => $frequency, 'nextDetection' => $nextDetection,
             'detectionStatus' => $detectionStatus, 'isDetectionOverdue' => $isOverdue,
             'latest' => $latest,
@@ -370,6 +405,7 @@ class SyndromicSurveillance extends Component
             'awaitingReview' => SurveillanceAlert::whereHas('result.run', fn (Builder $query): Builder => $query->forCurrentMode())->whereIn('status', ['New', 'Escalated'])->count(),
             'reviewers' => Gate::allows('surveillance-review') ? User::where('is_active', true)->whereIn('role', ['Admin', 'Doctor'])->orderBy('name')->get() : collect(),
             'observations' => $this->section === 'history' ? $this->observationTypeFilter($observations, 'surveillance_runs.is_replay')
+                ->when($this->appliedObservationSearch !== '', fn (Builder $query): Builder => $query->where('surveillance_results.syndrome_name', 'like', '%'.$this->appliedObservationSearch.'%'))
                 ->orderByDesc('surveillance_runs.window_end')->orderByDesc('surveillance_results.id')->paginate(20, ['*'], 'observationsPage') : null,
             'runs' => $this->section === 'history' && Gate::allows('surveillance-manage') ? $this->observationTypeFilter($this->dateFilters($runs, 'window_end'), 'is_replay')
                 ->latest('window_end')->latest('id')->paginate(20, ['*'], 'runsPage') : null,

@@ -2,6 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+.swal2-popup.patient-registration-success {
+    @apply rounded-xl border border-line bg-white p-6 font-sans text-ink shadow-xl;
+}
+
+.patient-registration-success .swal2-title {
+    @apply text-2xl font-semibold tracking-tight;
+}
+
+.patient-registration-success .swal2-html-container {
+    @apply text-sm leading-relaxed text-muted;
+}
+
+.patient-registration-success .swal2-confirm.patient-button {
+    @apply min-w-24 border-transparent bg-brand-pink hover:bg-pink-300;
+}
+
+.patient-registration-success .vital-signs-confirmation-actions {
+    @apply gap-3;
+}
+
+.patient-registration-success .alert-email-summary {
+    @apply text-left;
+}
+
+.alert-email-summary dl > div {
+    @apply min-w-0 rounded-lg bg-blush p-3;
+}
+
+.alert-email-summary dt {
+    @apply text-xs font-medium text-muted;
+}
+
+.alert-email-summary dd {
+    @apply mt-1 break-words text-sm font-medium text-ink;
+}
+
 @layer components {
     .original-entry-dialog {
         @apply flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-line bg-[#f7f8fb] text-ink shadow-2xl;
@@ -234,7 +270,7 @@
     .investigation-metrics > div { @apply min-w-0 rounded-xl bg-[#f7f8fb] p-4; }
     .investigation-metrics > div:first-child { @apply bg-rose-50; }
     .investigation-metrics > div:first-child > dd:first-of-type { @apply text-rose-700; }
-    .alert-investigation .investigation-primary { @apply border-transparent bg-[#a33864] text-xs text-white hover:bg-[#892c52]; }
+    .alert-investigation .investigation-primary { @apply bg-brand-pink text-xs text-ink hover:bg-blush; }
     .investigation-review textarea.patient-input { @apply border-line bg-[#f7f8fb]; }
     .investigation-review label[for="investigation-notes"],
     .investigation-review label[for="review-outcome"] { @apply mb-2 ml-0 block bg-transparent px-0 text-xs font-semibold text-ink; }

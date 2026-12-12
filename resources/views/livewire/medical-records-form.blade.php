@@ -1,7 +1,7 @@
-<div x-data="{ queueOpen: @js(! $queueId), historyOpen: false }"
-     x-on:medical-record-saved.window="historyOpen = false"
+<div x-data="clinicalVisitForm('General Check-up', @js(! $queueId))"
+     x-on:medical-record-saved.window="historyOpen = false; showSuccess('The medical record has been saved and the visit completed.')"
      x-on:queue-updated.window="queueOpen = ! $wire.queueId"
-     x-on:prescription-step-opened.window="$el.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+     x-on:prescription-step-opened.window="$el.scrollIntoView({ behavior: 'smooth', block: 'start' }); showSuccess('General check-up details saved. Review the prescription decision to finish this visit.')"
      class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
     @php
         $currentQueue = $this->currentQueue;
@@ -85,7 +85,7 @@
             @endif
         </section>
 
-        <form aria-label="General Check-up Form" wire:submit="{{ $prescriptionStep ? 'saveMedicalRecord' : 'continueToPrescription' }}" wire:confirm="{{ $prescriptionStep ? 'Save this medical record and complete the visit?' : 'Save general check-up details and continue to prescription?' }}" class="relative">
+        <form aria-label="General Check-up Form" wire:submit="{{ $prescriptionStep ? 'saveMedicalRecord' : 'continueToPrescription' }}" x-on:submit.prevent.capture="confirmSave($event, @js($prescriptionStep ? 'saveMedicalRecord' : 'continueToPrescription'))" class="relative">
             @if (! $prescriptionStep)
             <div class="mb-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
                 <x-latest-vitals :vital="$visitVital" heading-id="consultation-vitals-title" />

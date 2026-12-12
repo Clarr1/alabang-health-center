@@ -7,7 +7,6 @@
         </div>
     </div>
     <x-surveillance-nav active="surveillance.definitions" />
-    <p class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Definitions are configurable clinical rules. A doctor or authorized administrator must approve each version. Category names alone have no symptom mappings and cannot produce alerts. No signal confirms a diagnosis or outbreak.</p>
     @if (session('surveillance-status'))<p role="status" class="patient-card text-sm">{{ session('surveillance-status') }}</p>@endif
     @if ($errors->any() && ! $showForm)<div role="alert" class="rounded-lg bg-red-50 p-4 text-sm text-red-700"><ul class="list-inside list-disc">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <p wire:loading.delay wire:target="edit,newDefinition,toggle,approve" role="status" class="text-xs text-muted">Updating categories...</p>

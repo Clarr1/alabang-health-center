@@ -1,4 +1,4 @@
-<div class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
+<div x-data="vitalSignsForm" x-on:vital-signs-saved="showSuccess()" class="relative mx-auto max-w-[1440px] px-4 py-7 text-ink sm:px-7 lg:px-8 lg:py-8">
     @php($currentQueue = $this->currentQueue)
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-4 top-5 w-[440px] max-w-[70%] rounded-full opacity-[0.035]">
     <div class="relative mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -95,7 +95,7 @@
         @endif
     </section>
 
-    <form wire:submit.prevent="saveVitalSigns" x-ref="vitalSignsForm" wire:confirm="{{ $queueId ? 'Save these vital signs and send this queue visit to its assigned service?' : 'Save these vital signs?' }}" class="relative scroll-mt-5">
+    <form wire:submit.prevent="saveVitalSigns" x-ref="vitalSignsForm" x-on:submit.prevent.capture="confirmSave($event)" class="relative scroll-mt-5">
         <x-form-progress title="Vital signs" />
         <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_260px]">
             <div class="min-w-0 space-y-5">

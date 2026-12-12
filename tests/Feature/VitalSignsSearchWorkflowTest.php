@@ -22,7 +22,9 @@ it('shows search first and clears measurements when returning to search', functi
         ->assertSet('height', '')->assertSet('weight', '')->assertSet('bmi', '')
         ->assertSee('Search Patient')->assertDontSee('id="vital-height"', false)
         ->call('selectSearchPatient', $other->patient_id)->call('saveVitalSigns')->assertHasNoErrors()
-        ->assertSee('Vital signs saved successfully.')->call('saveVitalSigns')->assertHasErrors('patient_id');
+        ->assertSee('Vital signs saved successfully.')->assertDispatched('vital-signs-saved')
+        ->refresh()->assertNotDispatched('vital-signs-saved')
+        ->call('saveVitalSigns')->assertHasErrors('patient_id')->assertNotDispatched('vital-signs-saved');
 
     expect(VitalSign::sole()->patient_id)->toBe($other->patient_id);
 });
@@ -50,7 +52,9 @@ it('reuses the selected search patients queue and records staff attribution once
     Livewire::actingAs($staff)->test(VitalSignsForm::class)
         ->call('selectSearchPatient', $queue->patient_id)->assertSet('queueId', $queue->queue_id)
         ->set('temperature', 99)->call('saveVitalSigns')->assertHasErrors('temperature')
-        ->set('temperature', 36.5)->call('saveVitalSigns')->assertHasNoErrors();
+        ->assertNotDispatched('vital-signs-saved')
+        ->set('temperature', 36.5)->call('saveVitalSigns')->assertHasNoErrors()
+        ->assertDispatched('vital-signs-saved');
 
     expect($queue->fresh()->status)->toBe('Ready for Consultation')
         ->and(Queue::count())->toBe(1)->and(VitalSign::count())->toBe(1)

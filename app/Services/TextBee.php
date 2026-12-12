@@ -78,6 +78,12 @@ class TextBee
     /** @return array{status: string, outcome: string, batch_id?: string} */
     public function send(string $recipient, string $body): array
     {
+        if (config('surveillance.demo')) {
+            if (! app(DemoNotifications::class)->allowsMobile($recipient)) {
+                return ['status' => 'Failed', 'outcome' => 'Demo SMS is restricted to the configured presentation mobile number.'];
+            }
+            $body = '[DEMO] '.$body;
+        }
         $device = $this->checkDevice();
         if ($device['status'] !== 'Ready') {
             return $device;

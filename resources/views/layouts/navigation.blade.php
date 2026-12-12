@@ -133,9 +133,9 @@
                 <span class="sr-only">{{ Auth::user()->email }}</span>
             </span>
         </a>
-        <form method="POST" action="{{ route('logout') }}">
+        <form method="POST" action="{{ route('logout') }}" x-data="logoutConfirmation" x-on:submit.capture="confirmLogout($event)">
             @csrf
-            <button type="submit" aria-label="Log Out" title="Log Out"
+            <button type="submit" aria-label="Log Out" title="Log Out" x-bind:disabled="isConfirming"
                     class="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-xs text-ink transition-colors hover:bg-blush focus:outline-none focus:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400">
                 <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg>
                 <span x-show="!collapsed || !isDesktop">Secure sign out</span>

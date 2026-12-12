@@ -1,4 +1,4 @@
-<div class="relative isolate mx-auto max-w-screen-2xl px-4 py-7 sm:px-7 lg:px-8" wire:poll.30s>
+<div x-data="followUpForm" x-on:follow-up-saved="showSuccess()" class="relative isolate mx-auto max-w-screen-2xl px-4 py-7 sm:px-7 lg:px-8" wire:poll.30s>
     <img src="{{ asset('images/barangay-alabang.png') }}" alt="" aria-hidden="true" class="pointer-events-none absolute right-5 top-6 -z-10 w-[440px] max-w-full opacity-[0.04]">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div><h1 class="text-2xl font-semibold tracking-tight">Follow-up checkups &amp; SMS</h1><p class="mt-2 text-xs text-muted">Schedule the next checkup and confirm the patient's contact before sending a reminder.</p></div>

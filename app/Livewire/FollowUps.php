@@ -170,6 +170,7 @@ class FollowUps extends Component
         $appointment = $workflow->save($this->only(['patient_id', 'medical_record_id', 'date', 'time', 'purpose', 'internal_notes', 'mobile', 'sms_consent', 'responsible_doctor_id']), $this->appointmentId, $this->version);
         $this->edit($appointment->id);
         session()->flash('follow-up-status', 'Appointment saved. Consented notifications are pending the SMS worker.');
+        $this->dispatch('follow-up-saved');
     }
 
     public function transition(int $id, int $version, string $status, FollowUpWorkflow $workflow): void

@@ -12,7 +12,10 @@ class PrescriptionController extends Controller
 {
     public function show(Prescription $prescription): Response
     {
-        return response()->view('prescriptions.show', $this->data($prescription))
+        $data = $this->data($prescription);
+        $data['showSavedNotification'] = (int) session()->pull('saved_prescription_id') === (int) $prescription->id;
+
+        return response()->view('prescriptions.show', $data)
             ->header('Cache-Control', 'private, no-store');
     }
 

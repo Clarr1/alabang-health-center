@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\PatientCardController;
 use App\Http\Controllers\PatientMedicalRecordPdfController;
 use App\Http\Controllers\PrescriptionController;
@@ -33,9 +34,7 @@ use App\Livewire\VitalSignRecords;
 use App\Livewire\VitalSignsForm;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::get('/', [AuthenticatedSessionController::class, 'create'])->middleware('guest')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/prescriptions/{prescription}', [PrescriptionController::class, 'show'])->whereNumber('prescription')->middleware('can:medical-records-view')->name('prescriptions.show');

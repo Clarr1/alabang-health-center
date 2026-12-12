@@ -27,6 +27,35 @@ it('requires a household and relationship before continuing reviewing or directl
     expect(PatientInformation::count())->toBe(0)->and(Household::count())->toBe(0)->and(PatientProfile::count())->toBe(0);
 })->with(['continueRegistration', 'reviewDetails', 'savePatient']);
 
+it('renders the current registration step and preserves details when navigating back', function () {
+    $form = requiredHouseholdRegistration()
+        ->assertSeeHtml('id="patient-first_name"')
+        ->assertDontSee('Household membership')
+        ->assertDontSee('Non-Communicable Diseases (NCD)')
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 2)
+        ->assertDontSeeHtml('id="patient-first_name"')->assertDontSee('Duplicate check')
+        ->assertSee('Household membership')
+        ->call('continueRegistration')->assertHasErrors(['householdMode', 'householdRelationship'])
+        ->assertSet('registrationStep', 2)->assertSee('Household membership')
+        ->assertDontSeeHtml('id="patient-first_name"')
+        ->set('householdMode', 'new')->set('householdRelationship', 'Mother')
+        ->set('householdData', registrationHouseholdData())
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 3)
+        ->assertDontSee('Household membership')->assertDontSee('Non-Communicable Diseases (NCD)')
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 4)
+        ->assertSee('Non-Communicable Diseases (NCD)')
+        ->call('goToRegistrationStep', 1)->assertSeeHtml('id="patient-first_name"')
+        ->assertSet('first_name', 'Maria')->assertSet('householdRelationship', 'Mother')
+        ->assertDontSee('Non-Communicable Diseases (NCD)');
+
+    $form->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 2)
+        ->assertSeeHtml('id="household-relationship"')
+        ->call('continueRegistration')->call('continueRegistration')->call('continueRegistration')
+        ->assertHasNoErrors()->assertSet('registrationStep', 5)->assertSet('showReview', true)
+        ->assertSee('Review patient details')->assertSee('Household Information and Living Conditions')
+        ->assertSee('Non-Communicable Diseases (NCD)');
+});
+
 it('requires each applicable household and living condition field', function (string $field) {
     requiredHouseholdRegistration()->set('householdMode', 'new')->set('householdRelationship', 'Mother')
         ->set('householdData', registrationHouseholdData([$field => '']))

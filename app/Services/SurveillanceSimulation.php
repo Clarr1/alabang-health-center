@@ -40,6 +40,9 @@ class SurveillanceSimulation
                 $result['expected'] = $stats['expected'];
                 $result['outcome'] = $this->statistics->outcome($scenario['observed'], $stats['expected'], min(1.0, $stats['probability'] * $familySize), (float) $settings['alpha'], (float) $settings['watch_alpha'], $minimumCases);
             }
+            if ($settings['settings_reviewed'] && $result['threshold_reached']) {
+                $result['outcome'] = 'Alert';
+            }
             $results[] = $result;
         }
 

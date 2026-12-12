@@ -7,6 +7,12 @@ return [
         'contact' => env('SEW_EMAIL_CONTACT', ''),
     ],
     'demo' => (bool) env('SURVEILLANCE_DEMO', false),
+    'demo_password' => env('SURVEILLANCE_DEMO_PASSWORD'),
+    'demo_notifications' => [
+        'enabled' => (bool) env('SURVEILLANCE_DEMO_NOTIFICATIONS', false),
+        'email' => env('SURVEILLANCE_DEMO_EMAIL', ''),
+        'mobile' => env('SURVEILLANCE_DEMO_MOBILE', ''),
+    ],
     'test_mode' => (bool) env('SURVEILLANCE_TEST_MODE', false),
     /** Initial software-testing minimum; requires local clinical validation. */
     'minimum_case_threshold' => 10,

@@ -8,12 +8,16 @@ class SurveillanceStatistics
 {
     public function outcome(int $observed, float $expected, float $adjustedProbability, float $alpha, float $watchAlpha, int $minimumCases = 1): string
     {
+        if ($observed >= $minimumCases) {
+            return 'Alert';
+        }
+
         if ($observed <= $expected) {
             return 'Normal';
         }
 
         if ($adjustedProbability <= $alpha) {
-            return $observed >= $minimumCases ? 'Alert' : 'Signal';
+            return 'Signal';
         }
 
         return $adjustedProbability <= $watchAlpha ? 'Watch' : 'Normal';

@@ -540,6 +540,7 @@ class MedicalRecordsForm extends Component
         $this->dispatch('medical-record-saved');
         $this->dispatch('queue-updated');
         if ($this->savedPrescriptionId !== null) {
+            session()->flash('saved_prescription_id', $this->savedPrescriptionId);
             $this->redirectRoute('prescriptions.show', ['prescription' => $this->savedPrescriptionId]);
         }
     }

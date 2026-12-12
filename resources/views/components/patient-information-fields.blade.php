@@ -40,7 +40,7 @@
                         <output id="patient-age" for="patient-birthdate" aria-live="polite" class="patient-input block w-full bg-[#e9ebf0]">{{ $this->age === '' ? 'Enter birthdate first' : $this->age }}</output>
                     @else
                         <input id="patient-{{ $field }}" type="{{ $type }}"
-                               @if (in_array($field, ['first_name', 'last_name'], true)) wire:model.live.debounce.400ms="{{ $field }}"
+                               @if ($editing && in_array($field, ['first_name', 'last_name'], true)) wire:model.live.debounce.400ms="{{ $field }}"
                                @elseif ($field === 'birthdate') wire:model.live="birthdate"
                                @else wire:model="{{ $field }}" @endif
                                @if ($type === 'text') maxlength="255" @endif

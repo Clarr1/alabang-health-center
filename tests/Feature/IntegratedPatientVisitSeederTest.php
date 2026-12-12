@@ -261,7 +261,7 @@ it('classifies the intended presentations only after explicit test approval and 
             ->and(array_intersect($result->cases()->pluck('medical_record_id')->all(), $records->slice(20)->modelKeys()))->toBe([])
             ->and($result->outcome)->toBe('Insufficient Data');
     }
-    Livewire::test(SyndromicSurveillance::class)->assertSee('SEW TEST MODE')
+    Livewire::test(SyndromicSurveillance::class)->assertDontSee('SEW TEST MODE')
         ->assertViewHas('latest', fn ($latest): bool => $latest->getKey() === $testRun->getKey())
         ->assertViewHas('results', fn ($results): bool => $results->count() === 10 && $results->every(fn ($result): bool => $result->observed >= 2));
     expect(DB::table('surveillance_alerts')->count())->toBe(0);

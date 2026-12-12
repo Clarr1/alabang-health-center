@@ -7,7 +7,6 @@
     <x-surveillance-nav active="surveillance.settings" />
     @if (session('surveillance-status'))<p role="status" class="patient-card text-sm">{{ session('surveillance-status') }}</p>@endif
     @if ($errors->any())<div role="alert" class="rounded-lg bg-red-50 p-4 text-sm text-red-700"><ul class="list-inside list-disc">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-    <p class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Development settings: the initial minimum of {{ config('surveillance.minimum_case_threshold') }} cases is for software testing and is not a medically approved threshold. Local clinical validation is required.</p>
     <form wire:submit="saveFrequency" class="patient-card space-y-4">
         <h2 class="text-lg font-semibold">Automatic detection interval</h2>
         <p class="text-sm text-muted">The scheduler checks every minute and recalculates the rolling 48-hour window at this interval, including when no new general check-ups are recorded.</p>
@@ -31,7 +30,7 @@
                 <summary class="text-sm font-semibold">Category and monitoring threshold</summary>
                 <div class="mt-4 space-y-4">
                     <div><label for="threshold-category" class="patient-label">Syndrome / disease category</label><select id="threshold-category" wire:model.live="categoryId" class="patient-input w-full" required><option value="">Select a category</option>@foreach ($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select><x-input-error :messages="$errors->get('categoryId')" class="mt-1" /></div>
-                    <div><label for="minimum-cases" class="patient-label">Minimum qualifying cases</label><input id="minimum-cases" type="number" min="1" max="10000" step="1" wire:model="minimumCases" class="patient-input w-full" required aria-describedby="threshold-help"><p id="threshold-help" class="mt-2 text-sm text-muted">Enter 1 to 10,000 cases. Reaching this minimum starts the threshold-based statistical check. It does not confirm an outbreak.</p><x-input-error :messages="$errors->get('minimumCases')" class="mt-1" /></div>
+                    <div><label for="minimum-cases" class="patient-label">Minimum qualifying cases</label><input id="minimum-cases" type="number" min="1" max="10000" step="1" wire:model="minimumCases" class="patient-input w-full" required aria-describedby="threshold-help"><p id="threshold-help" class="mt-2 text-sm text-muted">Enter 1 to 10,000 cases. Reaching this minimum automatically triggers an alert. It does not confirm an outbreak.</p><x-input-error :messages="$errors->get('minimumCases')" class="mt-1" /></div>
                     <p class="text-sm"><span class="font-semibold">Monitoring period:</span> Rolling 48 hours (fixed)</p>
                     <label class="flex items-start gap-2 text-sm"><input type="checkbox" wire:model="isActive" class="mt-1 rounded"><span>Enable monitoring for this category. An approved syndrome definition is also required.</span></label>
                 </div>
@@ -41,8 +40,8 @@
         </form>
         <section class="patient-card space-y-4">
             <h2 class="text-lg font-semibold">How detection works</h2>
-            <p class="text-sm text-muted">The system counts qualifying illness episodes in completed, eligible general check-ups. When the minimum is reached, it compares those cases with reliable historical records.</p>
-            <p class="text-sm text-muted">A significant unusual increase below the minimum can still produce a separate signal for review. Missing or unreliable history is reported as insufficient data.</p>
+            <p class="text-sm text-muted">The system counts qualifying illness episodes in completed, eligible general check-ups. Reaching the configured minimum within the rolling 48-hour period automatically triggers an alert, even without historical records.</p>
+            <p class="text-sm text-muted">A significant unusual increase below the minimum can still produce a separate signal for review. Below the minimum, missing or unreliable history is reported as insufficient data.</p>
             <p class="text-sm text-muted">Historical comparisons, statistical calculations, and duplicate prevention are managed automatically. Changing a minimum affects subsequent checks; saved alert results and reviews retain their original values.</p>
             <p class="border-t border-line pt-4 text-xs text-muted">Barangay Alabang only. Authorized healthcare personnel can email a saved alert from its investigation details.</p>
         </section>

@@ -7,6 +7,8 @@ use App\Models\PatientInformation;
 use App\Models\Queue;
 use App\Models\User;
 use App\Models\VitalSign;
+use App\Services\QueueWorkflow;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Vite;
@@ -19,6 +21,8 @@ it('displays general check-up while assigning and filtering with the original se
         ->call('selectPatient', $patient->patient_id)
         ->set('selectedService', Queue::CONSULTATION_SERVICE)
         ->call('addPatient')->assertHasNoErrors()->assertSee('Service: General Check-up.')
+        ->assertDispatched('patient-added-to-queue', queueNumber: '001', service: 'General Check-up')
+        ->refresh()->assertNotDispatched('patient-added-to-queue')
         ->set('service', Queue::CONSULTATION_SERVICE)
         ->assertSee('General Check-up');
 
@@ -88,7 +92,8 @@ it('clears a selected patient without adding or removing a queue visit', functio
         ->assertSee('Remove selected patient')
         ->call('clearPatient')->assertSet('selectedPatientId', null)->assertSet('patientSearch', '')
         ->assertDontSee('Remove selected patient')->assertSee('No patient selected')
-        ->call('addPatient')->assertHasErrors('selectedPatientId');
+        ->call('addPatient')->assertHasErrors('selectedPatientId')
+        ->assertNotDispatched('patient-added-to-queue');
     expect(Queue::count())->toBe(0);
     $component->call('selectPatient', $patient->patient_id)->assertHasNoErrors()->assertSet('selectedPatientId', $patient->patient_id);
     Livewire::actingAs(User::factory()->create(['role' => 'Doctor']));
@@ -189,10 +194,26 @@ it('shows staff actions and rejects manually submitted doctor actions', function
     Livewire::actingAs($staff)->test(QueueManagement::class)
         ->assertSee('Call Patient')->assertDontSee('Start General Check-up')
         ->call('changeStatus', $queue->queue_id, 'Waiting', 'Called')->assertHasNoErrors()
-        ->call('changeStatus', $queue->queue_id, 'Waiting', 'Called')->assertHasErrors('queue');
+        ->assertDispatched('queue-patient-called', queueNumber: $queue->formattedQueueNumber(), service: 'General Check-up')
+        ->refresh()->assertNotDispatched('queue-patient-called')
+        ->call('changeStatus', $queue->queue_id, 'Waiting', 'Called')->assertHasErrors('queue')
+        ->assertNotDispatched('queue-patient-called');
     Livewire::actingAs($staff)->test(QueueManagement::class)
         ->call('changeStatus', $queue->queue_id, 'Called', 'In Consultation')->assertForbidden();
     expect($queue->fresh()->status)->toBe('Called');
+});
+
+it('does not announce a called patient when the queue update fails', function () {
+    $queue = Queue::factory()->create();
+    $this->partialMock(QueueWorkflow::class, function ($mock): void {
+        $mock->shouldReceive('transition')->once()->andThrow(new QueryException('sqlite', 'update queues', [], new RuntimeException('Simulated queue update failure')));
+    });
+
+    Livewire::actingAs(User::factory()->create())->test(QueueManagement::class)
+        ->call('changeStatus', $queue->queue_id, 'Waiting', 'Called')->assertHasErrors('queue')
+        ->assertNotDispatched('queue-patient-called');
+
+    expect($queue->fresh()->status)->toBe('Waiting');
 });
 
 it('denies doctors queue management while retaining the consultation workflow', function () {

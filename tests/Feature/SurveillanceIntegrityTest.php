@@ -215,3 +215,70 @@ it('preserves classifications referenced only by historical baseline evidence af
     expect(app(SyndromeClassifier::class)->classify($record->fresh()))->toBeEmpty()
         ->and($classification->fresh()->getRawOriginal())->toBe($before);
 });
+
+it('counts identical approved rule versions without rewriting saved classifications or results', function () {
+    $record = integrityRecord();
+    app(SurveillanceEligibility::class)->review($record, 'Clinical', 'Alabang', 'Independent encounter source and residency evidence reviewed.');
+    $originalRun = app(SurveillanceEngine::class)->run('console');
+    $classification = SurveillanceClassification::sole();
+    $classificationBefore = $classification->getRawOriginal();
+    $resultBefore = $originalRun->results()->sole()->getRawOriginal();
+    $newRule = app(SurveillanceAdministration::class)->saveDefinition([
+        'name' => 'Integrity regression', 'description' => null, 'is_active' => true,
+        'symptom_ids' => $this->integrityRule->symptoms->modelKeys(), 'minimum_matches' => 1,
+        'applies_from' => now('Asia/Manila')->subWeeks(16)->toDateString(),
+        'rationale' => 'Identical mapping with an earlier effective date for reviewed historical comparison.',
+    ], $this->integrityRule->syndrome_category_id);
+    app(SurveillanceAdministration::class)->approve($newRule->id);
+    $result = app(SurveillanceEngine::class)->run('console')->results()->sole();
+    expect($result->observed)->toBe(1)->and($result->calculation['current_coverage'])->toEqual(1)
+        ->and($result->syndrome_rule_version_id)->toBe($newRule->id)
+        ->and($result->calculation['compatible_rule_version_ids'])->toEqualCanonicalizing([$this->integrityRule->id, $newRule->id])
+        ->and($result->cases()->sole()->getKey())->toBe($classification->getKey())
+        ->and($classification->fresh()->getRawOriginal())->toBe($classificationBefore)
+        ->and($originalRun->results()->sole()->getRawOriginal())->toBe($resultBefore)
+        ->and($result->calculation['classification_evidence'][$classification->getKey()]['syndrome_rule_version_id'])->toBe($this->integrityRule->id);
+});
+
+it('does not combine versions with changed minimum matches or saved symptom labels', function (string $change) {
+    $administration = app(SurveillanceAdministration::class);
+    $symptomIds = Symptom::whereIn('name', ['Fever', 'Cough'])->pluck('id')->all();
+    $data = [
+        'name' => 'Integrity regression', 'description' => null, 'is_active' => true,
+        'symptom_ids' => $symptomIds, 'minimum_matches' => 1,
+        'applies_from' => now('Asia/Manila')->subWeeks(14)->toDateString(),
+        'rationale' => 'Rule equivalence regression using two structured symptoms.',
+    ];
+    $oldRule = $administration->saveDefinition($data, $this->integrityRule->syndrome_category_id);
+    $administration->approve($oldRule->id);
+    $record = integrityRecord();
+    app(SurveillanceEligibility::class)->review($record, 'Clinical', 'Alabang', 'Independent encounter source and residency evidence reviewed.');
+    app(SurveillanceEngine::class)->run('console');
+    $classification = SurveillanceClassification::sole();
+    $before = $classification->getRawOriginal();
+    $newRule = $administration->saveDefinition(array_replace($data, ['minimum_matches' => $change === 'minimum' ? 2 : 1]), $this->integrityRule->syndrome_category_id);
+    if ($change === 'label') {
+        $newRule->symptoms()->updateExistingPivot($symptomIds[0], ['symptom_name' => 'Changed symptom interpretation']);
+    }
+    $administration->approve($newRule->id);
+    $result = app(SurveillanceEngine::class)->run('console')->results()->sole();
+    expect($result->observed)->toBe(0)->and($result->calculation['current_coverage'])->toEqual(0)
+        ->and($result->calculation['compatible_rule_version_ids'])->toBe([$newRule->id])
+        ->and($classification->fresh()->getRawOriginal())->toBe($before);
+})->with(['minimum', 'label']);
+
+it('honors the selected effective date even when an older mapping is identical', function () {
+    $record = integrityRecord([
+        'encounter_at' => now()->subDay(), 'consultation_date' => now('Asia/Manila')->subDay()->toDateString(),
+    ]);
+    app(SurveillanceEligibility::class)->review($record, 'Clinical', 'Alabang', 'Independent encounter source and residency evidence reviewed.');
+    app(SurveillanceEngine::class)->run('console');
+    $newRule = app(SurveillanceAdministration::class)->saveDefinition([
+        'name' => 'Integrity regression', 'description' => null, 'is_active' => true,
+        'symptom_ids' => $this->integrityRule->symptoms->modelKeys(), 'minimum_matches' => 1,
+        'applies_from' => now('Asia/Manila')->toDateString(), 'rationale' => 'Identical mapping with later applicability must exclude older encounters.',
+    ], $this->integrityRule->syndrome_category_id);
+    app(SurveillanceAdministration::class)->approve($newRule->id);
+    $result = app(SurveillanceEngine::class)->run('console')->results()->sole();
+    expect($result->observed)->toBe(0)->and($result->calculation['current_coverage'])->toEqual(0);
+});

@@ -69,7 +69,9 @@ it('saves medications with the authenticated doctor and visit and preserves the 
         ->and($prescription->medicalRecord->patient_id)->toBe($queue->patient_id)
         ->and($prescription->medications)->toHaveCount($count)->and($prescription->medications->first()->instructions)->toBe(enteredMedication()['instructions']);
     $doctor->update(['name' => 'Changed account name']);
-    $preview = $this->actingAs($doctor)->get(route('prescriptions.show', $prescription))->assertOk()->assertSee('Maria Elena Santos')->assertSee('Print Prescription');
+    $preview = $this->actingAs($doctor)->get(route('prescriptions.show', $prescription))->assertOk()->assertSee('Maria Elena Santos')->assertSee('Print Prescription')
+        ->assertSee('data-prescription-saved', false);
+    $this->get(route('prescriptions.show', $prescription))->assertOk()->assertDontSee('data-prescription-saved', false);
     $pdf = $this->get(route('prescriptions.pdf', $prescription))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect($pdf->getContent())->toStartWith('%PDF');
     $exportedFields = app(PatientMedicalRecordPdf::class)->consultationFields($prescription->medicalRecord);
@@ -124,6 +126,7 @@ it('rolls back the visit prescription medications and queue completion on failur
             ->assertSet('medications.0.name', 'Test medication')->assertSet('savedPrescriptionId', null);
         expect(Prescription::count())->toBe(0)->and(PrescriptionMedication::count())->toBe(0)->and(MedicalRecord::count())->toBe(0)
             ->and($queue->fresh()->status)->toBe('In Consultation');
+        expect(session()->has('saved_prescription_id'))->toBeFalse();
     } finally {
         DB::statement('DROP TRIGGER fail_prescription_medication');
     }

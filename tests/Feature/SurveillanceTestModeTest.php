@@ -12,6 +12,7 @@ use App\Services\SurveillanceEmail;
 use App\Services\SurveillanceEngine;
 use Carbon\CarbonImmutable;
 use Database\Factories\MedicalRecordFactory;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
@@ -45,7 +46,7 @@ function testModeEncounter(array $attributes = []): MedicalRecord
     return $record->fresh();
 }
 
-it('counts two new SEW Dengue-like encounters and labels their saved run and dashboard as test data', function () {
+it('counts two new SEW Dengue-like encounters and labels their saved run as test data without a dashboard banner', function () {
     $first = testModeEncounter();
     $second = testModeEncounter();
     $run = app(SurveillanceEngine::class)->run('console');
@@ -54,7 +55,7 @@ it('counts two new SEW Dengue-like encounters and labels their saved run and das
         ->and($run->settings['test_mode'])->toBeTrue()->and($result->observed)->toBe(2)
         ->and($result->calculation['eligibility_policy'])->toBe('synthetic-test-v1')
         ->and($result->cases()->pluck('medical_record_id')->sort()->values()->all())->toBe([$first->getKey(), $second->getKey()]);
-    Livewire::test(SyndromicSurveillance::class)->assertSee('SEW TEST MODE')
+    Livewire::test(SyndromicSurveillance::class)->assertDontSee('SEW TEST MODE')
         ->assertViewHas('results', fn ($results): bool => $results->sole()->observed === 2);
     Http::assertNothingSent();
 });
@@ -75,6 +76,51 @@ it('still requires matching structured symptoms and counts repeat visits in one 
     $missingSymptoms->symptoms()->detach();
     expect(app(SurveillanceEngine::class)->run('console')->results()->sole()->observed)->toBe(1);
 });
+
+it('counts a new diarrhea consultation in an isolated demo without a seeded record marker', function () {
+    config(['surveillance.demo' => true]);
+    $administration = app(SurveillanceAdministration::class);
+    $symptom = Symptom::where('name', 'Diarrhea')->sole();
+    $rule = $administration->saveDefinition([
+        'name' => 'SIMULATED Gastrointestinal', 'description' => 'Fictional regression definition', 'is_active' => true,
+        'symptom_ids' => [$symptom->id], 'minimum_matches' => 1,
+        'applies_from' => now('Asia/Manila')->subWeeks(14)->toDateString(),
+        'rationale' => 'Isolated demo diarrhea consultation regression definition.',
+    ]);
+    $administration->approve($rule->id);
+    $seeded = testModeEncounter(['consultation_notes' => 'FICTIONAL TEST RECORD. SEW TEST.']);
+    $added = testModeEncounter(['diagnosis' => 'Acute gastroenteritis', 'consultation_notes' => null]);
+    foreach ([$seeded, $added] as $record) {
+        $record->symptoms()->sync([$symptom->id => ['symptom_name' => $symptom->name]]);
+    }
+    $connection = DB::connection();
+    $originalDatabase = $connection->getDatabaseName();
+    $connection->setDatabaseName('ahc_surveillance_demo_regression');
+    try {
+        $run = app(SurveillanceEngine::class)->run('console');
+        expect($run->status)->toBe('Completed')
+            ->and($run->results()->where('syndrome_category_id', $rule->syndrome_category_id)->sole()->observed)->toBe(2);
+        config(['surveillance.test_mode' => false]);
+        expect(app(SurveillanceEligibility::class)->decision($added)['reason'])->toBe('explicit_synthetic_source');
+        expect(fn () => app(SurveillanceEligibility::class)->review($added, 'Clinical', 'Alabang', 'Demo consultations must remain synthetic when test mode is disabled.'))
+            ->toThrow(ValidationException::class);
+    } finally {
+        $connection->setDatabaseName($originalDatabase);
+    }
+});
+
+it('requires an isolated database and demo flag before treating unmarked consultations as synthetic', function (bool $demo, string $database) {
+    config(['surveillance.demo' => $demo]);
+    $record = testModeEncounter(['diagnosis' => 'Acute gastroenteritis', 'consultation_notes' => null]);
+    $connection = DB::connection();
+    $originalDatabase = $connection->getDatabaseName();
+    $connection->setDatabaseName($database);
+    try {
+        expect(app(SurveillanceEligibility::class)->decision($record)['eligible'])->toBeFalse();
+    } finally {
+        $connection->setDatabaseName($originalDatabase);
+    }
+})->with([[true, 'alabang-health-center'], [false, 'ahc_surveillance_demo_regression']]);
 
 it('keeps clinical counts and trends separate when test mode is turned off', function () {
     testModeEncounter();

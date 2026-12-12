@@ -27,6 +27,7 @@ it('selects scanned patients and assigns only after staff choose a service and c
         ->assertSee($patient->household->family_number)->assertSee($patient->first_name)->assertSee('Choose a service');
     expect(Queue::count())->toBe(0)->and(DB::table('queue_days')->count())->toBe(0);
     $component->set('selectedService', $service)->call('addPatient')->assertHasNoErrors()
+        ->assertDispatched('patient-added-to-queue', queueNumber: '001', service: Queue::serviceLabel($service))
         ->assertSee('Assigned queue number: 001');
     $queue = $patient->queues()->sole();
     expect($component->get('queues')->modelKeys())->toContain($queue->queue_id);
@@ -57,7 +58,8 @@ it('reports the existing active visit on repeated scans even for a different sel
         $this->get($component->effects['redirect'])->assertOk()
             ->assertSee('Patient Already Queued')->assertSee('Queue number: 001')->assertSee('Assigned service: Vaccine')
             ->assertSee('Called for Vital Signs');
-        $component->set('selectedService', 'Pre-Natal')->call('addPatient')->assertHasErrors('queue');
+        $component->set('selectedService', 'Pre-Natal')->call('addPatient')->assertHasErrors('queue')
+            ->assertNotDispatched('patient-added-to-queue');
     }
     expect(Queue::count())->toBe(1)->and(DB::table('queue_days')->value('last_number'))->toBe(1);
 });
@@ -130,10 +132,12 @@ it('reports an assignment failure without saving a visit and permits a later ret
     });
     $component = Livewire::actingAs(User::factory()->create())->test(QueueManagement::class)
         ->call('scanQr', $payload)->assertHasNoErrors()->assertRedirect()
-        ->set('selectedService', 'Vaccine')->call('addPatient')->assertHasErrors('queue')->assertSet('scanState', 'Assignment Failed');
+        ->set('selectedService', 'Vaccine')->call('addPatient')->assertHasErrors('queue')->assertSet('scanState', 'Assignment Failed')
+        ->assertNotDispatched('patient-added-to-queue');
     expect(Queue::count())->toBe(0);
     app()->forgetInstance(QueueWorkflow::class);
-    $component->call('addPatient')->assertHasNoErrors()->assertSet('scanState', 'Successfully Assigned');
+    $component->call('addPatient')->assertHasNoErrors()->assertSet('scanState', 'Successfully Assigned')
+        ->assertDispatched('patient-added-to-queue', queueNumber: '001', service: 'Vaccine');
     expect(Queue::sole()->queue_number)->toBe(1);
 });
 

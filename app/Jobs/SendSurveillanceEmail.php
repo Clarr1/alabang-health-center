@@ -36,7 +36,7 @@ class SendSurveillanceEmail implements ShouldQueue
                 return null;
             }
             $error = $service->configurationError();
-            if ($notification['recipient'] !== config('surveillance.email.recipient') || $notification['from_address'] !== config('mail.from.address')) {
+            if ($notification['recipient'] !== $service->recipient($alert) || $notification['from_address'] !== config('mail.from.address')) {
                 $error = 'Email configuration changed. Confirm a new notification with the current configuration.';
             }
             $history[$this->token]['status'] = $error ? 'Failed' : 'Processing';

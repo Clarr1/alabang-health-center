@@ -11,6 +11,7 @@ use App\Models\PatientProfile;
 use App\Models\PatientProfileAudit;
 use App\Models\User;
 use App\Services\PatientRegistration;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -74,7 +75,8 @@ it('registers an individual with optional information and a generated family num
 it('shares households while retaining distinct patient identifiers and medical relationships', function () {
     $household = Household::factory()->create(registrationHouseholdData());
     $first = PatientInformation::factory()->create(['household_id' => $household->id]);
-    newRegistrationForProfile()->set('householdMode', 'existing')->set('householdSearch', $household->family_number)->assertSee($household->label)
+    newRegistrationForProfile()->call('continueRegistration')
+        ->set('householdMode', 'existing')->set('householdSearch', $household->family_number)->assertSee($household->label)
         ->call('selectHousehold', $household->id)->set('householdRelationship', 'Child')
         ->call('savePatient')->assertHasNoErrors();
     $second = PatientInformation::latest('patient_id')->first();
@@ -133,10 +135,12 @@ it('keeps optional unknown answers nullable and discards inapplicable details', 
 
 it('shows conditional fields from the same schema used for validation', function () {
     newRegistrationForProfile(User::factory()->create(['role' => 'Admin']))
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 2)
         ->assertDontSee('id="profile-four_ps_number"', false)->assertDontSee('id="profile-pwd_number"', false)
         ->assertDontSee('id="profile-packs_per_year"', false)->assertDontSee('id="profile-lmp"', false)
         ->set('profile.four_ps', 'Yes')->assertSee('id="profile-four_ps_number"', false)
         ->set('profile.pwd', 'Yes')->assertSee('id="profile-pwd_number"', false)
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 3)
         ->set('profile.smoking', 'Yes')->assertSee('id="profile-packs_per_year"', false)
         ->set('profile.reproductive_applicable', 'Yes')->set('profile.pregnant', 'Yes')->assertSee('id="profile-lmp"', false)
         ->set('profile.pregnant', 'No')->assertDontSee('id="profile-lmp"', false);
@@ -145,6 +149,7 @@ it('shows conditional fields from the same schema used for validation', function
 it('shows child and adolescent sections for the selected category', function () {
     $form = newRegistrationForProfile(User::factory()->create(['role' => 'Admin']))
         ->set('birthdate', now('Asia/Manila')->subYears(3)->toDateString())
+        ->call('continueRegistration')->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 3)
         ->assertSee('id="profile-vaccination_status"', false)->assertDontSee('id="profile-smoking"', false)
         ->assertDontSee('id="profile-headss_home"', false);
     $form->set('birthdate', now('Asia/Manila')->subYears(15)->toDateString())
@@ -158,6 +163,10 @@ it('limits reproductive health fields to adolescent and adult categories when bi
     $form = $patient === null
         ? newRegistrationForProfile($staff)
         : Livewire::actingAs($staff)->test(EditPatient::class, ['patient' => $patient]);
+
+    if ($patient === null) {
+        $form->call('continueRegistration')->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 3);
+    }
 
     $form->assertSee('Women of Reproductive Age')->assertSee('id="profile-reproductive_applicable"', false)
         ->set('birthdate', now('Asia/Manila')->subYears(9)->toDateString())
@@ -284,9 +293,28 @@ it('rolls back all registration tables when a later operation fails', function (
     newRegistrationForProfile()->set('birthdate', now('Asia/Manila')->subYears(9)->toDateString())
         ->set('householdMode', 'new')->set('householdData', registrationHouseholdData(['label' => 'Family', 'address' => 'Address']))
         ->set('selectedConditions', ['Asthma'])->set('newDoses', [documentedDose(['supersedes_id' => $otherDose->id])])
-        ->call('savePatient')->assertHasErrors('newDoses');
+        ->call('savePatient')->assertHasErrors('newDoses')
+        ->assertNotDispatched('patient-information-saved');
     expect(PatientInformation::count())->toBe(1)->and(Household::count())->toBe(0)
         ->and(PatientProfile::count())->toBe(0)->and(PatientCondition::count())->toBe(0)->and(PatientProfileAudit::count())->toBe(0);
+});
+
+it('does not announce registration success when the database transaction fails', function () {
+    $registration = $this->partialMock(PatientRegistration::class);
+    $registration->shouldReceive('save')->once()->andThrow(
+        new QueryException('sqlite', 'insert', [], new RuntimeException('Simulated registration failure'))
+    );
+
+    newRegistrationForProfile()->call('savePatient')
+        ->assertHasErrors('queue')
+        ->assertSet('registeredPatientId', null)
+        ->assertSet('patient', null)
+        ->assertSet('first_name', 'Maria')
+        ->assertNotDispatched('patient-information-saved');
+
+    expect(PatientInformation::count())->toBe(0)->and(Household::count())->toBe(0)
+        ->and(PatientProfile::count())->toBe(0);
+    expect(session()->has('success'))->toBeFalse();
 });
 
 it('rejects stale profile and household edits instead of overwriting newer changes', function () {

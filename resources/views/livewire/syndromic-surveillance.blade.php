@@ -1,10 +1,4 @@
 <div @class(['mx-auto max-w-screen-2xl space-y-6 px-4 py-7 sm:px-7 lg:px-8', 'surveillance-overview' => $section === 'overview']) wire:poll.60s x-on:surveillance-alert-opened.window="$nextTick(() => document.getElementById('alert-investigation')?.focus())">
-    @if ($isTestMode)
-        <div role="status" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><strong>SEW TEST MODE</strong><p class="mt-1">Counts and trends include only explicitly marked test encounters with Alabang residence. Clinical encounters are excluded. Test alerts cannot be emailed to the City Health Office.</p></div>
-    @endif
-    @if ($section === 'investigation' && ($selected?->result?->run?->settings['test_mode'] ?? false))
-        <p class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">TEST DATA: This investigation belongs to a saved test-mode detection.</p>
-    @endif
     @unless ($section === 'investigation')
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div><p class="text-xs font-semibold uppercase tracking-wide text-muted">Syndromic Surveillance</p><h1 class="mt-2 text-2xl font-semibold">{{ match ($section) { 'alerts' => 'Surveillance Alerts', 'history' => 'Surveillance History', default => 'Overview' } }}</h1><p class="mt-2 text-sm text-muted">Barangay Alabang, Muntinlupa City · All displayed times Asia/Manila</p></div>
@@ -14,9 +8,7 @@
     </div>
     <x-surveillance-nav :active="match ($section) { 'alerts' => 'surveillance.alerts', 'history' => 'surveillance.history', default => 'surveillance.index' }" />
     @if ($section === 'overview')
-        <p class="flex items-start gap-2 text-xs leading-relaxed text-muted"><span class="shrink-0 rounded bg-white px-2 py-0.5 font-semibold">Development</span><span>Unusual patterns require healthcare review. Signals do not confirm a disease or outbreak. Alerts remain internal.</span></p>
-    @else
-        <p class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Development surveillance · Signals identify unusual syndrome patterns requiring healthcare personnel review. They do not confirm a disease or an outbreak. Alerts remain inside this application.</p>
+        <p class="text-xs leading-relaxed text-muted">Unusual patterns require healthcare review. Signals do not confirm a disease or outbreak. Alerts remain internal.</p>
     @endif
     @if (session('surveillance-status'))<p role="status" class="patient-card text-sm">{{ session('surveillance-status') }}</p>@endif
     @if ($hasPendingConsultations)
@@ -48,22 +40,19 @@
     </section>
     @endif
     @if ($section === 'overview')
-        <section class="patient-card space-y-3" aria-label="Detection freshness">
-            <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-sm font-semibold">Detection freshness</h2><span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800">{{ $detectionStatus }}</span></div>
-            <dl class="grid gap-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                <div><dt class="text-muted">Last successful detection</dt><dd class="mt-1">{{ $successfulDetection?->finished_at?->setTimezone('Asia/Manila')->format('d M Y, H:i') ?? 'No successful detection yet' }} @if ($successfulDetection)PHT @endif</dd></div>
-                <div><dt class="text-muted">Current saved monitoring window</dt><dd class="mt-1">@if ($successfulDetection){{ $successfulDetection->window_start->setTimezone('Asia/Manila')->format('d M Y, H:i') }} to {{ $successfulDetection->window_end->setTimezone('Asia/Manila')->format('d M Y, H:i') }} PHT @else Not available @endif</dd></div>
-                <div><dt class="text-muted">Configured detection interval</dt><dd class="mt-1">Every {{ $detectionFrequency }} minutes</dd></div>
-                <div><dt class="text-muted">Next expected detection</dt><dd class="mt-1">{{ $nextDetection?->setTimezone('Asia/Manila')->format('d M Y, H:i') ?? 'At the next scheduler check' }} @if ($nextDetection)PHT @endif</dd></div>
-            </dl>
-            <p class="text-xs text-muted">This page refreshes saved information every minute. Recalculation runs independently through Laravel Scheduler. Expected times assume the scheduler is active.</p>
-            @if ($isDetectionOverdue)<p role="alert" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Surveillance detection is overdue. Displayed counts may be stale. Check the scheduler and detection history.</p>@endif
-        </section>
         @include('livewire.syndromic-surveillance-overview')
     @endif
     @if ($section === 'history')
     <section class="patient-card space-y-4" aria-label="Saved surveillance observations">
         <div><h2 class="text-lg font-semibold">Saved observations</h2><p class="mt-2 text-sm text-muted">Every saved result is available here, including unchanged observations. Newest monitoring windows appear first. Historical replays were calculated later for an earlier window; they are not observations recorded at that time. Unavailable expected values remain unavailable.</p></div>
+        <form wire:submit="searchObservations" class="flex flex-wrap items-end gap-3">
+            <div class="w-full sm:max-w-sm">
+                <label for="observation-search" class="patient-label">Search observations</label>
+                <input id="observation-search" type="search" wire:model.live.debounce.300ms="observationSearch" maxlength="255" placeholder="Search by syndrome name..." class="patient-input w-full text-xs">
+                @error('observationSearch')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <button type="submit" wire:loading.attr="disabled" wire:target="searchObservations" class="patient-button bg-brand-blue text-xs">Search</button>
+        </form>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
                 <thead class="bg-blush"><tr><th class="p-3">Window (PHT)</th><th class="p-3">Syndrome</th><th class="p-3">Observed</th><th class="p-3">Expected</th><th class="p-3">Outcome</th><th class="p-3">Observation type / source</th><th class="p-3">Recorded at (PHT)</th></tr></thead>
@@ -84,7 +73,7 @@
                 </tbody>
             </table>
         </div>
-        {{ $observations->links() }}
+        {{ $observations->links('livewire.partials.surveillance-pagination') }}
     </section>
     <section class="patient-card space-y-4">
         <h2 class="text-lg font-semibold">Current and expected case trends</h2><p class="text-sm text-muted">Blue: current cases · Dashed gray: expected cases · Pink: alert · Amber: watch or below-minimum signal. Each point is a saved change; consecutive unchanged results are omitted. Points are spaced by changes, not elapsed time. Charts show up to 120 saved changes across the selected syndromes. All observations, including unchanged results, remain in Saved observations above. Rolling windows overlap; counts should not be added together.</p>
@@ -181,20 +170,18 @@
             </form>
             <div class="patient-card"><h3 class="font-semibold">Alert action history</h3><p class="mt-2 text-xs text-muted">{{ $selected->created_at->setTimezone('Asia/Manila')->format('d M Y H:i') }} · Internal alert generated automatically · New</p>@foreach ($selected->reviews->sortByDesc('id') as $review)<article class="mt-3 rounded-lg bg-blush p-3 text-xs"><p class="font-semibold">{{ $review->from_status }} ? {{ $review->to_status }} · {{ $review->user->name }} · {{ $review->created_at->setTimezone('Asia/Manila')->format('d M Y H:i') }}</p><p class="mt-2 whitespace-pre-line">{{ $review->notes }}</p>@if ($review->outcome)<p class="mt-2 whitespace-pre-line">Assessment: {{ $review->outcome }}</p>@endif</article>@endforeach</div>
             @can('surveillance-notify')
-            <section class="patient-card space-y-4" aria-label="City Health Office email notification" wire:poll.10s>
-                <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#a33864]">Outbound notification</p><h3 class="text-lg font-semibold">City Health Office email notification</h3></div><button type="button" wire:click="prepareEmail" wire:loading.attr="disabled" @disabled($selected->result->run->settings['test_mode'] ?? false) class="patient-button investigation-primary">Send Alert</button></div>
-                <p class="text-sm text-muted">{{ ($selected->result->run->settings['test_mode'] ?? false) ? 'Email is disabled for this saved test-mode alert.' : 'Only this saved alert will be emailed. Accepted means Resend accepted the request; delivery remains unconfirmed until verified with the provider.' }}</p>
+            <section class="patient-card space-y-4" aria-label="Email Notification" wire:poll.10s>
+                <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[#a33864]">Outbound notification</p><h3 class="text-lg font-semibold">Email Notification</h3></div><button type="button" wire:click="prepareEmail" wire:loading.attr="disabled" @disabled(($selected->result->run->settings['test_mode'] ?? false) && ! $demoNotificationsEnabled) class="patient-button investigation-primary">Send Alert</button></div>
+                <p class="text-sm text-muted">{{ ($selected->result->run->settings['test_mode'] ?? false) ? ($demoNotificationsEnabled ? 'DEMO email is sent only to the configured presentation address.' : 'Email is disabled for this saved test-mode alert.') : 'Only this saved alert will be emailed. Accepted means Resend accepted the request; delivery remains unconfirmed until verified with the provider.' }}</p>
                 @if ($emailConfirmation)
-                <div wire:key="email-confirmation-{{ $emailConfirmation['token'] }}">
-                <x-modal name="sew-email-confirmation" :show="true" focusable>
-                <div role="dialog" aria-modal="true" aria-labelledby="sew-email-confirmation" class="bg-white p-6 space-y-4">
-                    <h4 id="sew-email-confirmation" class="font-semibold">Send this SEW alert to the City Health Office?</h4>
+                <div wire:key="email-confirmation-{{ $emailConfirmation['token'] }}" x-data="alertEmailConfirmation" hidden>
+                    <h4 x-ref="title">Send this alert to the City Health Office</h4>
+                    <div x-ref="summary" class="space-y-4">
                     <dl class="grid gap-2 text-sm sm:grid-cols-2"><div><dt>Alert / syndrome</dt><dd>{{ $emailConfirmation['snapshot']['reference'] }} | {{ $emailConfirmation['snapshot']['syndrome'] }}</dd></div><div><dt>Recipient</dt><dd>{{ $emailConfirmation['recipient'] ?: 'Not configured' }}</dd></div><div><dt>Detection period</dt><dd>{{ $emailConfirmation['snapshot']['period'] }}</dd></div><div><dt>Observed cases / classification</dt><dd>{{ $emailConfirmation['snapshot']['observed'] }} / {{ $emailConfirmation['snapshot']['classification'] }}</dd></div></dl>
                     @if ($emailConfirmation['history_count'] > 0)<p class="text-sm font-semibold">This alert has previous notification attempts. Review their status below. Confirming creates a separate resend attempt.</p>@endif
                     @error('email')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
-                    <div class="flex gap-3"><button type="button" wire:click="sendAlert" wire:loading.attr="disabled" class="patient-button investigation-primary">{{ $emailConfirmation['history_count'] > 0 ? 'Confirm resend' : 'Confirm send' }}</button><button type="button" wire:click="cancelEmail" wire:loading.attr="disabled" class="underline">Cancel</button></div>
-                </div>
-                </x-modal>
+                    </div>
+                    <span x-ref="confirmLabel">{{ $emailConfirmation['history_count'] > 0 ? 'Confirm resend' : 'Confirm send' }}</span>
                 </div>
                 @endif
                 @error('email')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror

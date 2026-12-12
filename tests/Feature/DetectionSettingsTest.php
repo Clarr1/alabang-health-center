@@ -61,9 +61,9 @@ it('runs a visibly simulated statistical preview without any database writes or 
         $queries[] = $query->sql;
     });
     Livewire::test(DetectionSettings::class)->call('testDetection')->assertHasNoErrors()
-        ->assertSet('simulation.cases', 43)->assertSet('simulation.historical_cases', 156)->assertSet('simulation.test_alerts', 2)
+        ->assertSet('simulation.cases', 43)->assertSet('simulation.historical_cases', 156)->assertSet('simulation.test_alerts', 3)
         ->assertSet('simulation.results.0.outcome', 'Signal')->assertSet('simulation.results.1.outcome', 'Alert')
-        ->assertSet('simulation.results.2.outcome', 'Alert')->assertSet('simulation.results.3.outcome', 'Normal')
+        ->assertSet('simulation.results.2.outcome', 'Alert')->assertSet('simulation.results.3.outcome', 'Alert')
         ->assertSet('simulation.results.4.outcome', 'Insufficient Data')->assertSet('simulation.test_signals', 1)
         ->assertSee('SIMULATED RESULTS ONLY')->assertSee('43 simulated current cases evaluated');
     expect(array_filter($queries, fn (string $sql): bool => preg_match('/^\s*(insert|update|delete|replace|create|drop|alter)\b/i', $sql) === 1))->toBeEmpty();

@@ -92,8 +92,9 @@ it('requires explicit confirmation for one selected saved alert and shows its hi
     Queue::assertNotPushed(SendSurveillanceEmail::class);
     Queue::assertNotPushed(SendSurveillanceSms::class);
     $component = Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)
-        ->assertSee('Send Alert')->call('prepareEmail')->assertSee('Send this SEW alert to the City Health Office?')
-        ->assertSee($alert->reference)->assertSee('cho@example.org')->call('sendAlert')->assertHasNoErrors();
+        ->assertSee('Send Alert')->call('prepareEmail')->assertSee('Send this alert to the City Health Office')
+        ->assertSee($alert->reference)->assertSee('cho@example.org')
+        ->assertSee('x-data="alertEmailConfirmation"', false)->call('sendAlert')->assertHasNoErrors();
     expect($alert->fresh()->email_notifications)->toHaveCount(1)
         ->and($other->fresh()->email_notifications)->toBeNull()
         ->and(AuditLog::where('record_description', 'SEW email notification requested')->count())->toBe(1);
@@ -101,6 +102,18 @@ it('requires explicit confirmation for one selected saved alert and shows its hi
     $component->call('$refresh')->assertSee('Pending');
     Http::assertNothingSent();
 })->with(['Admin', 'Doctor']);
+
+it('cancels an alert email confirmation without creating a notification attempt', function () {
+    $alert = emailAlert();
+    Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->id)
+        ->call('prepareEmail')->assertHasNoErrors()
+        ->assertSee('x-data="alertEmailConfirmation"', false)
+        ->call('cancelEmail')->assertSet('emailConfirmation', null)
+        ->assertDontSee('x-data="alertEmailConfirmation"', false);
+
+    expect($alert->fresh()->email_notifications)->toBeNull();
+    Queue::assertNotPushed(SendSurveillanceEmail::class);
+});
 
 it('deduplicates confirmation tokens and blocks overlapping pending or uncertain sends', function () {
     $alert = emailAlert();

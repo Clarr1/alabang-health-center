@@ -5,8 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Digital Prescription #{{ $prescription->id }} | Alabang Health Center</title>
     @include('prescriptions.styles')
+    @if ($showSavedNotification)
+        @vite('resources/js/prescription-preview.js')
+    @endif
     <style>
         :root { color-scheme: light; }
+        .swal2-popup.prescription-success-modal { border: 1px solid #e8eaf0; border-radius: 12px; padding: 24px; color: #293952; font-family: Arial, sans-serif; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); }
+        .prescription-success-modal .swal2-title { font-size: 24px; font-weight: 600; }
+        .prescription-success-modal .swal2-html-container { color: #727d91; font-size: 14px; line-height: 1.6; }
         * { box-sizing: border-box; }
         body { margin: 0; background: #fff8fb; color: #293952; font-family: Arial, sans-serif; font-size: 13px; line-height: 1.5; }
         .page-header { padding: 14px 27px 0; }
@@ -43,7 +49,7 @@
         @media print { @page { size: A4 portrait; margin: 18mm; } body { background: #fff; } .page-header, .review-sidebar, .pdf-print-frame { display: none; } .workspace { display: block; max-width: none; margin: 0; } .prescription-sheet { border: 0; border-radius: 0; box-shadow: none; min-height: 0; padding: 0; } }
     </style>
 </head>
-<body>
+<body @if ($showSavedNotification) data-prescription-saved @endif>
     <header class="page-header">
         <p class="breadcrumb"><a href="{{ route('medical-records.show', ['record' => $patient->patient_id]) }}">Medical records</a> / Prescriptions</p>
         <div class="page-heading">

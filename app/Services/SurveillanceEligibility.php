@@ -19,12 +19,16 @@ class SurveillanceEligibility
 
     public static function isTestMode(): bool
     {
-        return app()->environment(['local', 'testing']) && (bool) config('surveillance.test_mode');
+        return (app()->environment(['local', 'testing']) || (app()->environment('staging') && (bool) config('surveillance.demo')))
+            && (bool) config('surveillance.test_mode');
     }
 
     public function isExplicitlySynthetic(MedicalRecord $record): bool
     {
-        return str_starts_with((string) $record->consultation_notes, 'SYNTHETIC SURVEILLANCE BATCH ')
+        $isIsolatedDemo = (bool) config('surveillance.demo')
+            && str_starts_with((string) $record->getConnection()->getDatabaseName(), 'ahc_surveillance_demo_');
+
+        return $isIsolatedDemo || str_starts_with((string) $record->consultation_notes, 'SYNTHETIC SURVEILLANCE BATCH ')
             || str_starts_with((string) $record->consultation_notes, 'FICTIONAL TEST RECORD. SEW TEST.')
             || $record->consultation_notes === 'FICTIONAL development record. Never use for patient care.'
             || $record->diagnosis === 'FICTIONAL surveillance software assessment'

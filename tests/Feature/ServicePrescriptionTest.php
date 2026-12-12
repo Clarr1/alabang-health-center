@@ -39,9 +39,12 @@ it('saves the clinical visit before asking and persists no without an empty pres
     $form->assertDontSee('Does this patient need a prescription?')->call('saveVisit')->assertHasNoErrors()
         ->assertSet('readOnly', true)->assertSet('prescriptionStep', true)->assertSee('Does this patient need a prescription?');
     expect($queue->fresh()->status)->toBe('Completed')->and(Prescription::count())->toBe(0);
-    $form->call('finishPrescription')->assertHasErrors('prescriptionDecision');
+    $form->call('finishPrescription')->assertHasErrors('prescriptionDecision')
+        ->assertNotDispatched('service-prescription-saved');
     $form->set('prescriptionDecision', 'yes')->set('medications', [serviceMedication()])->set('prescriptionDecision', 'no')
-        ->call('finishPrescription')->assertHasNoErrors()->assertSet('prescriptionStep', false);
+        ->call('finishPrescription')->assertHasNoErrors()->assertSet('prescriptionStep', false)
+        ->assertDispatched('service-prescription-saved')
+        ->refresh()->assertNotDispatched('service-prescription-saved');
     expect(Prescription::count())->toBe(0);
     $form->call('closeVisit')->call('openVisit', $queue->queue_id)->assertSet('prescriptionStep', false);
 })->with(['Pre-Natal', 'Vaccine']);
@@ -59,7 +62,9 @@ it('shares prescription entry preview print history and authenticated prescriber
         ->and($prescription->serviceName())->toBe($service)->and($prescription->medications)->toHaveCount(2)
         ->and($prescription->doctor_id)->toBe($doctor->user_id)->and($prescription->medical_record_id)->toBeNull();
     $doctor->update(['first_name' => 'Changed']);
-    $this->get(route('prescriptions.show', $prescription))->assertOk()->assertSee('Maria Elena Santos')->assertSee($service)->assertSee('Print Prescription')->assertSee('Return to completed visit');
+    $this->get(route('prescriptions.show', $prescription))->assertOk()->assertSee('Maria Elena Santos')->assertSee($service)->assertSee('Print Prescription')->assertSee('Return to completed visit')
+        ->assertSee('data-prescription-saved', false);
+    $this->get(route('prescriptions.show', $prescription))->assertOk()->assertDontSee('data-prescription-saved', false);
     $pdf = $this->get(route('prescriptions.pdf', $prescription))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect($pdf->getContent())->toStartWith('%PDF-');
     Livewire::actingAs($doctor)->test(MedicalRecordDetails::class, ['record' => $queue->patient])->assertSee('Second entered medicine')->assertSee($service);
@@ -111,6 +116,7 @@ it('rolls back medications prescription decision and audit when saving fails', f
     DB::statement("CREATE TRIGGER fail_service_medication BEFORE INSERT ON prescription_medications BEGIN SELECT RAISE(ABORT, 'Simulated failure'); END");
     try {
         $form->call('finishPrescription')->assertHasErrors('queue');
+        expect(session()->has('saved_prescription_id'))->toBeFalse();
         expect(Prescription::count())->toBe(0)->and($queue->fresh()->status)->toBe('Completed')
             ->and(PatientServiceVisits::recordClass($service)::sole()->prescription_decision)->toBeNull();
     } finally {

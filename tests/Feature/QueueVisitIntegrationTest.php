@@ -45,7 +45,8 @@ it('runs registration through vital signs consultation and completed medical rec
         ->and($queue->fresh()->queue_number)->toBe(1)
         ->and($queue->vitalSign->bmi)->toEqual(21.5)
         ->and($queue->vitalSign->patient->patient_id)->toBe($queue->patient_id);
-    $vitals->call('saveVitalSigns')->assertHasErrors('patient_id');
+    $vitals->call('saveVitalSigns')->assertHasErrors('patient_id')->assertNotDispatched('vital-signs-saved')
+        ->refresh()->assertNotDispatched('vital-signs-saved');
     expect(VitalSign::count())->toBe(1);
 
     $this->actingAs($doctor);
@@ -67,7 +68,25 @@ it('keeps queue status unchanged when vital signs validation fails', function ()
     $queue = Queue::factory()->create(['status' => 'Vital Signs']);
     Livewire::actingAs(User::factory()->create())->test(VitalSignsForm::class, [
         'patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id,
-    ])->set('temperature', 99)->call('saveVitalSigns')->assertHasErrors('temperature');
+    ])->set('temperature', 99)->call('saveVitalSigns')->assertHasErrors('temperature')
+        ->assertNotDispatched('vital-signs-saved');
+    expect($queue->fresh()->status)->toBe('Vital Signs')->and(VitalSign::count())->toBe(0);
+});
+
+it('does not announce vital signs success when saving the visit fails', function () {
+    $queue = Queue::factory()->create(['status' => 'Vital Signs']);
+    $this->partialMock(QueueWorkflow::class, function ($mock): void {
+        $mock->shouldReceive('saveVitalSigns')->once()->andThrow(
+            new QueryException('sqlite', 'insert', [], new RuntimeException('Simulated vital signs failure'))
+        );
+    });
+
+    Livewire::actingAs(User::factory()->create())->test(VitalSignsForm::class, [
+        'patient_id' => $queue->patient_id, 'queue_id' => $queue->queue_id,
+    ])->set('blood_pressure', '120/80')->call('saveVitalSigns')
+        ->assertHasErrors('queue')->assertSet('blood_pressure', '120/80')
+        ->assertNotDispatched('vital-signs-saved');
+
     expect($queue->fresh()->status)->toBe('Vital Signs')->and(VitalSign::count())->toBe(0);
 });
 

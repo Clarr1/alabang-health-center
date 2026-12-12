@@ -11,9 +11,6 @@
     @livewireStyles
 </head>
 <body class="flex min-h-screen flex-col bg-blush font-sans text-ink antialiased">
-    @if (config('surveillance.demo'))
-        <div role="status" class="border-b border-amber-300 bg-amber-100 px-4 py-3 text-center text-sm font-semibold text-amber-900">FICTIONAL DEMO DATA - Sign in with a demo account. Your original patient database is separate.</div>
-    @endif
     <a href="#sign-in" class="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:rounded focus:bg-white focus:p-3">Skip to sign in</a>
     <header class="relative z-10 grid items-center gap-3 border-b border-line bg-white px-5 py-4 sm:grid-cols-2 sm:px-10 lg:px-12">
         <a href="{{ url('/') }}" class="flex w-fit items-center gap-2 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-blue" aria-label="Alabang Health Center main entry">
@@ -49,9 +46,9 @@
                         <label for="account_type" class="patient-label mb-1.5">Account type <span aria-hidden="true">*</span></label>
                         <select id="account_type" name="account_type" required class="patient-input w-full py-2 text-xs" aria-describedby="account-type-help{{ $errors->any() ? ' login-errors' : '' }}" aria-invalid="{{ $errors->has('account_type') ? 'true' : 'false' }}">
                             <option value="">Select account type</option>
-                            @foreach (array_keys(\App\Models\User::ACCOUNT_TYPES) as $accountType)<option value="{{ $accountType }}" @selected(old('account_type') === $accountType)>{{ $accountType }}</option>@endforeach
+                            @foreach (array_keys(\App\Models\User::ACCOUNT_TYPES) as $accountType)<option value="{{ $accountType }}" @selected(old('account_type') === $accountType)>{{ $accountType === 'Staff' ? 'Healthcare Staff' : $accountType }}</option>@endforeach
                         </select>
-                        <p id="account-type-help" class="mt-1.5 text-[10px] text-muted">Staff &middot; Healthcare Personnel &middot; Admin</p>
+                        <p id="account-type-help" class="mt-1.5 text-[10px] text-muted">Healthcare Staff &middot; Healthcare Personnel &middot; Admin</p>
                     </div>
                     <div>
                         <label for="email" class="patient-label mb-1.5">Email address <span aria-hidden="true">*</span></label>
@@ -65,12 +62,10 @@
                         </div>
                     </div>
                     <label for="remember" class="flex w-fit items-center gap-2 text-[11px] text-muted"><input id="remember" name="remember" type="checkbox" value="1" @checked(old('remember')) class="rounded border-line text-ink focus:ring-brand-blue">Remember me</label>
-                    <button type="submit" x-bind:disabled="submitting" class="patient-button w-full justify-start border-transparent bg-brand-pink py-2.5 text-xs hover:bg-[#f598ba] disabled:cursor-wait"><span x-show="!submitting">Login</span><span x-show="submitting" x-cloak role="status">Signing in&hellip;</span></button>
+                    <button type="submit" x-bind:disabled="submitting" class="patient-button w-full justify-center border-transparent bg-brand-pink py-2.5 text-xs hover:bg-[#f598ba] disabled:cursor-wait"><span x-show="!submitting">Login</span><span x-show="submitting" x-cloak role="status">Signing in&hellip;</span></button>
                 </form>
                 <p class="mt-4 text-xs">Forgot password? <a href="#administrator-assistance" class="rounded font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue">Contact administrator</a></p>
-                @if (Route::has('password.request'))<a href="{{ route('password.request') }}" class="mt-2 inline-block rounded text-[11px] text-muted underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue">Reset password by email</a>@endif
                 <p class="mt-4 rounded-lg bg-blush p-3 text-[10px] leading-relaxed text-muted">Your selected role must match your assigned account role. A mismatch will prevent sign-in. Role selection never grants additional permissions.</p>
-                <a href="{{ url('/') }}" class="mt-4 inline-flex items-center gap-2 rounded text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-blue"><span aria-hidden="true">&larr;</span>Back to main entry</a>
             </section>
         </div>
     </main>

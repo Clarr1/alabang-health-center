@@ -107,7 +107,7 @@ function simulatedSurveillanceBaseline(int $currentCount = 10, int $historicalCo
     $rule = simulatedSurveillanceRule();
     $settings = SurveillanceSetting::current();
     $settings['settings_reviewed'] = true;
-    $settings['category_thresholds'] = [$rule->syndrome_category_id => 1];
+    $settings['category_thresholds'] = [$rule->syndrome_category_id => 10];
     app(SurveillanceAdministration::class)->saveSettings($settings);
     for ($week = 1; $week <= 8; $week++) {
         for ($index = 0; $index < 5; $index++) {
@@ -433,8 +433,8 @@ it('applies each sensitivity to the existing corrected detection results without
         ->and($result->model)->toBe('Poisson')->and($result->outcome)->toBe($outcome)
         ->and($run->window_start->diffInHours($run->window_end))->toBe(48.0)
         ->and($result->adjusted_probability)->toEqualWithDelta(0.0189881568761538, 1e-12)
-        ->and(SurveillanceAlert::count())->toBe($outcome === 'Alert' ? 1 : 0);
-})->with([['low', 'Normal'], ['balanced', 'Watch'], ['high', 'Alert']]);
+        ->and(SurveillanceAlert::count())->toBe($outcome === 'Signal' ? 1 : 0);
+})->with([['low', 'Normal'], ['balanced', 'Watch'], ['high', 'Signal']]);
 
 it('organizes surveillance pages and retains alert details and investigation history', function () {
     simulatedSurveillanceBaseline();
@@ -451,7 +451,7 @@ it('organizes surveillance pages and retains alert details and investigation his
         ->assertViewHas('activeAlerts', 1)->assertViewHas('awaitingReview', 0);
 });
 
-it('uses the minimum as a statistical alert gate and labels below minimum safeguards separately', function (int $currentCases, bool $thresholdReached, string $outcome, int $internalSignals) {
+it('automatically alerts at the minimum and labels below minimum safeguards separately', function (int $currentCases, bool $thresholdReached, string $outcome, int $internalSignals) {
     Mail::fake();
     Notification::fake();
     Http::preventStrayRequests();
@@ -483,16 +483,17 @@ it('uses the minimum as a statistical alert gate and labels below minimum safegu
     'above minimum' => [25, true, 'Alert', 1],
 ]);
 
-it('does not generate an alert when the minimum is reached without a statistically unusual increase', function () {
+it('generates an alert when the minimum is reached without a statistically unusual increase', function () {
     $rule = simulatedSurveillanceBaseline(20, 5);
     app(SurveillanceAdministration::class)->saveThreshold(['category_id' => $rule->syndrome_category_id, 'minimum_cases' => 20, 'is_active' => true]);
 
     $result = app(SurveillanceEngine::class)->run()->results()->sole();
 
     expect($result->observed)->toBe(20)->and($result->expected)->toBe(20.0)
-        ->and($result->calculation['threshold_reached'])->toBeTrue()->and($result->outcome)->toBe('Normal');
-    $this->assertDatabaseCount('surveillance_alerts', 0);
-    $this->get(route('surveillance.index'))->assertOk()->assertSee('Threshold Reached');
+        ->and($result->calculation['threshold_reached'])->toBeTrue()->and($result->outcome)->toBe('Alert')
+        ->and($result->calculation['alert_trigger'])->toBe('case_threshold');
+    $this->assertDatabaseCount('surveillance_alerts', 1);
+    $this->get(route('surveillance.index'))->assertOk()->assertSee('Alert');
 });
 
 it('retains prior alert evidence settings and reviews when a changed minimum affects later evaluations', function () {
@@ -547,7 +548,7 @@ it('stops evaluating a disabled category while retaining its old alerts and resu
     $this->assertDatabaseCount('surveillance_alerts', 1);
 });
 
-it('does not infer statistical significance from a reached minimum without a reliable baseline', function () {
+it('alerts at the minimum without history and updates monitoring when cases expire', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-09 10:00:00', 'UTC'));
     $rule = simulatedSurveillanceRule();
     app(SurveillanceAdministration::class)->saveThreshold(['category_id' => $rule->syndrome_category_id, 'minimum_cases' => 5, 'is_active' => true]);
@@ -558,8 +559,14 @@ it('does not infer statistical significance from a reached minimum without a rel
     $result = app(SurveillanceEngine::class)->run()->results()->sole();
 
     expect($result->observed)->toBe(5)->and($result->calculation['threshold_reached'])->toBeTrue()
-        ->and($result->outcome)->toBe('Insufficient Data')->and($result->expected)->toBeNull()->and($result->probability)->toBeNull();
-    $this->assertDatabaseCount('surveillance_alerts', 0);
+        ->and($result->outcome)->toBe('Alert')->and($result->expected)->toBeNull()->and($result->probability)->toBeNull();
+    $this->assertDatabaseCount('surveillance_alerts', 1);
+    app(SurveillanceEngine::class)->run();
+    $this->assertDatabaseCount('surveillance_alerts', 1);
+
+    $this->travel(49)->hours();
+    app(SurveillanceEngine::class)->run();
+    expect(SurveillanceAlert::sole()->latest_monitoring['outcome'])->toBe('Insufficient Data');
 });
 
 it('recalculates counts and threshold attainment as the rolling window advances', function () {
@@ -635,7 +642,7 @@ it('provides actual saved counts minimums and expected values to the Overview ch
     Livewire::test(SyndromicSurveillance::class)
         ->assertViewHas('overviewCharts', fn (array $charts): bool => $charts['comparison'] === [
             'labels' => ['SIMULATED Febrile'], 'observed' => [10], 'expected' => [2.0], 'outcomes' => ['Alert'],
-        ] && $charts['trend']['observed'] === [10] && $charts['trend']['expected'] === [2.0] && $charts['trend']['minimum'] === [1])
+        ] && $charts['trend']['observed'] === [10] && $charts['trend']['expected'] === [2.0] && $charts['trend']['minimum'] === [10])
         ->assertViewHas('focusedResult', fn (SurveillanceResult $result): bool => $result->syndrome_category_id === $rule->syndrome_category_id)
         ->assertViewHas('recentAlerts', fn ($alerts): bool => $alerts->count() === 1)
         ->assertSee('Case pattern over time')->assertSee('Cases across syndrome categories');

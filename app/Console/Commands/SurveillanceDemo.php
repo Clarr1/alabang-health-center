@@ -49,7 +49,10 @@ class SurveillanceDemo extends Command
             $server = array_replace($source, ['database' => null, 'url' => null]);
             config(['database.connections.surveillance_demo_server' => $server]);
             DB::connection('surveillance_demo_server')->statement('CREATE DATABASE `'.$database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-            config(['database.connections.surveillance_demo' => array_replace($server, ['database' => $database]), 'cache.default' => 'array']);
+            config([
+                'database.connections.surveillance_demo' => array_replace($server, ['database' => $database]),
+                'cache.default' => 'array', 'surveillance.test_mode' => true, 'surveillance.email.enabled' => false,
+            ]);
             try {
                 DB::setDefaultConnection('surveillance_demo');
                 if (Artisan::call('migrate', ['--database' => 'surveillance_demo', '--no-interaction' => true]) !== 0) {
@@ -97,7 +100,8 @@ class SurveillanceDemo extends Command
         $contents = File::get($environmentPath);
         $updates = [
             'DB_CONNECTION' => 'mysql', 'DB_DATABASE' => $manifest['database'], 'DB_URL' => '',
-            'SURVEILLANCE_DEMO' => 'true', 'TEXTBEE_ENABLED' => 'false', 'MAIL_MAILER' => 'array',
+            'SURVEILLANCE_DEMO' => 'true', 'SURVEILLANCE_TEST_MODE' => 'true', 'SEW_EMAIL_ENABLED' => 'false',
+            'TEXTBEE_ENABLED' => 'false', 'MAIL_MAILER' => 'array',
             'SESSION_COOKIE' => 'ahc_surveillance_demo_session', 'SESSION_DRIVER' => 'database', 'CACHE_STORE' => 'database',
         ];
         $manifest['previous_environment'] = [];

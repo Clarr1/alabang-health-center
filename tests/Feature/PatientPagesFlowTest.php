@@ -56,7 +56,12 @@ it('saves patient information on one page and vital signs on the next page', fun
         ->assertSee(route('patients.card.download', $patient))
         ->assertSee(route('patients.edit', $patient))
         ->assertSee('No queue number has been assigned.')
-        ->call('savePatient')->assertHasNoErrors();
+        ->call('savePatient')->assertHasNoErrors()
+        ->assertNotDispatched('patient-information-saved')
+        ->refresh()->assertNotDispatched('patient-information-saved');
+    Livewire::actingAs($user)->test(PatientInformationForm::class)
+        ->assertSet('registeredPatientId', null)
+        ->assertNotDispatched('patient-information-saved');
     expect(PatientInformation::count())->toBe(1);
     expect(Queue::count())->toBe(0);
     $queue = app(QueueWorkflow::class)->addPatient($patient->patient_id);
@@ -163,18 +168,70 @@ it('validates and reviews registration details without creating a patient until 
     expect(PatientInformation::count())->toBe(1)->and(Queue::count())->toBe(0);
 });
 
-it('shows advisory existing-patient matches by first name last name and birthdate', function () {
+it('checks existing patients on continue and waits for acknowledgment before advancing', function () {
     $existing = PatientInformation::factory()->create(['first_name' => 'Maria', 'last_name' => 'Santos', 'birthdate' => '1992-05-14']);
     PatientInformation::factory()->create(['first_name' => 'Maria', 'last_name' => 'Santos', 'birthdate' => '1993-05-14']);
     $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
         ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())
         ->set('first_name', ' maria ')->set('last_name', 'SANTOS')->set('birthdate', '1992-05-14')
-        ->assertSee('Possible existing patient records');
+        ->set('address', 'Alabang')->set('contact_number', '09171234567')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
+        ->assertDontSee('Possible existing patient records')->assertDontSee('Duplicate check')
+        ->assertSet('duplicatePatientIds', null)
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 1)
+        ->assertDispatched('duplicate-patients-found')
+        ->assertSee(route('patients.edit', $existing))
+        ->assertDontSee('registration-duplicate-check');
 
     expect($form->get('duplicatePatients')->modelKeys())->toBe([$existing->patient_id]);
-    $form->set('birthdate', '1994-05-14')->assertSee('Duplicate check: no matching record found');
-    expect($form->get('duplicatePatients'))->toHaveCount(0);
+    $form->refresh()->assertSet('registrationStep', 1)->assertNotDispatched('duplicate-patients-found')
+        ->call('submitRegistration')->assertHasNoErrors()->assertSet('registrationStep', 1)
+        ->assertDispatched('duplicate-patients-found')
+        ->call('continueRegistration', true)->assertHasNoErrors()->assertSet('registrationStep', 2);
     expect(PatientInformation::count())->toBe(2);
+});
+
+it('clears a duplicate warning when matching details change and checks again on continue', function (string $field, string $value) {
+    PatientInformation::factory()->create(['first_name' => 'Maria', 'last_name' => 'Santos', 'birthdate' => '1992-05-14']);
+
+    Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('first_name', 'Maria')->set('last_name', 'Santos')->set('birthdate', '1992-05-14')
+        ->set('address', 'Alabang')->set('contact_number', '09171234567')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
+        ->call('continueRegistration')->assertSet('registrationStep', 1)->assertDispatched('duplicate-patients-found')
+        ->set($field, $value)->assertSet('duplicatePatientIds', null)->assertDontSee('Possible existing patient records')
+        ->assertDontSee('Continue anyway')
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 2)
+        ->assertSet('duplicatePatientIds', [])
+        ->call('resetForm')->assertSet('duplicatePatientIds', null);
+
+    expect(PatientInformation::count())->toBe(1);
+})->with([
+    'first name' => ['first_name', 'Ana'],
+    'last name' => ['last_name', 'Reyes'],
+    'birthdate' => ['birthdate', '1994-05-14'],
+]);
+
+it('validates personal information before checking duplicates on continue', function () {
+    Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->call('continueRegistration')->assertHasErrors(['first_name', 'last_name', 'birthdate'])
+        ->assertSet('registrationStep', 1)->assertSet('duplicatePatientIds', null)
+        ->assertDontSee('Duplicate check: no matching record found');
+});
+
+it('asks again if a new matching patient appears before the duplicate modal is confirmed', function () {
+    $details = ['first_name' => 'Maria', 'last_name' => 'Santos', 'birthdate' => '1992-05-14'];
+    PatientInformation::factory()->create($details);
+    $form = Livewire::actingAs(User::factory()->create())->test(PatientInformationForm::class)
+        ->set('first_name', 'Maria')->set('last_name', 'Santos')->set('birthdate', '1992-05-14')
+        ->set('address', 'Alabang')->set('contact_number', '09171234567')
+        ->set('emergency_contact_first_name', 'Jose')->set('emergency_contact_last_name', 'Santos')
+        ->call('continueRegistration')->assertSet('registrationStep', 1);
+
+    PatientInformation::factory()->create($details);
+    $form->call('continueRegistration', true)->assertSet('registrationStep', 1)
+        ->assertDispatched('duplicate-patients-found')
+        ->call('continueRegistration', true)->assertSet('registrationStep', 2);
 });
 
 it('starts another registration only after explicitly leaving the generated ID screen', function () {
