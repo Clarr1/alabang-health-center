@@ -116,7 +116,9 @@ it('opens each patient with complete consultation history and linked visit vital
         ->assertSee('Seasonal allergies')->assertSee('Rest and hydration')->assertSee('Cetirizine 10 mg')->assertSee('Oct 21, 2026')
         ->assertSee('150/95')->assertSee('Later visit diagnosis')
         ->assertDontSee('Other patient diagnosis')
-        ->assertDontSee('wire:model', false)->assertDontSee('wire:submit', false);
+        ->assertSee('wire:model.live="serviceFilter"', false)->assertDontSee('wire:submit', false);
+    preg_match_all('/\bwire:model[^=]*="([^"]+)"/', $response->getContent(), $bindings);
+    expect($bindings[1])->toBe(['serviceFilter']);
     expect(substr_count($response->getContent(), 'View All Details'))->toBe(2)
         ->and(substr_count($response->getContent(), 'x-on:open-consultation-modal.window'))->toBe(2)
         ->and($response->getContent())->toContain('consultation-modal-title-'.$record->medical_record_id)
@@ -244,13 +246,15 @@ it('includes standalone measurements in latest vitals and exposes recorded follo
         'recorded_at' => now()->addHour(),
     ]);
 
-    $this->actingAs($doctor)->get(route('medical-records.show', ['record' => $record->patient_id]))
+    $response = $this->actingAs($doctor)->get(route('medical-records.show', ['record' => $record->patient_id]))
         ->assertOk()->assertSee('Latest vital signs')->assertSeeText('130/85 mmHg')->assertSeeText('0 bpm')
         ->assertSee('Recorded follow-ups')->assertSee('21 Oct 2026')
         ->assertSee('id="record-visits-tab"', false)->assertSee('id="record-vitals-tab"', false)
         ->assertSee('id="record-followups-tab"', false)->assertSee('View original entry')
         ->assertSee('Original general check-ups are immutable.')
-        ->assertDontSee('wire:model', false)->assertDontSee('wire:submit', false);
+        ->assertSee('wire:model.live="serviceFilter"', false)->assertDontSee('wire:submit', false);
+    preg_match_all('/\bwire:model[^=]*="([^"]+)"/', $response->getContent(), $bindings);
+    expect($bindings[1])->toBe(['serviceFilter']);
 
     expect(MedicalRecord::count())->toBe(1)
         ->and($record->fresh()->diagnosis)->toBe('Seasonal allergies')

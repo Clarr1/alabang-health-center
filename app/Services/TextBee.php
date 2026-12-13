@@ -24,7 +24,7 @@ class TextBee
 
     public function configured(): bool
     {
-        return (bool) config('textbee.enabled') && filled(config('textbee.api_key')) && filled(config('textbee.device_id'));
+        return ! config('surveillance.preparing_demo') && (bool) config('textbee.enabled') && filled(config('textbee.api_key')) && filled(config('textbee.device_id'));
     }
 
     /** @return array{status: string, outcome: string} */

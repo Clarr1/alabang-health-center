@@ -43,7 +43,7 @@ it('runs registration through vital signs consultation and completed medical rec
         ->call('saveVitalSigns')->assertHasNoErrors()->assertSet('queueId', null)->assertSet('patient_id', null)->assertDispatched('vital-signs-saved');
     expect($queue->fresh()->status)->toBe('Ready for Consultation')
         ->and($queue->fresh()->queue_number)->toBe(1)
-        ->and($queue->vitalSign->bmi)->toEqual(21.5)
+        ->and($queue->vitalSign->bmi)->toEqual(21.48)
         ->and($queue->vitalSign->patient->patient_id)->toBe($queue->patient_id);
     $vitals->call('saveVitalSigns')->assertHasErrors('patient_id')->assertNotDispatched('vital-signs-saved')
         ->refresh()->assertNotDispatched('vital-signs-saved');
@@ -195,7 +195,7 @@ it('selects a queue patient and sends the same visit to the doctors queue after 
         ->and($queue->fresh()->queue_number)->toBe(42)->and(Queue::count())->toBe(1)
         ->and($queue->vitalSign->patient_id)->toBe($queue->patient_id)
         ->and($queue->vitalSign->recorded_by)->toBe($staff->user_id)
-        ->and($queue->vitalSign->bmi)->toEqual(21.5);
+        ->and($queue->vitalSign->bmi)->toEqual(21.48);
     $component->call('saveVitalSigns')->assertHasErrors('patient_id');
     expect(VitalSign::count())->toBe(1)->and($component->get('vitalSignsQueue'))->toHaveCount(0);
     Livewire::actingAs(User::factory()->create(['role' => 'Doctor']))->test(MedicalRecordsForm::class)

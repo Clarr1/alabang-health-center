@@ -1,4 +1,7 @@
 <article class="prescription-sheet" aria-label="Prescription document">
+    @if (\App\Services\DemoSafety::fictionalPatient($patient))
+        <p style="border:2px solid #9c1830;padding:12px;color:#9c1830;font-weight:bold;">FICTIONAL DEMO - INVALID FOR CLINICAL USE OR DISPENSING</p>
+    @endif
     <header class="document-header">
         <h2>Prescription</h2>
         <p class="doctor-name">{{ $prescription->doctor_name }}</p>

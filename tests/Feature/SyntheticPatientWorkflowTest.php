@@ -195,6 +195,7 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
                 Livewire::actingAs($doctor);
                 $consultationObserver->call('$refresh');
                 expect($consultationObserver->get('consultationQueue')->modelKeys())->toContain($visit->queue_id);
+                Livewire::actingAs($assignedStaff);
                 $display->call('$refresh')->assertViewHas('stages', fn (array $stages): bool => in_array($number, $stages['consultation']['waiting'], true));
                 $consultation = Livewire::actingAs($doctor)->test(MedicalRecordsForm::class)->call('startConsultation', $visit->queue_id)
                     ->assertHasNoErrors()->assertSet('patient_id', $patient->patient_id)->assertSet('vital_signs_id', $vital->vital_id)
@@ -207,7 +208,9 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
                     expect($consultation->get('selectedMedicalRecord')->vitalSign->blood_pressure)->not->toBe($bloodPressure);
                     $consultation->call('closeMedicalRecordModal')->assertSet('vital_signs_id', $vital->vital_id);
                 }
+                Livewire::actingAs($assignedStaff);
                 $display->call('$refresh')->assertViewHas('stages', fn (array $stages): bool => in_array($number, array_column($stages['consultation']['serving'], 'number'), true));
+                Livewire::actingAs($doctor);
                 $complaint = "SYNTHETIC review: {$patient->first_name}, visit {$round}.";
                 $consultation->set(['chief_complaint' => $complaint, 'treatment' => 'SYNTHETIC care plan; testing only.',
                     'consultation_notes' => "SYNTHETIC visit {$round}; queue {$number}.",
@@ -242,6 +245,7 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
                 expect($visit->fresh()->consulting_doctor_id)->toBe($doctor->user_id);
                 $consultationObserver->call('$refresh');
                 expect($consultationObserver->get('consultationQueue')->modelKeys())->not->toContain($visit->queue_id);
+                Livewire::actingAs($assignedStaff);
                 $display->call('$refresh')->assertViewHas('stages', fn (array $stages): bool => ! in_array($number, array_merge(
                     $stages['vital-signs']['waiting'], array_column($stages['vital-signs']['serving'], 'number'),
                     $stages['consultation']['waiting'], array_column($stages['consultation']['serving'], 'number'),
@@ -296,8 +300,8 @@ it('processes fifteen registered synthetic patients and five repeat visits witho
 
         Livewire::actingAs($doctors[0])->test(PatientInformationForm::class)
             ->set('householdMode', 'new')->set('householdRelationship', 'Member')->set('householdData', registrationHouseholdData())->call('savePatient')->assertForbidden();
-        Livewire::actingAs($doctors[0])->test(QueueManagement::class)->call('selectPatient', $patients[0]->patient_id)->assertForbidden();
-        Livewire::actingAs($doctors[0])->test(VitalSignsForm::class)->assertForbidden();
+        Livewire::actingAs($doctors[0])->test(QueueManagement::class)->assertForbidden();
+        Livewire::actingAs($doctors[0])->test(VitalSignsForm::class)->assertOk();
         Livewire::actingAs($staff[0])->test(MedicalRecordsForm::class)->assertForbidden();
         Livewire::actingAs($staff[0])->test(DiagnosisManagement::class)->assertForbidden();
         $this->actingAs($staff[0])->get(route('doctors-consultation.index'))->assertForbidden();

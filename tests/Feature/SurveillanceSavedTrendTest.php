@@ -1,21 +1,12 @@
 <?php
 
-use App\Livewire\SyndromicSurveillance;
 use App\Models\SurveillanceRun;
 use App\Models\SyndromeCategory;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
-
-class SurveillanceHistoryTestComponent extends SyndromicSurveillance
-{
-    public function mount(?int $alertId = null): void
-    {
-        parent::mount($alertId);
-        $this->section = 'history';
-    }
-}
+use Tests\Feature\SurveillanceHistoryTestComponent;
 
 /**
  * @param  array<string, mixed>  $attributes

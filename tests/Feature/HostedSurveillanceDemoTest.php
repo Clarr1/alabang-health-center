@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\GenerateAlertExplanation;
 use App\Jobs\SendDemoSurveillanceSms;
 use App\Jobs\SendFollowUpSms;
 use App\Jobs\SendSurveillanceEmail;
@@ -90,6 +91,7 @@ it('prepares realistic fictional staging scenarios without factories and never s
         DB::connection()->setDatabaseName($originalDatabase);
         app()->instance('env', 'testing');
     }
+    Queue::assertNotPushed(GenerateAlertExplanation::class);
     Queue::assertNotPushed(SendDemoSurveillanceSms::class);
     Queue::assertNotPushed(SendSurveillanceEmail::class);
     Mail::assertNothingSent();
@@ -103,10 +105,10 @@ it('queues demo email with the SEW alert subject only to the configured presenta
     expect($confirmation['recipient'])->toBe('presenter@example.org')->and($confirmation['snapshot']['is_demo'])->toBeTrue();
     $service->enqueue($alert->getKey(), $confirmation);
     $attempt = $alert->fresh()->email_notifications[$confirmation['token']];
-    expect($attempt['subject'])->toBe('[SEW ALERT] Possible Unusual Increase in Demo Dengue-like - Alabang Health Center')
+    expect($attempt['subject'])->toBe('[DEMO] [SEW ALERT] Possible Unusual Increase in Demo Dengue-like - Alabang Health Center')
         ->and($attempt['recipient'])->toBe('presenter@example.org');
     Queue::assertPushed(SendSurveillanceEmail::class);
-    expect((new SurveillanceAlertMail($attempt))->render())->not->toContain('DEMO ONLY: fictional patients');
+    expect((new SurveillanceAlertMail($attempt))->render())->toContain('DEMO ONLY: fictional patients');
     Livewire::test(SyndromicSurveillance::class)->call('openAlert', $alert->getKey())
         ->assertDontSee('DEMO syndrome SMS')->assertDontSee('Send demo SMS')->assertDontSee('Check SMS delivery');
     config(['surveillance.demo_notifications.enabled' => false]);

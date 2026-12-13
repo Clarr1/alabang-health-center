@@ -34,7 +34,7 @@
                         @can('surveillance-view')
                             @if (\Illuminate\Support\Facades\Schema::hasColumn('surveillance_alerts', 'surveillance_result_id'))
                                 <a href="{{ route('surveillance.alerts') }}" wire:navigate class="rounded-full bg-amber-50 px-3 py-1 font-medium text-amber-800" aria-label="New surveillance alerts">
-                                    Surveillance: {{ \App\Models\SurveillanceAlert::whereNotNull('surveillance_result_id')->where('status', 'New')->count() }} new
+                                    Surveillance: {{ \App\Models\SurveillanceAlert::whereNotNull('surveillance_result_id')->where('status', 'New')->whereHas('result.run', fn ($query) => $query->forCurrentMode()->where('is_replay', false))->count() }} new
                                 </a>
                             @endif
                         @endcan
@@ -54,6 +54,9 @@
                 @endisset
 
                 <main id="main-content" class="min-w-0">
+                    @if (\App\Services\SurveillanceEligibility::isTestMode() && config('surveillance.demo'))
+                        <aside role="note" class="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">DEMO ONLY: fictional patients and clinical records. Never enter real patient information or use these records for care.</aside>
+                    @endif
                     {{ $slot }}
                 </main>
             </div>

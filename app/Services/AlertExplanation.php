@@ -40,6 +40,15 @@ class AlertExplanation
 
     private function dispatch(Builder $query): void
     {
+        $alert = $query->first();
+        if ($alert === null) {
+            return;
+        }
+        if (($error = DemoSafety::explanationError($alert)) !== null) {
+            $query->update(['ai_status' => 'failed', 'ai_error' => $error]);
+
+            return;
+        }
         $token = (string) Str::uuid();
         $alertId = $query->value('id');
         if ($alertId === null || $query->update([

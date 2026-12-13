@@ -1,21 +1,48 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { build } from 'vite';
 
-const source = readFileSync(new URL('../../resources/js/app.js', import.meta.url), 'utf8')
-    .replace(/^import .*;\r?\n/m, '');
+const bundle = await build({
+    configFile: false,
+    logLevel: 'silent',
+    build: {
+        write: false,
+        minify: false,
+        lib: { entry: fileURLToPath(new URL('../../resources/js/app.js', import.meta.url)), formats: ['cjs'] },
+        rolldownOptions: { external: (_specifier, importer) => Boolean(importer) },
+    },
+});
+const source = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(chunk => chunk.type === 'chunk').code;
 
 function createGroup({ active = false, collapsed = false, desktop = true } = {}) {
     const definitions = new Map();
     const focused = [];
+    const Alpine = { data: (name, factory) => definitions.set(name, factory), start() {} };
+    const Livewire = { start() {} };
+    const dependencies = new Map([
+        ['../../vendor/livewire/livewire/dist/livewire.esm', { Alpine, Livewire }],
+        ['./surveillance-overview', () => ({})],
+        ['./report-chart', () => ({})],
+        ['./form-experience', { installFormExperience() {} }],
+        ['./form-progress', () => ({})],
+        ['./floating-labels', { installFloatingLabels() {} }],
+        ['./queue-qr-scanner', () => ({})],
+        ['sweetalert2', {}],
+    ]);
     runInNewContext(source, {
-        Alpine: { data: (name, factory) => definitions.set(name, factory), start() {} },
-        Livewire: { start() {} },
+        require(specifier) {
+            assert.ok(dependencies.has(specifier), `Unexpected application dependency: ${specifier}`);
+            return dependencies.get(specifier);
+        },
+        exports: {},
+        module: { exports: {} },
         window: { innerWidth: desktop ? 1440 : 390 },
     });
     const group = Object.assign(definitions.get('sidebarGroup')(), {
@@ -113,6 +140,7 @@ async function checkRenderedSidebar() {
     document.addEventListener('click', (event) => {
         if (event.target.closest('a')) event.preventDefault();
     }, { capture: true });
+    document.addEventListener('livewire:navigate', (event) => event.preventDefault());
 
     try {
         await waitFor(() => window.Alpine && !aside.hasAttribute('x-cloak') && !children.hasAttribute('x-cloak'));
@@ -185,7 +213,7 @@ for (const width of [1440, 390]) {
         let browserProcess;
         let socket;
         try {
-            let html = readFileSync(join(projectRoot, 'storage/app/private/sidebar-browser-fixture.html'), 'utf8')
+            let html = readFileSync(join(process.env.LARAVEL_STORAGE_PATH ?? join(projectRoot, 'storage'), 'app/private/sidebar-browser-fixture.html'), 'utf8')
                 .replace(/<main id="main-content"[\s\S]*?<\/main>/, '<main id="main-content">Sidebar interaction fixture</main>')
                 .replace(/<link[^>]*https:\/\/fonts\.bunny\.net[^>]*>/g, '')
                 .replace(/https?:\/\/[^/]+\/(build|images)\//g, (_, directory) => pathToFileURL(join(projectRoot, 'public', directory)).href + '/');
@@ -255,7 +283,7 @@ for (const width of [1440, 390]) {
             }
             const target = resolve(profile);
             assert.ok(target.startsWith(resolve(tmpdir()) + sep) && basename(target).startsWith('ahc-sidebar-'));
-            rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+            await rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
         }
     });
 }

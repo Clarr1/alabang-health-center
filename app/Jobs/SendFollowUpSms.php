@@ -5,6 +5,8 @@ namespace App\Jobs;
 use App\Models\FollowUp;
 use App\Models\FollowUpMessage;
 use App\Models\PatientInformation;
+use App\Services\DemoNotifications;
+use App\Services\DemoSafety;
 use App\Services\FollowUpWorkflow;
 use App\Services\TextBee;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -53,7 +55,9 @@ class SendFollowUpSms implements ShouldQueue
                 $currentMobile = null;
             }
             $expectedStatus = $message->type === 'Cancellation' ? 'Cancelled' : 'Scheduled';
-            if ($appointment->notification_version !== $message->version || $appointment->status !== $expectedStatus
+            if (DemoSafety::fictionalPatient($patient) && ! app(DemoNotifications::class)->allowsMobile($message->recipient)) {
+                $result = ['status' => 'Cancelled', 'outcome' => 'Suppressed: fictional patient SMS requires an explicitly enabled presentation recipient.'];
+            } elseif ($appointment->notification_version !== $message->version || $appointment->status !== $expectedStatus
                 || ($expectedStatus === 'Scheduled' && $appointment->scheduled_at->isPast())
                 || ! $patient->sms_consent || $currentMobile !== $message->recipient || $appointment->mobile !== $message->recipient) {
                 $result = ['status' => 'Cancelled', 'outcome' => 'Suppressed: appointment, contact or SMS consent changed.'];

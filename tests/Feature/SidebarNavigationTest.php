@@ -1,11 +1,16 @@
 <?php
 
+use App\Livewire\PatientInformationForm;
+use App\Livewire\QueueManagement;
+use App\Livewire\VitalSignsForm;
 use App\Models\PatientInformation;
 use App\Models\Queue;
 use App\Models\User;
+use App\Models\VitalSign;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
+use Livewire\Livewire;
 
 beforeEach(function () {
     Vite::useHotFile(storage_path('framework/sidebar-tests.hot'));
@@ -60,10 +65,10 @@ it('retains role based navigation and uses the same links for desktop and mobile
         $this->get(route('doctors-consultation.index'))->assertForbidden();
     }
     if ($role === 'Doctor') {
-        $response->assertDontSee('aria-label="Vital Signs"', false);
+        $response->assertSee('aria-label="Vital Signs"', false);
         $response->assertDontSee('aria-label="Patient Registration"', false);
         $this->get(route('patient.information-form'))->assertForbidden();
-        $this->get(route('patient.vital-signs-form'))->assertForbidden();
+        $this->get(route('patient.vital-signs-form'))->assertOk();
     } else {
         $response->assertSee('aria-label="Vital Signs"', false);
         $response->assertSee('aria-label="Patient Registration"', false);
@@ -79,6 +84,33 @@ it('retains role based navigation and uses the same links for desktop and mobile
 })->with([
     'admin' => ['Admin', true], 'doctor' => ['Doctor', true], 'staff' => ['Local Health Unit Staff', false],
 ]);
+
+it('allows doctors to record vital signs while keeping registration and queue management restricted', function () {
+    $doctor = User::factory()->create(['role' => 'Doctor']);
+    $queue = Queue::factory()->create(['status' => 'Waiting']);
+    $this->actingAs($doctor);
+
+    expect(Gate::allows('queue-vitals'))->toBeTrue()
+        ->and(Gate::denies('queue-register'))->toBeTrue()
+        ->and(Gate::denies('queue-view'))->toBeTrue();
+    $this->get(route('patient.vital-signs-form'))->assertOk();
+    $this->get(route('vital-signs.records'))->assertOk();
+    $this->get(route('patient.information-form'))->assertForbidden();
+    $this->get(route('queues.index'))->assertForbidden();
+    Livewire::test(PatientInformationForm::class)->call('savePatient')->assertForbidden();
+    Livewire::test(QueueManagement::class)->assertForbidden();
+
+    $form = Livewire::test(VitalSignsForm::class)
+        ->call('selectQueue', $queue->queue_id, 'Waiting')->assertHasNoErrors();
+    $this->get(route('queues.vital-signs', ['queue_id' => $queue->queue_id, 'patient_id' => $queue->patient_id]))->assertOk();
+    $form->set('blood_pressure', '120/80')->call('saveVitalSigns')->assertHasNoErrors();
+
+    $vital = VitalSign::sole();
+    expect($vital->patient_id)->toBe($queue->patient_id)
+        ->and($vital->queue_id)->toBe($queue->queue_id)
+        ->and($vital->recorded_by)->toBe($doctor->user_id)
+        ->and($queue->fresh()->status)->toBe('Ready for Consultation');
+});
 
 it('includes accessible desktop collapse and mobile drawer controls and offsets content', function () {
     $this->actingAs(User::factory()->create(['role' => 'Admin']))

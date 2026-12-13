@@ -18,6 +18,9 @@
     </style>
 </head>
 <body style="margin:0;padding:0;background-color:#f6f7fb;font-family:Arial,Helvetica,sans-serif;color:#26344b;-webkit-text-size-adjust:100%;">
+    @if ($alert['is_demo'] ?? false)
+        <p style="padding:16px;font-weight:bold;color:#9c1830;">DEMO ONLY: fictional patients. Software exercise only; this message does not report a real public health event.</p>
+    @endif
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;mso-hide:all;">{{ $alert['classification'] }}: {{ $alert['syndrome'] }}. Aggregate surveillance information for investigation.</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f7fb;">
         <tr>

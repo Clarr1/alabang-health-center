@@ -7,6 +7,13 @@
         </div>
     </div>
     <x-surveillance-nav :active="match ($section) { 'alerts' => 'surveillance.alerts', 'history' => 'surveillance.history', default => 'surveillance.index' }" />
+    <section class="patient-card space-y-2 text-xs" aria-label="Detection freshness">
+        <p><span class="font-semibold">Detection status:</span> {{ $detectionStatus }} · Every {{ $detectionFrequency }} {{ $detectionFrequency === 1 ? 'minute' : 'minutes' }}</p>
+        <p><span class="font-semibold">Last successful detection:</span> {{ $successfulDetection?->finished_at ? $successfulDetection->finished_at->setTimezone('Asia/Manila')->format('d M Y, H:i').' PHT' : 'No successful detection recorded' }}</p>
+        @if ($isDetectionOverdue)
+            <p role="status" class="text-amber-800">Surveillance detection is overdue.</p>
+        @endif
+    </section>
     @if ($section === 'overview')
         <p class="text-xs leading-relaxed text-muted">Unusual patterns require healthcare review. Signals do not confirm a disease or outbreak. Alerts remain internal.</p>
     @endif

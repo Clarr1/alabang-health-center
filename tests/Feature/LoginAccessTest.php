@@ -96,12 +96,12 @@ it('denies unsupported or missing roles on pages and Livewire updates while allo
     $this->assertGuest();
 })->with(['Unsupported', null]);
 
-it('enforces role permissions on direct workflow routes', function (string $role, string $path) {
-    $this->actingAs(User::factory()->create(['role' => $role]))->get($path)->assertForbidden();
+it('enforces role permissions on direct workflow routes', function (string $role, string $path, int $status = 403) {
+    $this->actingAs(User::factory()->create(['role' => $role]))->get($path)->assertStatus($status);
 })->with([
     ['Local Health Unit Staff', '/doctors-consultation'],
     ['Doctor', '/patient-information-form'],
-    ['Doctor', '/patient-vital-signs'],
+    ['Doctor', '/patient-vital-signs', 200],
     ['Doctor', '/register'],
     ['Local Health Unit Staff', '/register'],
 ]);

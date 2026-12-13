@@ -54,6 +54,8 @@ it('requires a birthdate instead of a manual category selection', function () {
 
 it('shows only the assessments for the calculated category', function (string $category, int $age, string $included, array $excluded) {
     $form = categoryRegistration($category, $age)
+        ->call('continueRegistration')->assertHasNoErrors()
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 3)
         ->assertSee('id="profile-'.$included.'"', false);
     foreach ($excluded as $field) {
         $form->assertDontSee('id="profile-'.$field.'"', false);
@@ -180,7 +182,10 @@ it('refreshes the automatic age and category when the Manila date changes', func
 });
 
 it('requires a clinical choice for reproductive applicability for adolescents and adults', function (string $category, int $age) {
-    categoryRegistration($category, $age)->set('sex', 'Male')->assertSee('Women of Reproductive Age')
+    categoryRegistration($category, $age)->set('sex', 'Male')
+        ->call('continueRegistration')->assertHasNoErrors()
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 3)
+        ->assertSee('Women of Reproductive Age')
         ->assertSee('id="profile-reproductive_applicable"', false)->assertDontSee('id="profile-pregnant"', false)
         ->set('profile.reproductive_applicable', 'Yes')->assertSee('id="profile-pregnant"', false)
         ->set('profile.pregnant', 'Unknown')->call('savePatient')->assertHasNoErrors();
@@ -188,7 +193,10 @@ it('requires a clinical choice for reproductive applicability for adolescents an
 })->with([['Adolescent', 15], ['Adult', 36]]);
 
 it('continues to protect sensitive category assessments from registration staff', function () {
-    categoryRegistration('Adolescent', 15, User::factory()->create())->assertDontSee('id="profile-headss_home"', false)
+    categoryRegistration('Adolescent', 15, User::factory()->create())
+        ->call('continueRegistration')->assertHasNoErrors()
+        ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 3)
+        ->assertDontSee('id="profile-headss_home"', false)
         ->assertDontSee('id="profile-reproductive_applicable"', false)->set('profile.headss_home', 'Forged assessment')->assertForbidden();
 });
 

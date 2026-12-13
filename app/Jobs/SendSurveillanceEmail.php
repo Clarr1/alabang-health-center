@@ -9,7 +9,9 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Resend\Exceptions\ErrorException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 class SendSurveillanceEmail implements ShouldQueue
@@ -36,8 +38,14 @@ class SendSurveillanceEmail implements ShouldQueue
                 return null;
             }
             $error = $service->configurationError();
-            if ($notification['recipient'] !== $service->recipient($alert) || $notification['from_address'] !== config('mail.from.address')) {
-                $error = 'Email configuration changed. Confirm a new notification with the current configuration.';
+            try {
+                $currentSnapshot = $service->snapshot($alert);
+                if ($notification['recipient'] !== $service->recipient($alert) || $notification['from_address'] !== config('mail.from.address')
+                    || (bool) ($notification['snapshot']['is_demo'] ?? false) !== (bool) ($currentSnapshot['is_demo'] ?? false)) {
+                    $error = 'Email configuration changed. Confirm a new notification with the current configuration.';
+                }
+            } catch (ValidationException|HttpException) {
+                $error = 'Notification safety settings changed. Confirm a new notification only after reviewing demo mode and its presentation recipient.';
             }
             $history[$this->token]['status'] = $error ? 'Failed' : 'Processing';
             $history[$this->token]['failure'] = $error;

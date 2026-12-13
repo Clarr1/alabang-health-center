@@ -2,18 +2,16 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class DemoNotifications
 {
     public function enabled(): bool
     {
-        $database = (string) DB::connection()->getDatabaseName();
-
         return SurveillanceEligibility::isTestMode() && (bool) config('surveillance.demo')
+            && ! config('surveillance.preparing_demo')
             && (bool) config('surveillance.demo_notifications.enabled')
-            && (str_starts_with($database, 'ahc_surveillance_demo_') || (app()->environment('testing') && $database === ':memory:'));
+            && DemoSafety::isolatedDatabase();
     }
 
     public function email(): string

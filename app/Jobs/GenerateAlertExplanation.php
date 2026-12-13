@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\SurveillanceAlert;
 use App\Services\AlertExplanation;
+use App\Services\DemoSafety;
 use App\Services\SyndromicAlertExplainer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,6 +41,13 @@ class GenerateAlertExplanation implements ShouldQueue
         }
 
         try {
+            $alert = $this->attempt()->firstOrFail();
+            $error = DemoSafety::explanationError($alert);
+            if ($error !== null || blank(config('ai.providers.gemini.key'))) {
+                $this->attempt()->update(['ai_status' => 'failed', 'ai_error' => $error ?? 'Gemini credentials are unavailable. Configure the backend API key before retrying.']);
+
+                return;
+            }
             $model = (string) config('ai.providers.gemini.models.text.default');
             if ($model === '') {
                 throw new RuntimeException('Gemini model is not configured.');

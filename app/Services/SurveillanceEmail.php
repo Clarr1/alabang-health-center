@@ -16,6 +16,7 @@ class SurveillanceEmail
     public function configurationError(): ?string
     {
         return match (true) {
+            (bool) config('surveillance.preparing_demo') => 'Email is suppressed during fictional demo preparation.',
             ! config('surveillance.email.enabled') => 'SEW email is disabled. Configure SEW_EMAIL_ENABLED.',
             ! filter_var(config(config('surveillance.demo') ? 'surveillance.demo_notifications.email' : 'surveillance.email.recipient'), FILTER_VALIDATE_EMAIL) => 'Configure a valid surveillance email recipient.',
             ! config('services.resend.key') => 'Resend credentials are unavailable. Configure RESEND_API_KEY.',
@@ -72,7 +73,7 @@ class SurveillanceEmail
                 }
             }
             $error = $this->configurationError();
-            $subject = '[SEW ALERT] Possible Unusual Increase in '.$confirmation['snapshot']['syndrome'].' - Alabang Health Center';
+            $subject = (($confirmation['snapshot']['is_demo'] ?? false) ? '[DEMO] ' : '').'[SEW ALERT] Possible Unusual Increase in '.$confirmation['snapshot']['syndrome'].' - Alabang Health Center';
             $history[$token] = [
                 'id' => $token, 'alert_id' => $alertId, 'recipient' => $recipient, 'subject' => $subject,
                 'type' => 'SEW email', 'user_id' => auth()->id(), 'user_name' => auth()->user()->name,

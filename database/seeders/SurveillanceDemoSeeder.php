@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Diagnosis;
 use App\Models\MedicalRecord;
+use App\Models\MedicalRecordAddendum;
 use App\Models\PatientInformation;
 use App\Models\Queue;
 use App\Models\SurveillanceAlert;
@@ -13,6 +14,13 @@ use App\Models\Symptom;
 use App\Models\SyndromeCategory;
 use App\Models\User;
 use App\Models\VitalSign;
+use App\Services\AuditLogger;
+use App\Services\DemoSafety;
+use App\Services\PatientCategories;
+use App\Services\PatientRegistration;
+use App\Services\PatientServiceForms;
+use App\Services\PatientServiceVisits;
+use App\Services\QueueWorkflow;
 use App\Services\SurveillanceAdministration;
 use App\Services\SurveillanceEligibility;
 use App\Services\SurveillanceEngine;
@@ -35,24 +43,21 @@ class SurveillanceDemoSeeder extends Seeder
         if (! SurveillanceEligibility::isTestMode()) {
             throw new RuntimeException('The fictional demo requires SURVEILLANCE_TEST_MODE=true. Use surveillance:demo to prepare it.');
         }
-        $database = (string) DB::connection()->getDatabaseName();
-        if (! str_starts_with($database, 'ahc_surveillance_demo_') && ! (app()->environment('testing') && $database === ':memory:')) {
+        if (! DemoSafety::isolatedDatabase()) {
             throw new RuntimeException('Fictional data is permitted only in a separate ahc_surveillance_demo_ database.');
         }
-        if (User::exists() || PatientInformation::exists() || MedicalRecord::exists() || SyndromeCategory::exists()) {
-            throw new RuntimeException('The demo requires an empty database; existing records will not be changed.');
+        foreach (DB::getSchemaBuilder()->getTables() as $table) {
+            if (! in_array($table['name'], ['migrations', 'symptoms', 'surveillance_settings'], true) && DB::table($table['name'])->exists()) {
+                throw new RuntimeException('The demo requires an empty database; existing records will not be changed.');
+            }
         }
         $previousUser = Auth::user();
         $password = config('surveillance.demo_password') ?: self::PASSWORD;
-        if (app()->environment('staging') && ($password === self::PASSWORD || strlen($password) < 12)) {
-            throw new RuntimeException('Configure a unique SURVEILLANCE_DEMO_PASSWORD of at least 12 characters for hosted demos.');
+        if (app()->environment('staging') && ($password === self::PASSWORD || ! DemoSafety::strongPassword($password))) {
+            throw new RuntimeException('Configure a unique SURVEILLANCE_DEMO_PASSWORD of at least 16 characters with upper/lowercase letters, numbers and symbols for hosted demos.');
         }
-        $previousSms = config('textbee.enabled');
-        $previousMailer = config('mail.default');
-        $previousEmailEnabled = config('surveillance.email.enabled');
-        config(['textbee.enabled' => false, 'mail.default' => 'array', 'surveillance.email.enabled' => false]);
         try {
-            DB::transaction(function () use ($password): void {
+            app(DemoSafety::class)->withoutOutbound(fn () => DB::transaction(function () use ($password): void {
                 $accounts = [];
                 foreach (['admin' => 'Admin', 'doctor' => 'Doctor', 'staff' => 'Local Health Unit Staff'] as $key => $role) {
                     $accounts[$key] = User::forceCreate([
@@ -114,15 +119,98 @@ class SurveillanceDemoSeeder extends Seeder
                 if (SurveillanceAlert::count() !== 1 || SurveillanceRun::where('status', 'Failed')->exists()) {
                     throw new RuntimeException('Fictional alert generation or duplicate prevention failed.');
                 }
-            });
+                $this->clinicalScenarios($accounts['doctor'], $accounts['staff'], $firstCurrentPatient);
+            }));
         } finally {
             if ($previousUser !== null) {
                 Auth::setUser($previousUser);
             } else {
                 Auth::forgetUser();
             }
-            config(['textbee.enabled' => $previousSms, 'mail.default' => $previousMailer, 'surveillance.email.enabled' => $previousEmailEnabled]);
         }
+    }
+
+    protected function clinicalScenarios(User $doctor, User $staff, PatientInformation $consultationPatient): void
+    {
+        Auth::setUser($staff);
+        $family = null;
+        foreach (['Mother' => 28, 'Child' => 1, 'Member' => 35] as $relationship => $age) {
+            $patient = PatientInformation::create([
+                'first_name' => 'SIMULATED '.$relationship, 'last_name' => 'Demo Family',
+                'birthdate' => now('Asia/Manila')->subYears($age)->toDateString(),
+                'sex' => $relationship === 'Mother' ? 'Female' : 'Male',
+                'address' => 'Brgy. Alabang, Muntinlupa City', 'status' => 'Active',
+                'registration_date' => now('Asia/Manila')->toDateString(), 'sms_consent' => false,
+                'surveillance_residence' => 'Unverified',
+            ]);
+            app(PatientRegistration::class)->save($patient, [
+                'patientCategory' => app(PatientCategories::class)->suggest($patient->birthdate),
+                'householdMode' => $family === null ? 'new' : 'existing',
+                'householdId' => $family?->id, 'householdRelationship' => $relationship,
+                'householdData' => [
+                    'label' => 'SIMULATED Demo Family - fictional only',
+                    'address' => 'Brgy. Alabang, Muntinlupa City', 'family_count' => 3,
+                    'residency_years' => 0, 'previous_address' => 'FICTIONAL', 'home_ownership' => 'Own',
+                    'water_source' => 'Individual Connection', 'drinking_water' => 'Maynilad',
+                    'toilet_facility' => 'Pour/Flush Toilet Connected to Septic Tank', 'garbage_disposal' => 'Collected',
+                    'income_source' => 'N/A', 'multi_income' => 'No', 'average_income' => 0,
+                ],
+            ], 0, 0);
+            $family ??= $patient->fresh()->household;
+            $service = match ($relationship) {
+                'Mother' => 'Pre-Natal', 'Child' => 'Vaccine', default => Queue::CONSULTATION_SERVICE,
+            };
+            Auth::setUser($staff);
+            $queue = app(QueueWorkflow::class)->addPatient($patient->getKey(), $service);
+            if ($relationship === 'Member') {
+                continue;
+            }
+            $this->prepareVitals($queue, $staff);
+            Auth::setUser($doctor);
+            $visits = app(PatientServiceVisits::class);
+            $visits->open($queue->getKey(), $service);
+            $data = PatientServiceForms::emptyData($service);
+            if ($service === 'Pre-Natal') {
+                $data['lmp'] = now('Asia/Manila')->subMonths(4)->toDateString();
+                $data['remarks'] = 'FICTIONAL software exercise. Never use for pregnancy care.';
+            } else {
+                $data['mother_name'] = 'SIMULATED Mother Demo Family';
+                $data['epi_number'] = 'FICTIONAL-DEMO-NOT-AN-OFFICIAL-ID';
+                $data['immunizations'] = [['antigen' => 'IPV', 'dose' => '1', 'date' => now('Asia/Manila')->toDateString()]];
+            }
+            $visits->save($queue->getKey(), $patient->getKey(), $service, $data);
+            $medications = $service === 'Pre-Natal' ? [[
+                'name' => 'DEMO PLACEHOLDER - NOT A MEDICINE', 'strength' => '',
+                'dosage' => 'Not for administration', 'route' => '', 'frequency' => 'Demo only',
+                'duration' => 'Demo only', 'quantity' => '0 - not for dispensing',
+                'instructions' => 'FICTIONAL software demonstration. Invalid for clinical use or dispensing.',
+            ]] : [];
+            $visits->finishPrescription($queue->getKey(), $patient->getKey(), $service, $medications ? 'yes' : 'no', $medications);
+            Auth::setUser($staff);
+        }
+        $queue = app(QueueWorkflow::class)->addPatient($consultationPatient->getKey());
+        $this->prepareVitals($queue, $staff);
+        Auth::setUser($doctor);
+        $record = $consultationPatient->medicalRecords()->whereHas('queue', fn ($query) => $query->where('status', 'Completed'))->firstOrFail();
+        $addendum = MedicalRecordAddendum::create([
+            'medical_record_id' => $record->getKey(), 'patient_id' => $consultationPatient->getKey(),
+            'user_id' => $doctor->getKey(), 'addendum_type' => 'supplementary',
+            'reason' => 'Additional Clinical Notes', 'content' => 'FICTIONAL demo addendum. Exercises immutable supplemental documentation; never use for care.',
+            'status' => 'approved', 'approved_by' => $doctor->getKey(), 'approved_at' => now(), 'created_at' => now(),
+        ]);
+        app(AuditLogger::class)->recordCreate($addendum);
+    }
+
+    protected function prepareVitals(Queue $queue, User $staff): void
+    {
+        Auth::setUser($staff);
+        $workflow = app(QueueWorkflow::class);
+        $workflow->transition($queue->getKey(), 'Waiting', 'Called');
+        $workflow->transition($queue->getKey(), 'Called', 'Vital Signs');
+        $workflow->saveVitalSigns($queue->getKey(), $queue->patient_id, fn (Queue $visit): VitalSign => VitalSign::create([
+            'patient_id' => $visit->patient_id, 'queue_id' => $visit->getKey(), 'recorded_by' => $staff->getKey(),
+            'recorded_at' => now(), 'temperature' => 36.7,
+        ]));
     }
 
     protected function encounter(CarbonImmutable $time, string $symptomName, User $doctor, User $staff, ?PatientInformation $patient = null, string $residence = 'Alabang', string $status = 'Completed'): PatientInformation
@@ -133,7 +221,7 @@ class SurveillanceDemoSeeder extends Seeder
             $firstNames = ['Rafael', 'Maricel', 'Paolo', 'Camille', 'Ernesto', 'Rosalinda', 'Janelle', 'Joshua', 'Adrian', 'Kristine', 'Gabriel', 'Lucia'];
             $lastNames = ['Dela Cruz', 'Bautista', 'Navarro', 'Ramos', 'Villanueva', 'Santos', 'Garcia', 'Mendoza', 'Torres', 'Reyes', 'Aquino', 'Flores'];
             $patient = PatientInformation::forceCreate([
-                'first_name' => $firstNames[($number - 1) % 12], 'middle_name' => 'Santos', 'last_name' => $lastNames[intdiv($number - 1, 12) % 12],
+                'first_name' => 'SIMULATED '.$firstNames[($number - 1) % 12], 'middle_name' => 'Santos', 'last_name' => $lastNames[intdiv($number - 1, 12) % 12],
                 'birthdate' => $time->subYears(18 + $number % 50)->toDateString(), 'sex' => $number % 2 === 0 ? 'Female' : 'Male', 'status' => 'Active',
                 'address' => 'Brgy. Alabang, Muntinlupa City', 'contact_number' => null, 'emergency_contact' => null,
                 'sms_consent' => false, 'surveillance_residence' => $residence, 'registration_date' => $date,

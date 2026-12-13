@@ -24,6 +24,11 @@ class SurveillanceAlert extends Model
             if ($alert->surveillance_result_id === null) {
                 return;
             }
+            if (config('surveillance.preparing_demo')) {
+                $alert->update(['ai_status' => 'failed', 'ai_error' => 'AI is suppressed during fictional demo preparation. Enable isolated demo notifications before retrying.']);
+
+                return;
+            }
             DB::afterCommit(function () use ($alert): void {
                 try {
                     app(AlertExplanation::class)->enqueue($alert->id);

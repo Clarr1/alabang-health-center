@@ -31,8 +31,20 @@ function registrationAgeDose(): array
     return ['vaccine_name' => 'IPV', 'schedule' => 'Other', 'other_schedule' => 'Documented schedule', 'dose' => '1', 'status' => 'Pending'];
 }
 
+function doseAgeFormAtImmunization(string $component, string $birthdate): Testable
+{
+    $form = doseAgeForm($component)->set('birthdate', $birthdate);
+    if ($component === PatientInformationForm::class) {
+        $form->call('continueRegistration')->assertHasNoErrors()
+            ->call('continueRegistration')->assertHasNoErrors()
+            ->call('continueRegistration')->assertHasNoErrors()->assertSet('registrationStep', 4);
+    }
+
+    return $form;
+}
+
 it('shows and saves new doses only at eligible ages in registration and editing', function (string $component, int $age) {
-    $form = doseAgeForm($component)->set('birthdate', now('Asia/Manila')->subYears($age)->toDateString());
+    $form = doseAgeFormAtImmunization($component, now('Asia/Manila')->subYears($age)->toDateString());
     if ($age <= 9) {
         $form->assertSee('wire:key="disclosure-registration-doses"', false)->call('addDose')->set('newDoses', [registrationAgeDose()]);
     } else {
@@ -45,7 +57,7 @@ it('shows and saves new doses only at eligible ages in registration and editing'
 })->with([PatientInformationForm::class, EditPatient::class])->with(range(0, 11));
 
 it('reacts to birthday changes in both directions and discards only unsaved doses', function (string $component) {
-    doseAgeForm($component)->set('birthdate', '2016-12-10')
+    doseAgeFormAtImmunization($component, '2016-12-10')
         ->assertSet('age', 9)->assertSee('wire:key="disclosure-registration-doses"', false)->call('addDose')
         ->set('birthdate', '2016-12-09')->assertSet('age', 10)
         ->assertDontSee('wire:key="disclosure-registration-doses"', false)->assertSet('newDoses', [])->assertSet('newDoseKeys', [])
@@ -54,7 +66,7 @@ it('reacts to birthday changes in both directions and discards only unsaved dose
 })->with([PatientInformationForm::class, EditPatient::class]);
 
 it('hides doses until a valid nonfuture birthday is supplied', function (string $component, string $birthdate) {
-    doseAgeForm($component)->set('birthdate', $birthdate)->assertDontSee('wire:key="disclosure-registration-doses"', false);
+    doseAgeFormAtImmunization($component, '2017-12-09')->set('birthdate', $birthdate)->assertDontSee('wire:key="disclosure-registration-doses"', false);
 })->with([PatientInformationForm::class, EditPatient::class])->with(['', 'invalid', '2026-02-30', '2026-12-10']);
 
 it('rejects directly submitted hidden doses without saving any patient changes', function (string $component, int $age) {
@@ -88,7 +100,7 @@ it('rechecks the persisted birthday in the saving service and preserves existing
 
 it('rechecks eligibility when a child turns ten while the form is open', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-08 23:59:59 Asia/Manila'));
-    $form = doseAgeForm(PatientInformationForm::class)->set('birthdate', '2016-12-09')
+    $form = doseAgeFormAtImmunization(PatientInformationForm::class, '2016-12-09')
         ->assertSee('wire:key="disclosure-registration-doses"', false)->set('newDoses', [registrationAgeDose()]);
     $this->travel(1)->seconds();
     $form->call('savePatient')->assertHasErrors(['newDoses' => 'prohibited'])->assertDontSee('wire:key="disclosure-registration-doses"', false);

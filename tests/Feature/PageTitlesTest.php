@@ -19,7 +19,7 @@ beforeEach(function () {
 it('renders descriptive titles on public and guest pages', function (string $url, string $title) {
     $this->get($url)->assertOk()->assertSeeHtml('<title>'.$title.' | Alabang Health Center</title>');
 })->with([
-    ['/', 'Welcome'],
+    ['/', 'Staff Sign In'],
     ['/login', 'Staff Sign In'],
     ['/forgot-password', 'Forgot Password'],
     ['/reset-password/test-token', 'Reset Password'],
