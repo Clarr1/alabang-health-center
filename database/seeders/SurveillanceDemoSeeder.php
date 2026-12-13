@@ -15,6 +15,7 @@ use App\Models\SyndromeCategory;
 use App\Models\User;
 use App\Models\VitalSign;
 use App\Services\AuditLogger;
+use App\Services\DemoPatientNames;
 use App\Services\DemoSafety;
 use App\Services\PatientCategories;
 use App\Services\PatientRegistration;
@@ -218,11 +219,11 @@ class SurveillanceDemoSeeder extends Seeder
         $date = $time->setTimezone('Asia/Manila')->toDateString();
         if ($patient === null) {
             $number = PatientInformation::count() + 1;
-            $firstNames = ['Rafael', 'Maricel', 'Paolo', 'Camille', 'Ernesto', 'Rosalinda', 'Janelle', 'Joshua', 'Adrian', 'Kristine', 'Gabriel', 'Lucia'];
-            $lastNames = ['Dela Cruz', 'Bautista', 'Navarro', 'Ramos', 'Villanueva', 'Santos', 'Garcia', 'Mendoza', 'Torres', 'Reyes', 'Aquino', 'Flores'];
+            $sex = $number % 2 === 0 ? 'Female' : 'Male';
+            $nameParts = DemoPatientNames::forSequence($number);
             $patient = PatientInformation::forceCreate([
-                'first_name' => 'SIMULATED '.$firstNames[($number - 1) % 12], 'middle_name' => 'Santos', 'last_name' => $lastNames[intdiv($number - 1, 12) % 12],
-                'birthdate' => $time->subYears(18 + $number % 50)->toDateString(), 'sex' => $number % 2 === 0 ? 'Female' : 'Male', 'status' => 'Active',
+                'first_name' => DemoPatientNames::firstNameForSequence($number, $sex), ...$nameParts,
+                'birthdate' => $time->subYears(18 + $number % 50)->toDateString(), 'sex' => $sex, 'status' => 'Active',
                 'address' => 'Brgy. Alabang, Muntinlupa City', 'contact_number' => null, 'emergency_contact' => null,
                 'sms_consent' => false, 'surveillance_residence' => $residence, 'registration_date' => $date,
             ]);

@@ -54,9 +54,6 @@
                 @endisset
 
                 <main id="main-content" class="min-w-0">
-                    @if (\App\Services\SurveillanceEligibility::isTestMode() && config('surveillance.demo'))
-                        <aside role="note" class="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">DEMO ONLY: fictional patients and clinical records. Never enter real patient information or use these records for care.</aside>
-                    @endif
                     {{ $slot }}
                 </main>
             </div>

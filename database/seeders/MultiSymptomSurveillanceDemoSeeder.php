@@ -38,7 +38,7 @@ class MultiSymptomSurveillanceDemoSeeder extends SurveillanceDemoSeeder
             $previousUser = Auth::user();
             try {
                 DB::transaction(function (): void {
-                    if (SurveillanceAudit::where('action', self::MARKER)->exists()) {
+                    if (SurveillanceAudit::where('action', static::MARKER)->exists()) {
                         $this->command?->info('Existing multi-symptom definitions and history preserved; nothing duplicated.');
 
                         return;
@@ -52,7 +52,7 @@ class MultiSymptomSurveillanceDemoSeeder extends SurveillanceDemoSeeder
                     $administration = app(SurveillanceAdministration::class);
                     $ruleIds = [];
                     $recordIds = [];
-                    foreach (self::DEFINITIONS as $name => $definition) {
+                    foreach (static::DEFINITIONS as $name => $definition) {
                         $symptoms = Symptom::whereIn('name', $definition['symptoms'])->where('is_active', true)->get();
                         if ($symptoms->count() !== count($definition['symptoms'])) {
                             throw new RuntimeException('All multi-symptom demo mappings must already exist and be active.');
@@ -61,7 +61,7 @@ class MultiSymptomSurveillanceDemoSeeder extends SurveillanceDemoSeeder
                             'name' => $name, 'description' => 'FICTIONAL software demo requiring every listed symptom. Not a validated clinical definition.',
                             'is_active' => true, 'symptom_ids' => $symptoms->modelKeys(), 'minimum_matches' => $symptoms->count(),
                             'applies_from' => $anchor->subWeeks($weeks + 1)->setTimezone('Asia/Manila')->toDateString(),
-                            'rationale' => self::MARKER.'. SIMULATED approval for fictional software testing only; no clinical approval is implied.',
+                            'rationale' => static::MARKER.'. SIMULATED approval for fictional software testing only; no clinical approval is implied.',
                         ]);
                         $administration->approve($rule->id);
                         $ruleIds[] = $rule->id;
@@ -83,13 +83,13 @@ class MultiSymptomSurveillanceDemoSeeder extends SurveillanceDemoSeeder
                         }
                     }
                     SurveillanceAudit::create([
-                        'actor_id' => $admin->getKey(), 'action' => self::MARKER,
+                        'actor_id' => $admin->getKey(), 'action' => static::MARKER,
                         'details' => ['anchor' => $anchor->toIso8601String(), 'weeks' => $weeks, 'rule_ids' => $ruleIds,
-                            'record_ids' => $recordIds, 'definitions' => self::DEFINITIONS,
+                            'record_ids' => $recordIds, 'definitions' => static::DEFINITIONS,
                             'description' => 'Fictional weekly cases and controls for the configured baseline plus three historical replay windows. Existing records, rules and settings preserved.',
                         ],
                     ]);
-                    $this->command?->info('Added three multi-symptom demo categories and '.count($recordIds).' fictional visits spanning '.$weeks.' historical weeks plus current cases.');
+                    $this->command?->info('Added '.count(static::DEFINITIONS).' multi-symptom demo categories and '.count($recordIds).' fictional visits spanning '.$weeks.' historical weeks plus current cases.');
                     $this->command?->line('Run surveillance:detect to calculate the new categories. Historical replays may be calculated for the preceding three weeks.');
                 });
             } finally {
@@ -109,7 +109,7 @@ class MultiSymptomSurveillanceDemoSeeder extends SurveillanceDemoSeeder
         $record = MedicalRecord::where('patient_id', $patient->getKey())->sole();
         $record->update([
             'chief_complaint' => implode(', ', $symptomNames).' for two days; fictional demonstration.',
-            'consultation_notes' => 'FICTIONAL TEST RECORD. SEW TEST. '.self::MARKER.'. Never use for patient care.',
+            'consultation_notes' => 'FICTIONAL TEST RECORD. SEW TEST. '.static::MARKER.'. Never use for patient care.',
         ]);
         $record->symptoms()->sync(Symptom::whereIn('name', $symptomNames)->get()->mapWithKeys(
             fn (Symptom $symptom): array => [$symptom->id => ['symptom_name' => $symptom->name]]

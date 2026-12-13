@@ -70,7 +70,8 @@ function freshHostedDemo(Closure $exercise, string $environment = 'testing', str
 it('prepares only a fresh explicitly opted in target without dispatching any integration jobs', function () {
     freshHostedDemo(function () {
         $this->artisan('surveillance:prepare-hosted-demo')->assertSuccessful();
-        expect(User::count())->toBe(3)->and(PatientInformation::where('first_name', 'not like', 'SIMULATED %')->count())->toBe(0)
+        expect(User::count())->toBe(3)
+            ->and(PatientInformation::all()->every(fn (PatientInformation $patient): bool => DemoSafety::fictionalPatient($patient)))->toBeTrue()
             ->and(Hash::check(config('surveillance.demo_password'), User::first()->password))->toBeTrue()
             ->and(PatientInformation::whereNotNull('contact_number')->count())->toBe(0)
             ->and(PatientInformation::where('sms_consent', true)->count())->toBe(0)
@@ -88,7 +89,7 @@ it('prepares only a fresh explicitly opted in target without dispatching any int
             ->and(config('surveillance.preparing_demo'))->toBeNull();
         $this->actingAs(User::where('role', 'Doctor')->sole())->get(route('prescriptions.show', Prescription::sole()))
             ->assertOk()->assertSee('FICTIONAL DEMO - INVALID FOR CLINICAL USE OR DISPENSING');
-        $this->get(route('medical-records.index'))->assertOk()->assertSee('DEMO ONLY: fictional patients');
+        $this->get(route('medical-records.index'))->assertOk()->assertDontSee('DEMO ONLY: fictional patients');
         $this->get(route('surveillance.investigation', ['alertId' => SurveillanceAlert::sole()->id]))
             ->assertOk()->assertSee('AI is suppressed during fictional demo preparation')->assertSee('Retry Generation');
         $mother = PrenatalRecord::sole()->patient;
@@ -269,7 +270,7 @@ it('shows consistent mode scoped alert badges to authorized users and excludes r
     demoSafetyAlert(true, true);
     foreach (['Admin', 'Doctor'] as $role) {
         $this->actingAs(User::factory()->create(['role' => $role]))->get(route('medical-records.index'))
-            ->assertOk()->assertSee('Surveillance: 2 new')->assertSee('DEMO ONLY: fictional patients');
+            ->assertOk()->assertSee('Surveillance: 2 new')->assertDontSee('DEMO ONLY: fictional patients');
     }
     config(['surveillance.demo' => false, 'surveillance.test_mode' => false]);
     $this->get(route('medical-records.index'))->assertOk()->assertSee('Surveillance: 1 new')
